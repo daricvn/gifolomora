@@ -236,7 +236,18 @@ class ScreenRecorderService {
     if (_audio.captureSystemAudio && _loopback != null) {
       final wavPath = p.join(
           jobDir, 'seg_${_segmentIndex.toString().padLeft(3, '0')}.wav');
-      await _loopback.start(wavPath);
+      try {
+        await _loopback.start(wavPath);
+      } catch (e) {
+        // WASAPI start failed after the video segment already launched —
+        // cancel it, or it records headless for up to 10 minutes with
+        // status still idle/paused and no way to stop it from the UI.
+        _expectingExit = true;
+        _engine.cancel(sessionId);
+        _currentSessionId = null;
+        _segmentFuture = null;
+        rethrow;
+      }
       _wavSegments.add(wavPath);
       _syncOffsetSeconds ??=
           DateTime.now().difference(tProcessStart).inMilliseconds / 1000.0;
@@ -269,7 +280,7 @@ class ScreenRecorderService {
     _handleSegmentDeath(videoPath, 'Recording stopped unexpectedly ($e)');
   }
 
-  void _handleSegmentDeath(String videoPath, String message) {
+  Future<void> _handleSegmentDeath(String videoPath, String message) async {
     // MKV has no moov atom to lose — a killed/crashed segment is still
     // playable, so keep it for partial-recording recovery.
     _videoSegments.add(videoPath);
@@ -277,6 +288,18 @@ class ScreenRecorderService {
     _segmentStopwatch.stop();
     _currentSessionId = null;
     _segmentFuture = null;
+    // Stop loopback capture before announcing the error: the errors$
+    // listener immediately runs recoverPartial(), which muxes the WAV —
+    // a still-recording WAV has no finalized header (sizes are written at
+    // stop) and the mux fails; a never-stopped capture also breaks the
+    // next recording's loopback start.
+    if (_audio.captureSystemAudio && _loopback != null) {
+      try {
+        await _loopback.stop();
+      } catch (e) {
+        Log.e(_tag, 'loopback stop after segment death failed', e);
+      }
+    }
     _setStatus(RecordStatus.idle);
     _errorController.add(message);
   }
@@ -311,10 +334,30 @@ class ScreenRecorderService {
   String get _currentVideoPath => p.join(_jobDir!,
       'seg_${(_segmentIndex - 1).toString().padLeft(3, '0')}.mkv');
 
+  Future<void>? _segmentStopInFlight;
+
+  /// Single-flights [_stopCurrentSegment]. pause() and stop() both gate on
+  /// `_status == recording`, but `_status` doesn't change until this
+  /// resolves — an ordinary rapid Pause-then-Stop (both buttons are always
+  /// enabled, no pending-guard) lets both see `recording` and both call
+  /// _stopCurrentSegment, double-adding the segment to `_videoSegments` and
+  /// double-counting `_finishedElapsed`. Whichever call arrives first runs
+  /// it for real; the other just awaits the same future.
+  Future<void> _stopSegmentOnce() {
+    final inFlight = _segmentStopInFlight;
+    if (inFlight != null) return inFlight;
+    final op = _stopCurrentSegment(_currentVideoPath);
+    _segmentStopInFlight = op;
+    return op.whenComplete(() => _segmentStopInFlight = null);
+  }
+
   Future<void> pause() async {
     if (_status != RecordStatus.recording) return;
-    await _stopCurrentSegment(_currentVideoPath);
-    _setStatus(RecordStatus.paused);
+    await _stopSegmentOnce();
+    // A concurrent stop() may have already carried status past `recording`
+    // (finalizing/idle) while this was awaiting the shared segment-stop —
+    // don't stomp it back to `paused`.
+    if (_status == RecordStatus.recording) _setStatus(RecordStatus.paused);
   }
 
   Future<File>? _stopFuture;
@@ -327,7 +370,7 @@ class ScreenRecorderService {
 
   Future<File> _stop() async {
     if (_status == RecordStatus.recording) {
-      await _stopCurrentSegment(_currentVideoPath);
+      await _stopSegmentOnce();
     }
     _setStatus(RecordStatus.finalizing);
     try {
@@ -347,7 +390,16 @@ class ScreenRecorderService {
     return _finalize();
   }
 
-  Future<File> _finalize() async {
+  Future<File>? _finalizeInFlight;
+
+  /// Single-flights the concat/mux: stop() and recoverPartial() can race at
+  /// the 10-min cap (controller status lags the service — broadcast streams
+  /// deliver async), and two concurrent finalizes write the same
+  /// concat_video.mp4 and collide on the rename.
+  Future<File> _finalize() => _finalizeInFlight ??=
+      _doFinalize().whenComplete(() => _finalizeInFlight = null);
+
+  Future<File> _doFinalize() async {
     final jobDir = _jobDir!;
     final videoOut = p.join(jobDir, 'concat_video.mp4');
     await _concat(_videoSegments, videoOut, jobDir, 'video_list.txt');

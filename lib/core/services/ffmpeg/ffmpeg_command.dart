@@ -695,7 +695,14 @@ abstract final class FfmpegCommand {
     if (targetHeight != null && targetHeight < h) {
       args.addAll(['-vf', 'scale=-2:$targetHeight']);
     }
-    args.addAll(['-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '23', '-pix_fmt', 'yuv420p']);
+    // -threads 1: gm_shim's crash guard (setjmp/longjmp) only covers the
+    // thread that calls gm_execute -- libx264's default auto-threaded
+    // encoder pool runs on OS threads the guard never sees, so a fault
+    // there (e.g. a bad frame from a monitor-topology change mid-capture)
+    // takes down the whole process uncaught. Single-threaded x264 stays
+    // inside the guarded thread; -preset ultrafast barely benefits from
+    // multi-threading at capture resolutions anyway.
+    args.addAll(['-c:v', 'libx264', '-preset', 'ultrafast', '-threads', '1', '-crf', '23', '-pix_fmt', 'yuv420p']);
     if (micDeviceName != null) {
       args.addAll(['-c:a', 'aac', '-b:a', '160k']);
     }

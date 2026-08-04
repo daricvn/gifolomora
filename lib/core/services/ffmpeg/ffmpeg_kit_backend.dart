@@ -28,12 +28,16 @@ class FfmpegKitBackend implements FfmpegBackend {
     _cancelled = false;
     // Strip -progress pipe:1 — the kit drives progress via statisticsCallback.
     final filteredArgs = _stripProgressFlag(args);
-    final command = filteredArgs.map(_quoteArg).join(' ');
     final completer = Completer<int?>();
     final stderr = StringBuffer();
 
-    await FFmpegKit.executeAsync(
-      command,
+    // executeWithArgumentsAsync, never a joined command string: the kit's
+    // string parser strips bare quotes, so args like select='between(t,a,b)'
+    // or drawtext=text='hi' lose their quoting and the filtergraph parser
+    // then splits on the inner commas — guaranteed failure. Passing argv
+    // directly involves no re-parsing at all.
+    await FFmpegKit.executeWithArgumentsAsync(
+      filteredArgs,
       (session) async {
         final rc = await session.getReturnCode();
         if (!completer.isCompleted) completer.complete(rc?.getValue());
@@ -138,9 +142,6 @@ class FfmpegKitBackend implements FfmpegBackend {
     }
     return double.tryParse(fr);
   }
-
-  String _quoteArg(String arg) =>
-      arg.contains(' ') ? '"$arg"' : arg;
 }
 
 extension _IterableX<T> on Iterable<T> {

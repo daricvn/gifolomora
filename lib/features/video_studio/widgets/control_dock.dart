@@ -1,0 +1,289 @@
+import 'dart:ui' show ImageFilter;
+
+import 'package:flutter/foundation.dart' show ValueListenable;
+import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderProxyBox;
+
+import '../../../core/theme/app_colors.dart';
+import '../../_shared/widgets/option_slider.dart';
+import '../../../l10n/app_localizations.dart';
+import '../controller/video_studio_controller.dart';
+import '../view/studio_format.dart';
+import 'action_bar.dart';
+import 'cut_panel.dart';
+import 'error_card.dart';
+import 'studio_chips.dart';
+import 'studio_panels.dart';
+import 'studio_text_panel.dart';
+import 'tool_selector.dart';
+import 'trim_panel.dart';
+
+// ── Control dock: tool selector + active panel + actions ─────────────────────
+
+class ControlDock extends StatelessWidget {
+  const ControlDock({
+    super.key,
+    required this.state,
+    required this.ctrl,
+    required this.toast,
+    required this.positionMs,
+    required this.onSeekPreview,
+  });
+  final VideoStudioState state;
+  final VideoStudioController ctrl;
+  final void Function(String) toast;
+  final ValueListenable<int> positionMs;
+  final void Function(int ms) onSeekPreview;
+
+  @override
+  Widget build(BuildContext context) {
+    // Glassy overlay (GlassAppBar-style blur): the dock floats over the
+    // preview pane, so an oversized video's bottom edge stays visible,
+    // blurred, behind it.
+    return ClipRect(
+      child: BackdropFilter(
+        filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
+        child: Container(
+          decoration: BoxDecoration(
+            color: AppColors.bg1.withValues(alpha: 0.55),
+            border: const Border(
+              top: BorderSide(color: AppColors.glassStroke, width: 0.5),
+            ),
+          ),
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(
+              16,
+              12,
+              16,
+              12 + MediaQuery.of(context).padding.bottom,
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                ToolSelector(state: state, onSelect: ctrl.setActiveTool),
+                const SizedBox(height: 12),
+                AnimatedSize(
+                  duration: const Duration(milliseconds: 180),
+                  curve: Curves.easeOut,
+                  alignment: Alignment.topCenter,
+                  child: _ToolPanel(
+                    state: state,
+                    ctrl: ctrl,
+                    positionMs: positionMs,
+                    onSeekPreview: onSeekPreview,
+                    toast: toast,
+                  ),
+                ),
+                if (state.error != null) ...[
+                  const SizedBox(height: 10),
+                  ErrorCard(message: state.error!),
+                ],
+                const SizedBox(height: 12),
+                ActionBar(state: state, ctrl: ctrl, toast: toast),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+// Reports the child's laid-out size (post-frame) so the preview pane can
+// subtract the dock height when computing Fit.
+class SizeReporter extends SingleChildRenderObjectWidget {
+  const SizeReporter({super.key, required this.onSize, required Widget child})
+    : super(child: child);
+  final ValueChanged<Size> onSize;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) =>
+      RenderSizeReporter(onSize);
+
+  @override
+  void updateRenderObject(
+    BuildContext context,
+    RenderSizeReporter renderObject,
+  ) => renderObject.onSize = onSize;
+}
+
+class RenderSizeReporter extends RenderProxyBox {
+  RenderSizeReporter(this.onSize);
+  ValueChanged<Size> onSize;
+  Size? _last;
+
+  @override
+  void performLayout() {
+    super.performLayout();
+    if (_last != size) {
+      _last = size;
+      final s = size;
+      WidgetsBinding.instance.addPostFrameCallback((_) => onSize(s));
+    }
+  }
+}
+
+class _ToolPanel extends StatelessWidget {
+  const _ToolPanel({
+    required this.state,
+    required this.ctrl,
+    required this.positionMs,
+    required this.onSeekPreview,
+    required this.toast,
+  });
+  final VideoStudioState state;
+  final VideoStudioController ctrl;
+  final ValueListenable<int> positionMs;
+  final void Function(int ms) onSeekPreview;
+  final void Function(String) toast;
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedSwitcher(
+      duration: const Duration(milliseconds: 160),
+      transitionBuilder: (child, anim) => FadeTransition(
+        opacity: anim,
+        child: SlideTransition(
+          position: Tween<Offset>(
+            begin: const Offset(0, 0.04),
+            end: Offset.zero,
+          ).animate(anim),
+          child: child,
+        ),
+      ),
+      child: _panel(context),
+    );
+  }
+
+  Widget _panel(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    switch (state.activeTool) {
+      case StudioTool.crop:
+        return Row(
+          key: const ValueKey('crop'),
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Flexible(
+              child: Text(
+                l10n.studioCropDragHint,
+                style: const TextStyle(color: AppColors.textLo, fontSize: 12),
+              ),
+            ),
+            if (!state.isCropFull)
+              TextButton.icon(
+                onPressed: ctrl.resetCrop,
+                icon: const Icon(
+                  Icons.crop_free_rounded,
+                  size: 14,
+                  color: AppColors.accentB,
+                ),
+                label: Text(
+                  l10n.commonReset,
+                  style: const TextStyle(color: AppColors.accentB, fontSize: 12),
+                ),
+              ),
+          ],
+        );
+      case StudioTool.resize:
+        return ResizeChips(
+          key: const ValueKey('resize'),
+          sourceWidth: state.sourceWidth,
+          targetWidth: state.targetWidth,
+          onChanged: ctrl.setResize,
+        );
+      case StudioTool.speed:
+        return Column(
+          key: const ValueKey('speed'),
+          children: [
+            OptionSlider(
+              label: l10n.studioPlaybackSpeedLabel,
+              value: state.speedFactor,
+              min: 0.25,
+              max: 4.0,
+              divisions: 75,
+              displayValue: _speedLabel(l10n, state.speedFactor),
+              onChanged: (v) => ctrl.setSpeed(snapSpeed(v)),
+            ),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text(
+                  l10n.effectsSpeedSlower,
+                  style: const TextStyle(color: AppColors.textLo, fontSize: 11),
+                ),
+                Text(
+                  l10n.effectsSpeedFaster,
+                  style: const TextStyle(color: AppColors.textLo, fontSize: 11),
+                ),
+              ],
+            ),
+          ],
+        );
+      case StudioTool.trim:
+        return ValueListenableBuilder<int>(
+          key: const ValueKey('trim'),
+          valueListenable: positionMs,
+          builder: (_, pos, _) => TrimPanel(
+            state: state,
+            ctrl: ctrl,
+            positionMs: pos,
+            onSeekPreview: onSeekPreview,
+          ),
+        );
+      case StudioTool.cut:
+        return ValueListenableBuilder<int>(
+          key: const ValueKey('cut'),
+          valueListenable: positionMs,
+          builder: (_, pos, _) => CutPanel(
+            state: state,
+            ctrl: ctrl,
+            positionMs: pos,
+            onSeekPreview: onSeekPreview,
+            toast: toast,
+          ),
+        );
+      case StudioTool.text:
+        return StudioTextPanel(
+          key: const ValueKey('text'),
+          state: state,
+          ctrl: ctrl,
+        );
+      case StudioTool.optimize:
+        return OptimizePanel(
+          key: const ValueKey('optimize'),
+          state: state,
+          ctrl: ctrl,
+        );
+      case StudioTool.properties:
+        return PropertiesPanel(
+          key: const ValueKey('properties'),
+          state: state,
+          ctrl: ctrl,
+        );
+      case StudioTool.gif:
+        return GifPanel(
+          key: const ValueKey('gif'),
+          state: state,
+          ctrl: ctrl,
+          toast: toast,
+        );
+      case StudioTool.webm:
+        return WebmPanel(
+          key: const ValueKey('webm'),
+          state: state,
+          ctrl: ctrl,
+          toast: toast,
+        );
+      case null:
+        return const SizedBox(width: double.infinity, key: ValueKey('none'));
+    }
+  }
+
+  String _speedLabel(AppLocalizations l10n, double v) {
+    if ((v - 1.0).abs() < 0.01) return l10n.effectsSpeedLabelOriginal;
+    if (v < 1.0) {
+      return l10n.effectsSpeedLabelSlower(v.toStringAsFixed(2));
+    }
+    return l10n.effectsSpeedLabelFaster(v.toStringAsFixed(2));
+  }
+}

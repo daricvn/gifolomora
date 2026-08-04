@@ -51,14 +51,19 @@ class FfmpegProcessBackend implements FfmpegBackend {
 
     final stderr = StringBuffer();
 
+    // allowMalformed: ffmpeg on Windows can emit non-UTF-8 bytes (file paths
+    // in the system codepage); a strict decoder throws FormatException inside
+    // the stream listener — an unhandled zone error, not a caught Err.
+    const decoder = Utf8Decoder(allowMalformed: true);
+
     // stderr from ffmpeg (log output)
     process.stderr
-        .transform(utf8.decoder)
+        .transform(decoder)
         .listen((chunk) => stderr.write(chunk));
 
     // stdout carries -progress pipe:1 key=value pairs
     process.stdout
-        .transform(utf8.decoder)
+        .transform(decoder)
         .transform(const LineSplitter())
         .listen((line) {
       if (_cancelled) return;

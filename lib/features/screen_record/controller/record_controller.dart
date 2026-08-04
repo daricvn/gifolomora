@@ -158,7 +158,15 @@ class RecordController extends AsyncNotifier<RecordState> {
       }
     });
     _errorSub = _recorder.errors$.listen((msg) async {
-      final recovered = await _recorder.recoverPartial();
+      // recoverPartial() finalizes (concat/mux) and throws on any ffmpeg
+      // failure — an unguarded throw here is an unhandled async exception
+      // inside a stream listener, leaving indicator/hotkeys/state stuck.
+      File? recovered;
+      try {
+        recovered = await _recorder.recoverPartial();
+      } catch (e, st) {
+        Log.e(_tag, 'recoverPartial failed', e, st);
+      }
       await _hideIndicator();
       final s = state.valueOrNull;
       if (s != null) {

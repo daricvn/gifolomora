@@ -1,7 +1,9 @@
 import 'dart:io';
 
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gifolomora/features/home/data/tool_catalog.dart';
+import 'package:gifolomora/l10n/app_localizations.dart';
 
 void main() {
   group('toolCatalog', () {
@@ -14,11 +16,27 @@ void main() {
       expect(routes.length, equals(toolCatalog.length));
     });
 
-    test('all tools have non-empty id, label, and description', () {
+    testWidgets('all tools have non-empty id, label, and description', (
+      tester,
+    ) async {
+      late BuildContext ctx;
+      await tester.pumpWidget(
+        MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Builder(
+            builder: (context) {
+              ctx = context;
+              return const SizedBox();
+            },
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
       for (final tool in toolCatalog) {
         expect(tool.id, isNotEmpty);
-        expect(tool.label, isNotEmpty);
-        expect(tool.description, isNotEmpty);
+        expect(tool.label(ctx), isNotEmpty);
+        expect(tool.description(ctx), isNotEmpty);
       }
     });
 
