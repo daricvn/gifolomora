@@ -195,7 +195,7 @@ class FakeFfmpegService extends FfmpegService {
   }
 
   @override
-  Future<MediaInfo?> probe(File file) async => fakeBackend.nextProbeResult;
+  Future<MediaInfo?> probe(File file) => fakeBackend.probe(file.path);
 
   @override
   Future<void> cleanCurrentJob() async {}

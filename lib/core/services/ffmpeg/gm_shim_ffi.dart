@@ -19,6 +19,12 @@ final class GmMediaInfoStruct extends Struct {
   external double fps;
   @Int32()
   external int hasAudio;
+  // C GmMediaInfo rounds its size to eight-byte alignment before v2 appends
+  // orientation. Preserve that tail padding explicitly in the FFI layout.
+  @Int32()
+  external int padding;
+  @Int32()
+  external int rotationQuarterTurns;
 }
 
 typedef GmExecuteNative = Int32 Function(Int64, Int32, Pointer<Pointer<Utf8>>);
@@ -27,7 +33,8 @@ typedef GmExecuteDart = int Function(int, int, Pointer<Pointer<Utf8>>);
 typedef GmCancelNative = Void Function(Int64);
 typedef GmCancelDart = void Function(int);
 
-typedef GmProbeNative = Int32 Function(Pointer<Utf8>, Pointer<GmMediaInfoStruct>);
+typedef GmProbeNative =
+    Int32 Function(Pointer<Utf8>, Pointer<GmMediaInfoStruct>);
 typedef GmProbeDart = int Function(Pointer<Utf8>, Pointer<GmMediaInfoStruct>);
 
 typedef GmSupportsEncoderNative = Int32 Function(Pointer<Utf8>);
@@ -114,8 +121,12 @@ class GmExecRequest {
 
 Future<GmExecResult> gmExecuteInIsolate(GmExecRequest req) async {
   final lib = DynamicLibrary.open(req.dllPath);
-  final gmExecute = lib.lookupFunction<GmExecuteNative, GmExecuteDart>('gm_execute');
-  final gmGetLogs = lib.lookupFunction<GmGetLogsNative, GmGetLogsDart>('gm_get_logs');
+  final gmExecute = lib.lookupFunction<GmExecuteNative, GmExecuteDart>(
+    'gm_execute',
+  );
+  final gmGetLogs = lib.lookupFunction<GmGetLogsNative, GmGetLogsDart>(
+    'gm_get_logs',
+  );
 
   final argvPtrs = calloc<Pointer<Utf8>>(req.argv.length);
   for (var i = 0; i < req.argv.length; i++) {
@@ -146,7 +157,14 @@ Future<GmExecResult> gmExecuteInIsolate(GmExecRequest req) async {
 
 MediaInfo? gmProbeInIsolate(String dllPath, String inputPath) {
   final lib = DynamicLibrary.open(dllPath);
-  final gmProbe = lib.lookupFunction<GmProbeNative, GmProbeDart>('gm_probe');
+  late final GmProbeDart gmProbe;
+  try {
+    gmProbe = lib.lookupFunction<GmProbeNative, GmProbeDart>('gm_probe_v2');
+  } on ArgumentError {
+    // Keep support for previously shipped DLLs; their original struct ends
+    // before rotationQuarterTurns, which remains zero from calloc.
+    gmProbe = lib.lookupFunction<GmProbeNative, GmProbeDart>('gm_probe');
+  }
 
   final pathPtr = inputPath.toNativeUtf8();
   final infoPtr = calloc<GmMediaInfoStruct>();
@@ -160,6 +178,7 @@ MediaInfo? gmProbeInIsolate(String dllPath, String inputPath) {
       height: info.height,
       fps: info.fps > 0 ? info.fps : null,
       hasAudio: info.hasAudio != 0,
+      rotationQuarterTurns: info.rotationQuarterTurns,
     );
   } finally {
     calloc.free(pathPtr);
@@ -169,8 +188,10 @@ MediaInfo? gmProbeInIsolate(String dllPath, String inputPath) {
 
 bool gmSupportsEncoderInIsolate(String dllPath, String encoderName) {
   final lib = DynamicLibrary.open(dllPath);
-  final gmSupports =
-      lib.lookupFunction<GmSupportsEncoderNative, GmSupportsEncoderDart>('gm_supports_encoder');
+  final gmSupports = lib
+      .lookupFunction<GmSupportsEncoderNative, GmSupportsEncoderDart>(
+        'gm_supports_encoder',
+      );
   final namePtr = encoderName.toNativeUtf8();
   try {
     return gmSupports(namePtr) != 0;
@@ -188,12 +209,16 @@ class GmShim {
 
   void cancel(int sessionId) {
     final lib = DynamicLibrary.open(dllPath);
-    final gmCancel = lib.lookupFunction<GmCancelNative, GmCancelDart>('gm_cancel');
+    final gmCancel = lib.lookupFunction<GmCancelNative, GmCancelDart>(
+      'gm_cancel',
+    );
     gmCancel(sessionId);
   }
 
   Future<GmExecResult> execute(int sessionId, List<String> argv) {
-    return Isolate.run(() => gmExecuteInIsolate(GmExecRequest(dllPath, sessionId, argv)));
+    return Isolate.run(
+      () => gmExecuteInIsolate(GmExecRequest(dllPath, sessionId, argv)),
+    );
   }
 
   Future<MediaInfo?> probe(String inputPath) {

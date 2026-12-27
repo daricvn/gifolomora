@@ -1,4 +1,6 @@
 import 'dart:io';
+
+import 'package:image/image.dart' show GifDecoder;
 import 'package:path/path.dart' as p;
 import '../files/temp_file_service.dart';
 import '../gif_optimizer.dart';
@@ -232,22 +234,27 @@ class FfmpegService {
   /// (against [mediaInfo] dims), font resolved per style. Shared by the GIF
   /// [textOverlayMulti] bake and the video [editVideo] bake.
   static List<DrawTextSpec> _specsFromItems(
-      List<TextItem> items, MediaInfo mediaInfo) {
-    final mw = mediaInfo.width.toDouble();
-    final mh = mediaInfo.height.toDouble();
+    List<TextItem> items,
+    MediaInfo mediaInfo,
+  ) {
+    final mw = mediaInfo.uprightWidth.toDouble();
+    final mh = mediaInfo.uprightHeight.toDouble();
     return items
-        .map((item) => DrawTextSpec(
-              text: item.text.trim(),
-              fontFile: FontRegistry.pathFor(item.font, item.style) ??
-                  FontResolver.fileForStyle(item.style) ??
-                  '',
-              x: TextItem.pxX(item.nx, mw),
-              y: TextItem.pxY(item.ny, mh),
-              fontSize: item.fontSize,
-              fontColorHex: item.fontColor,
-              strokeColorHex: item.strokeColor,
-              strokeWidth: item.strokeWidth,
-            ))
+        .map(
+          (item) => DrawTextSpec(
+            text: item.text.trim(),
+            fontFile:
+                FontRegistry.pathFor(item.font, item.style) ??
+                FontResolver.fileForStyle(item.style) ??
+                '',
+            x: TextItem.pxX(item.nx, mw),
+            y: TextItem.pxY(item.ny, mh),
+            fontSize: item.fontSize,
+            fontColorHex: item.fontColor,
+            strokeColorHex: item.strokeColor,
+            strokeWidth: item.strokeWidth,
+          ),
+        )
         .toList();
   }
 
@@ -339,6 +346,7 @@ class FfmpegService {
     int? durationMs,
     List<TextItem>? overlayItems,
     MediaInfo? mediaInfo,
+    int rotationQuarterTurns = 0,
     List<CutSegment>? keepRanges,
     int? keepRangesOutputMs,
     bool smoothLoop = false,
@@ -356,15 +364,22 @@ class FfmpegService {
 
     final items =
         overlayItems?.where((i) => i.text.trim().isNotEmpty).toList() ??
-            const <TextItem>[];
+        const <TextItem>[];
     final hasText = items.isNotEmpty && mediaInfo != null;
     final textSpecs = hasText ? _specsFromItems(items, mediaInfo) : null;
-    final hasTrim = (startMs != null && startMs > 0) || (durationMs != null && durationMs > 0);
+    final rotation = FfmpegCommand.normalizeRotationQuarterTurns(
+      rotationQuarterTurns,
+    );
+    final hasTrim =
+        (startMs != null && startMs > 0) ||
+        (durationMs != null && durationMs > 0);
     final volumeChanged = hasAudio && (volume - 1.0).abs() >= 0.01;
     final hasCutRanges = keepRanges != null && keepRanges.length >= 2;
-    final isNoOp = !webm &&
+    final isNoOp =
+        !webm &&
         cropX == null &&
         scaleW == null &&
+        rotation == 0 &&
         (speedFactor - 1.0).abs() < 0.001 &&
         !hasText &&
         !hasTrim &&
@@ -373,26 +388,36 @@ class FfmpegService {
         !smoothLoop;
 
     try {
-      final outputPath = await _temp.tempOutputPath(jobDir, webm ? 'webm' : 'mp4');
+      final outputPath = await _temp.tempOutputPath(
+        jobDir,
+        webm ? 'webm' : 'mp4',
+      );
 
       if (isNoOp) {
         final args = FfmpegCommand.videoStreamCopy(
           inputPath: input.path,
           outputPath: outputPath,
         );
-        return await _backend.run(args, outputPath,
-            onProgress: onProgress, totalMs: totalMs);
+        return await _backend.run(
+          args,
+          outputPath,
+          onProgress: onProgress,
+          totalMs: totalMs,
+        );
       }
 
-      var effectiveTotalMs = keepRangesOutputMs ??
+      var effectiveTotalMs =
+          keepRangesOutputMs ??
           (durationMs != null && durationMs > 0
               ? durationMs
               : (totalMs != null && (speedFactor - 1.0).abs() > 0.001
-                  ? (totalMs / speedFactor).round()
-                  : totalMs));
+                    ? (totalMs / speedFactor).round()
+                    : totalMs));
       if (smoothLoop && effectiveTotalMs != null) {
-        effectiveTotalMs =
-            (effectiveTotalMs - crossfadeMs).clamp(1, effectiveTotalMs);
+        effectiveTotalMs = (effectiveTotalMs - crossfadeMs).clamp(
+          1,
+          effectiveTotalMs,
+        );
       }
 
       if (webm) {
@@ -411,6 +436,7 @@ class FfmpegService {
           startMs: startMs,
           durationMs: durationMs,
           textSpecs: textSpecs,
+          rotationQuarterTurns: rotation,
           keepRanges: keepRanges,
           smoothLoop: smoothLoop,
           crossfadeMs: crossfadeMs,
@@ -420,12 +446,15 @@ class FfmpegService {
           webmCpuUsed: webmCpuUsed,
           webmThreads: Platform.numberOfProcessors,
         );
-        return await _backend.run(args, outputPath,
-            onProgress: onProgress, totalMs: effectiveTotalMs);
+        return await _backend.run(
+          args,
+          outputPath,
+          onProgress: onProgress,
+          totalMs: effectiveTotalMs,
+        );
       }
 
-      final candidates =
-          encoderCandidates ?? VideoEncoder.platformCandidates();
+      final candidates = encoderCandidates ?? VideoEncoder.platformCandidates();
 
       for (int i = 0; i < candidates.length; i++) {
         final encoder = candidates[i];
@@ -445,6 +474,7 @@ class FfmpegService {
           startMs: startMs,
           durationMs: durationMs,
           textSpecs: textSpecs,
+          rotationQuarterTurns: rotation,
           keepRanges: keepRanges,
           smoothLoop: smoothLoop,
           crossfadeMs: crossfadeMs,
@@ -456,7 +486,9 @@ class FfmpegService {
           onProgress: onProgress,
           totalMs: effectiveTotalMs,
         );
-        if (result.isOk || result.error.cancelled || i == candidates.length - 1) {
+        if (result.isOk ||
+            result.error.cancelled ||
+            i == candidates.length - 1) {
           return result;
         }
         Log.d(_tag, 'Encoder $encoder failed, trying next candidate');
@@ -488,11 +520,20 @@ class FfmpegService {
     int? durationMs,
     List<CutSegment>? keepRanges,
     int? keepRangesOutputMs,
+    List<TextItem>? overlayItems,
+    MediaInfo? mediaInfo,
+    int rotationQuarterTurns = 0,
   }) async {
     final jobDir = await _temp.createJobDir();
     _currentJobDir = jobDir;
     try {
       final outputPath = await _temp.tempOutputPath(jobDir, 'gif');
+      final items =
+          overlayItems?.where((i) => i.text.trim().isNotEmpty).toList() ??
+          const <TextItem>[];
+      final textSpecs = items.isNotEmpty && mediaInfo != null
+          ? _specsFromItems(items, mediaInfo)
+          : null;
       // .bmp, not .png -- see videoEditToGif's `-c:v bmp` note. The extension
       // has to match or the muxer picks a format the explicit encoder can't
       // feed.
@@ -511,20 +552,27 @@ class FfmpegService {
         startMs: startMs,
         durationMs: durationMs,
         keepRanges: keepRanges,
+        rotationQuarterTurns: rotationQuarterTurns,
+        textSpecs: textSpecs,
       );
       // Two passes: palette first (no progress — palettegen emits one frame at
       // EOF, so ffmpeg's progress stream is meaningless), then the render pass
       // drives the progress bar.
       final palette = await _backend.run(cmds.palettePass, palettePath);
       if (palette.isErr) return Err(palette.error);
-      final effectiveTotalMs = keepRangesOutputMs ??
+      final effectiveTotalMs =
+          keepRangesOutputMs ??
           (durationMs != null && durationMs > 0
               ? durationMs
               : (totalMs != null && (speedFactor - 1.0).abs() > 0.001
-                  ? (totalMs / speedFactor).round()
-                  : totalMs));
-      return await _backend.run(cmds.renderPass, outputPath,
-          onProgress: onProgress, totalMs: effectiveTotalMs);
+                    ? (totalMs / speedFactor).round()
+                    : totalMs));
+      return await _backend.run(
+        cmds.renderPass,
+        outputPath,
+        onProgress: onProgress,
+        totalMs: effectiveTotalMs,
+      );
     } catch (e) {
       await _temp.cleanJob(jobDir);
       _currentJobDir = null;
@@ -555,11 +603,35 @@ class FfmpegService {
     bool boomerang = false,
     bool smoothLoop = false,
     int crossfadeMs = 1000,
+    int rotationQuarterTurns = 0,
+    List<TextItem>? overlayItems,
+    MediaInfo? mediaInfo,
   }) async {
     final jobDir = await _temp.createJobDir();
     _currentJobDir = jobDir;
     try {
       final outputPath = await _temp.tempOutputPath(jobDir, 'gif');
+      final items =
+          overlayItems?.where((i) => i.text.trim().isNotEmpty).toList() ??
+          const <TextItem>[];
+      final textSpecs = items.isNotEmpty && mediaInfo != null
+          ? _specsFromItems(items, mediaInfo)
+          : null;
+      // FFmpeg otherwise gives the last frame the previous frame's delay.
+      // Keep the input delay when geometry changes without retiming.
+      final preserveTiming = rotationQuarterTurns % 4 != 0 &&
+          fps == null &&
+          durationMs == null &&
+          (speedFactor - 1.0).abs() <= 0.001 &&
+          !boomerang &&
+          !smoothLoop;
+      int? finalDelayCs;
+      if (preserveTiming && await input.exists()) {
+        final gif = GifDecoder().startDecode(await input.readAsBytes());
+        final delay = gif?.frames.lastOrNull?.duration;
+        // FFmpeg treats delays below 2 cs as the default 10 cs.
+        if (delay != null) finalDelayCs = delay < 2 ? 10 : delay;
+      }
       final args = FfmpegCommand.gifEdit(
         inputPath: input.path,
         outputPath: outputPath,
@@ -581,18 +653,28 @@ class FfmpegService {
         boomerang: boomerang,
         smoothLoop: smoothLoop,
         crossfadeMs: crossfadeMs,
+        rotationQuarterTurns: rotationQuarterTurns,
+        textSpecs: textSpecs,
+        finalDelayCs: finalDelayCs,
       );
-      final baseMs = durationMs != null && durationMs > 0 ? durationMs : totalMs;
-      var effectiveTotalMs =
-          baseMs != null && (speedFactor - 1.0).abs() > 0.001
-              ? (baseMs / speedFactor).round()
-              : baseMs;
+      final baseMs = durationMs != null && durationMs > 0
+          ? durationMs
+          : totalMs;
+      var effectiveTotalMs = baseMs != null && (speedFactor - 1.0).abs() > 0.001
+          ? (baseMs / speedFactor).round()
+          : baseMs;
       if (smoothLoop && effectiveTotalMs != null) {
-        effectiveTotalMs =
-            (effectiveTotalMs - crossfadeMs).clamp(1, effectiveTotalMs);
+        effectiveTotalMs = (effectiveTotalMs - crossfadeMs).clamp(
+          1,
+          effectiveTotalMs,
+        );
       }
-      return await _backend.run(args, outputPath,
-          onProgress: onProgress, totalMs: effectiveTotalMs);
+      return await _backend.run(
+        args,
+        outputPath,
+        onProgress: onProgress,
+        totalMs: effectiveTotalMs,
+      );
     } catch (e) {
       await _temp.cleanJob(jobDir);
       _currentJobDir = null;

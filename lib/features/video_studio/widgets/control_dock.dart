@@ -187,9 +187,15 @@ class _ToolPanel extends StatelessWidget {
       case StudioTool.resize:
         return ResizeChips(
           key: const ValueKey('resize'),
-          sourceWidth: state.sourceWidth,
+          sourceWidth: state.rotatedCropWidth ?? state.sourceWidth,
           targetWidth: state.targetWidth,
           onChanged: ctrl.setResize,
+        );
+      case StudioTool.rotate:
+        return _RotatePanel(
+          key: const ValueKey('rotate'),
+          state: state,
+          ctrl: ctrl,
         );
       case StudioTool.speed:
         return Column(
@@ -285,5 +291,46 @@ class _ToolPanel extends StatelessWidget {
       return l10n.effectsSpeedLabelSlower(v.toStringAsFixed(2));
     }
     return l10n.effectsSpeedLabelFaster(v.toStringAsFixed(2));
+  }
+}
+
+class _RotatePanel extends StatelessWidget {
+  const _RotatePanel({super.key, required this.state, required this.ctrl});
+  final VideoStudioState state;
+  final VideoStudioController ctrl;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final degrees = state.rotationQuarterTurns * 90;
+    return Wrap(
+      alignment: WrapAlignment.center,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      spacing: 8,
+      runSpacing: 4,
+      children: [
+        Tooltip(
+          message: l10n.studioRotateLeft,
+          child: IconButton.filledTonal(
+            onPressed: ctrl.rotateLeft,
+            icon: const Icon(Icons.rotate_left_rounded),
+          ),
+        ),
+        Text(l10n.studioRotateQuarterTurns(degrees),
+            style: const TextStyle(color: AppColors.textHi, fontSize: 13)),
+        Tooltip(
+          message: l10n.studioRotateRight,
+          child: IconButton.filledTonal(
+            onPressed: ctrl.rotateRight,
+            icon: const Icon(Icons.rotate_right_rounded),
+          ),
+        ),
+        TextButton.icon(
+          onPressed: state.rotationQuarterTurns == 0 ? null : ctrl.resetRotation,
+          icon: const Icon(Icons.refresh_rounded, size: 16),
+          label: Text(l10n.commonReset),
+        ),
+      ],
+    );
   }
 }

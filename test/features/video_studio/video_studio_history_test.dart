@@ -158,6 +158,102 @@ void main() {
       expect(ctrl.canRedo, isFalse);
     });
 
+    test(
+      'rotation Undo restores the live layer and Redo saves the baked GIF',
+      () async {
+        final backend = FakeFfmpegBackend()
+          ..nextProbeResult = const MediaInfo(
+            durationMs: 1000,
+            width: 321,
+            height: 241,
+          );
+        final c = _makeContainer(backend: backend);
+        addTearDown(c.dispose);
+        final ctrl = await _loadGif(c);
+        final original = _state(c).sourceInfo;
+        ctrl.rotateRight();
+        ctrl.setLoopCount(3);
+        backend.nextProbeResult = const MediaInfo(
+          durationMs: 1000,
+          width: 241,
+          height: 321,
+        );
+
+        expect(await ctrl.applyEdits(), isTrue);
+        expect(backend.lastRunArgs!.join(' '), contains('transpose=clock'));
+        expect(_state(c).rotationQuarterTurns, 0);
+        expect(_state(c).loopCount, 3);
+        expect(_state(c).originalMediaInfo, same(original));
+
+        expect(ctrl.undo(), isTrue);
+        expect(_state(c).sourceFile!.path, '/input.gif');
+        expect(_state(c).rotationQuarterTurns, 1);
+        expect(ctrl.redo(), isTrue);
+        expect(_state(c).sourceFile!.path, '/fake/output.gif');
+        expect(_state(c).rotationQuarterTurns, 0);
+        final runs = backend.runCount;
+
+        for (var i = 0; i < 4; i++) {
+          ctrl.rotateLeft();
+        }
+        expect(_state(c).hasPendingApply, isFalse);
+        expect(await ctrl.exportGif(), isTrue);
+        expect(backend.runCount, runs);
+      },
+    );
+
+    test(
+      'rotation-only GIF export keeps pending turns and Reset saves directly',
+      () async {
+        final backend = FakeFfmpegBackend()
+          ..nextProbeResult = const MediaInfo(
+            durationMs: 1000,
+            width: 321,
+            height: 241,
+            fps: 30.5,
+          );
+        final c = _makeContainer(backend: backend);
+        addTearDown(c.dispose);
+        final ctrl = await _loadGif(c);
+        ctrl.rotateLeft();
+        expect(await ctrl.exportGif(), isTrue);
+        expect(backend.lastRunArgs!.join(' '), contains('transpose=cclock'));
+        expect(backend.lastRunArgs!.join(' '), isNot(contains('fps=')));
+        expect(_state(c).rotationQuarterTurns, 3);
+        final runs = backend.runCount;
+        ctrl.resetRotation();
+        expect(await ctrl.exportGif(), isTrue);
+        expect(backend.runCount, runs);
+      },
+    );
+
+    test(
+      'GIF to WebM consumes rotation and retains the loaded GIF for Compare',
+      () async {
+        final backend = FakeFfmpegBackend()
+          ..nextResult = Ok(File('/fake/output.webm'))
+          ..nextProbeResult = const MediaInfo(
+            durationMs: 1000,
+            width: 321,
+            height: 241,
+          );
+        final c = _makeContainer(backend: backend);
+        addTearDown(c.dispose);
+        final ctrl = await _loadGif(c);
+        final original = _state(c).sourceInfo;
+        ctrl.rotateRight();
+        expect(await ctrl.makeWebm(), isTrue);
+        expect(backend.runCount, 2);
+        expect(backend.lastRunArgs, contains('libvpx-vp9'));
+        expect(_state(c).isGif, isFalse);
+        expect(_state(c).rotationQuarterTurns, 0);
+        expect(_state(c).originalFile!.path, '/input.gif');
+        expect(_state(c).originalMediaInfo, same(original));
+        expect(_state(c).hasComparableEdit, isTrue);
+        expect(_state(c).originalExportExt, 'webm');
+      },
+    );
+
     test('undo() returns false at base, does not change state', () async {
       final c = _makeContainer();
       addTearDown(c.dispose);

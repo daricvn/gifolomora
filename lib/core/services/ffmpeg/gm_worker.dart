@@ -114,7 +114,9 @@ class GmWorker {
   Future<MediaInfo?> probe(String input) async {
     final reply = await _run(2, _nextQueryId--, [input]);
     final bytes = reply.payload;
-    if (reply.rc != 0 || bytes == null || bytes.length != 28) {
+    if (reply.rc != 0 ||
+        bytes == null ||
+        (bytes.length != 28 && bytes.length != 32)) {
       _logQueryFailure('probe', reply);
       return null;
     }
@@ -126,6 +128,9 @@ class GmWorker {
       height: data.getInt32(12, Endian.little),
       fps: fps > 0 ? fps : null,
       hasAudio: data.getInt32(24, Endian.little) != 0,
+      rotationQuarterTurns: bytes.length >= 32
+          ? data.getInt32(28, Endian.little)
+          : 0,
     );
   }
 

@@ -32,10 +32,18 @@ typedef struct {
     int32_t has_audio; /* 0/1 */
 } GmMediaInfo;
 
+/* Appended orientation field lives behind a versioned export so older DLLs
+ * remain callable with the original GmMediaInfo layout. */
+typedef struct {
+    GmMediaInfo media_info;
+    int32_t rotation_quarter_turns;
+} GmMediaInfoV2;
+
 /* Pure libav, no fftools globals involved -- thread-safe, callable
  * concurrently with gm_execute or other gm_probe calls. Returns 0 on
  * success, a negative AVERROR on failure. */
 GM_EXPORT int gm_probe(const char *path, GmMediaInfo *out);
+GM_EXPORT int gm_probe_v2(const char *path, GmMediaInfoV2 *out);
 
 /* avcodec_find_encoder_by_name() != NULL. Thread-safe. */
 GM_EXPORT int gm_supports_encoder(const char *name);

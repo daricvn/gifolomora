@@ -83,5 +83,15 @@ void main() {
       const m = MediaInfo(durationMs: 1000, width: 320, height: 240);
       expect(m.fps, isNull);
     });
+
+    test('parses explicit stream side-data rotation as clockwise correction', () {
+      expect(
+        parseRotationQuarterTurns([
+          {'side_data_type': 'Display Matrix', 'rotation': -90},
+        ], null),
+        1,
+      );
+      expect(parseRotationQuarterTurns(null, '270'), 1);
+    });
   });
 }

@@ -3,13 +3,14 @@ import 'package:flutter/material.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/font_registry.dart';
 import '../../_shared/widgets/text_overlay_controls.dart';
+import '../../_shared/widgets/video_preview.dart'
+    show fittedVideoMediaRect, videoPreviewCropInset;
 import '../../text_overlay/model/text_item.dart';
 import '../controller/video_studio_controller.dart';
 import '../view/studio_format.dart';
 
 // Draggable text overlay rendered on the main preview canvas. Positions are
-// normalized to the source-gif dims and laid out against the rendered frame
-// (renderW × renderH), so they line up with the textOverlayMulti bake.
+// normalized to the upright source and laid out against the fitted frame.
 class StudioTextLayer extends StatelessWidget {
   const StudioTextLayer({
     super.key,
@@ -18,6 +19,8 @@ class StudioTextLayer extends StatelessWidget {
     required this.renderW,
     required this.renderH,
     required this.srcW,
+    required this.srcH,
+    required this.cropInset,
     this.interactive = true,
   });
   final VideoStudioState state;
@@ -25,13 +28,20 @@ class StudioTextLayer extends StatelessWidget {
   final double renderW;
   final double renderH;
   final int srcW;
+  final int srcH;
+  final bool cropInset;
   final bool interactive;
 
   @override
   Widget build(BuildContext context) {
-    final scale = srcW > 0 ? renderW / srcW : 1.0;
+    final mediaRect = fittedVideoMediaRect(
+      Size(renderW, renderH),
+      srcW,
+      srcH,
+      inset: cropInset ? videoPreviewCropInset : 0,
+    );
+    final scale = srcW > 0 ? mediaRect.width / srcW : 1.0;
     final layer = Stack(
-      clipBehavior: Clip.none,
       children: [
         if (interactive)
           // tap empty → deselect
@@ -46,8 +56,8 @@ class StudioTextLayer extends StatelessWidget {
             item: item,
             selected: interactive && item.id == state.selectedTextId,
             scale: scale,
-            renderW: renderW,
-            renderH: renderH,
+            renderW: mediaRect.width,
+            renderH: mediaRect.height,
             fontFamily:
                 FontRegistry.familyFor(item.font, item.style) ??
                 state.fontFamilies[item.style],
@@ -55,7 +65,12 @@ class StudioTextLayer extends StatelessWidget {
           ),
       ],
     );
-    return interactive ? layer : IgnorePointer(child: layer);
+    return Positioned.fromRect(
+      rect: mediaRect,
+      child: ClipRect(
+        child: interactive ? layer : IgnorePointer(child: layer),
+      ),
+    );
   }
 }
 
@@ -176,6 +191,7 @@ class _StudioDraggableTextState extends State<_StudioDraggableText> {
         // Reads _dragNx/_dragNy fresh (not the build-time nx/ny above) —
         // pointer-move can fire faster than rebuilds, and basing the delta on
         // a stale build snapshot drops in-between movement, lagging the drag.
+        // The recognizer delivers deltas in the rotated child's local axes.
         onPanUpdate: (d) => setState(() {
           _dragNx = (_dragNx ?? item.nx) + d.delta.dx / renderW;
           _dragNy = (_dragNy ?? item.ny) + d.delta.dy / renderH;

@@ -6,6 +6,7 @@ import 'dart:io';
 
 import 'package:ffmpeg_kit_flutter_new/ffmpeg_kit.dart';
 import 'package:ffmpeg_kit_flutter_new/ffprobe_kit.dart';
+import 'package:flutter/services.dart';
 
 import '../../utils/logger.dart';
 import '../../utils/result.dart';
@@ -14,6 +15,8 @@ import 'ffmpeg_progress.dart';
 
 class FfmpegKitBackend implements FfmpegBackend {
   static const _tag = 'FfmpegKitBackend';
+  static const _mediaMetadataChannel =
+      MethodChannel('gifolomora/media_metadata');
 
   bool _cancelled = false;
 
@@ -55,9 +58,7 @@ class FfmpegKitBackend implements FfmpegBackend {
         } else if (totalFrames != null && totalFrames > 0) {
           fraction = (frames / totalFrames).clamp(0.0, 1.0);
         }
-        onProgress?.call(
-          FfmpegProgress(fraction: fraction, framesDone: frames, timeMs: timeMs),
-        );
+        onProgress?.call(FfmpegProgress(fraction: fraction, framesDone: frames, timeMs: timeMs));
       },
     );
 
@@ -86,15 +87,44 @@ class FfmpegKitBackend implements FfmpegBackend {
 
       final hasAudio = streams.any((s) => s.getType() == 'audio');
       final durationSec = double.tryParse(info.getDuration() ?? '') ?? 0;
+      final streamProperties = video.getAllProperties();
+      final ffprobeRotation = parseRotationQuarterTurns(
+        streamProperties?['side_data_list'],
+        video.getTags()?['rotate'],
+      );
+      final rotation = ffprobeRotation == 0
+          ? (await _probeAndroidRotation(inputPath) ?? ffprobeRotation)
+          : ffprobeRotation;
       return MediaInfo(
         durationMs: (durationSec * 1000).round(),
         width: int.tryParse(video.getWidth()?.toString() ?? '') ?? 0,
         height: int.tryParse(video.getHeight()?.toString() ?? '') ?? 0,
         fps: _parseFps(video.getRealFrameRate()),
         hasAudio: hasAudio,
+        rotationQuarterTurns: rotation,
       );
     } catch (e, st) {
       Log.e(_tag, 'probe failed for $inputPath', e, st);
+      return null;
+    }
+  }
+
+  /// FFmpegKit's structured media-information bridge can omit display-matrix
+  /// side data on some Android files. Ask Android's platform retriever only
+  /// when FFprobe supplied no right-angle rotation; failures leave the
+  /// existing zero-orientation default intact.
+  Future<int?> _probeAndroidRotation(String inputPath) async {
+    if (!Platform.isAndroid) return null;
+    try {
+      final turns = await _mediaMetadataChannel.invokeMethod<int>(
+        'videoRotationQuarterTurns',
+        {'path': inputPath},
+      );
+      return turns == null ? null : turns % 4;
+    } on PlatformException catch (e) {
+      Log.d(_tag, 'Android rotation metadata unavailable: ${e.code}');
+      return null;
+    } on MissingPluginException {
       return null;
     }
   }

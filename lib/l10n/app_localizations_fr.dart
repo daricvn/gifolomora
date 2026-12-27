@@ -779,6 +779,20 @@ class AppLocalizationsFr extends AppLocalizations {
   String get studioToolText => 'Texte';
 
   @override
+  String get studioToolRotate => 'Rotation';
+
+  @override
+  String get studioRotateLeft => 'Tourner de 90° à gauche';
+
+  @override
+  String get studioRotateRight => 'Tourner de 90° à droite';
+
+  @override
+  String studioRotateQuarterTurns(int degrees) {
+    return '$degrees°';
+  }
+
+  @override
   String get studioToolOptimize => 'Optimiser';
 
   @override

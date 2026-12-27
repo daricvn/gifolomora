@@ -82,6 +82,70 @@ void main() {
     });
   });
 
+  group('VideoStudioState — rotation', () {
+    test('normalizes clockwise turns and gates Apply in both modes', () {
+      for (final stage in EditStage.values) {
+        final rotated = VideoStudioState(
+          stage: stage,
+          rotationQuarterTurns: -1,
+        );
+        expect(rotated.rotationQuarterTurns, 3);
+        expect(rotated.hasPendingApply, isTrue);
+        expect(rotated.hasComparableEdit, isTrue);
+        expect(rotated.isToolEdited(StudioTool.rotate), isTrue);
+        final reset = rotated.copyWith(rotationQuarterTurns: 4);
+        expect(reset.rotationQuarterTurns, 0);
+        expect(reset.hasPendingApply, isFalse);
+        expect(reset.hasComparableEdit, isFalse);
+      }
+    });
+
+    test('uses upright source pixels for crop and rotates both dimensions', () {
+      const state = VideoStudioState(
+        sourceInfo: MediaInfo(
+          durationMs: 12000,
+          width: 1920,
+          height: 1080,
+          rotationQuarterTurns: 1,
+        ),
+        cropNormalized: Rect.fromLTWH(0.1, 0.1, 0.5, 0.75),
+        rotationQuarterTurns: 1,
+      );
+      expect(state.sourceInfo!.width, 1920);
+      expect(
+        (state.uprightSourceWidth, state.uprightSourceHeight),
+        (1080, 1920),
+      );
+      expect(
+        (state.rotatedCanvasWidth, state.rotatedCanvasHeight),
+        (1920, 1080),
+      );
+      expect((state.rotatedCropWidth, state.rotatedCropHeight), (1440, 540));
+      expect(state.gifOutputWidth, 1440);
+      expect(state.gifWidthCapped, isTrue);
+      expect(state.copyWith(targetWidth: 601).gifOutputWidth, 601);
+      expect(state.copyWith(rotationQuarterTurns: 2).gifOutputWidth, 540);
+    });
+
+    test('handles landscape, portrait, square and unknown dimensions', () {
+      for (final (width, height) in [(320, 240), (240, 320), (320, 320)]) {
+        final state = VideoStudioState(
+          sourceInfo: MediaInfo(durationMs: 1000, width: width, height: height),
+          rotationQuarterTurns: 3,
+        );
+        expect(
+          (state.rotatedCanvasWidth, state.rotatedCanvasHeight),
+          (height, width),
+        );
+        expect(state.gifOutputWidth, height);
+      }
+      const unknown = VideoStudioState(rotationQuarterTurns: 1);
+      expect(unknown.rotatedCanvasWidth, isNull);
+      expect(unknown.rotatedCropHeight, isNull);
+      expect(unknown.gifOutputWidth, 0);
+    });
+  });
+
   // ── isCropFull ────────────────────────────────────────────────────────────
   group('VideoStudioState — isCropFull', () {
     test('true at default crop (0,0,1,1)', () {

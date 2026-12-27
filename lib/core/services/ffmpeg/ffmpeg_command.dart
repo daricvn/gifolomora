@@ -26,6 +26,18 @@ class DrawTextSpec {
 }
 
 abstract final class FfmpegCommand {
+  /// Quarter-turns clockwise, normalized to 0–3.
+  static int normalizeRotationQuarterTurns(int value) => value % 4;
+
+  static String? _rotationFilter(int quarterTurns) =>
+      switch (normalizeRotationQuarterTurns(quarterTurns)) {
+        0 => null,
+        1 => 'transpose=clock',
+        2 => 'hflip,vflip',
+        3 => 'transpose=cclock',
+        _ => null,
+      };
+
   static List<String> imagesToGif({
     required String concatFilePath,
     required String outputPath,
@@ -185,21 +197,37 @@ abstract final class FfmpegCommand {
 
   static (String, String) _textPosition(String position, int fontSize) =>
       switch (position) {
-        'top'    => ('(w-text_w)/2', '$fontSize'),
+        'top' => ('(w-text_w)/2', '$fontSize'),
         'bottom' => ('(w-text_w)/2', 'h-text_h-$fontSize'),
-        _        => ('(w-text_w)/2', '(h-text_h)/2'),
+        _ => ('(w-text_w)/2', '(h-text_h)/2'),
       };
+
+  static String? _legacyDrawText(
+    String? text,
+    String? font,
+    int size,
+    String color,
+    String position,
+  ) {
+    if (text == null || text.isEmpty || font == null) return null;
+    final (x, y) = _textPosition(position, size);
+    return "drawtext=fontfile='${_escapeFontPath(font)}':text='${_escapeText(text)}':x=$x:y=$y:fontsize=$size:fontcolor=$color:borderw=2:bordercolor=black@0.6";
+  }
 
   static List<String> reverseGif({
     required String inputPath,
     required String outputPath,
   }) {
     return [
-      '-y', '-i', inputPath,
+      '-y',
+      '-i',
+      inputPath,
       '-filter_complex',
       'reverse,split[a][b];[a]palettegen[p];[b][p]paletteuse',
-      '-loop', '0',
-      '-progress', 'pipe:1',
+      '-loop',
+      '0',
+      '-progress',
+      'pipe:1',
       outputPath,
     ];
   }
@@ -211,22 +239,28 @@ abstract final class FfmpegCommand {
   }) {
     final pts = (1.0 / factor).toStringAsFixed(6);
     return [
-      '-y', '-i', inputPath,
+      '-y',
+      '-i',
+      inputPath,
       '-filter_complex',
       'setpts=$pts*PTS,split[a][b];[a]palettegen[p];[b][p]paletteuse',
-      '-loop', '0',
-      '-progress', 'pipe:1',
+      '-loop',
+      '0',
+      '-progress',
+      'pipe:1',
       outputPath,
     ];
   }
 
   /// Builds the `between(t,s,e)+...` expression used by select/aselect filters.
   static String _selectKeepExpr(List<CutSegment> ranges) {
-    return ranges.map((r) {
-      final s = (r.startMs / 1000).toStringAsFixed(3);
-      final e = (r.endMs / 1000).toStringAsFixed(3);
-      return 'between(t,$s,$e)';
-    }).join('+');
+    return ranges
+        .map((r) {
+          final s = (r.startMs / 1000).toStringAsFixed(3);
+          final e = (r.endMs / 1000).toStringAsFixed(3);
+          return 'between(t,$s,$e)';
+        })
+        .join('+');
   }
 
   static List<String> videoEdit({
@@ -251,6 +285,7 @@ abstract final class FfmpegCommand {
     String drawTextColor = 'white',
     String drawTextPosition = 'center',
     List<CutSegment>? keepRanges,
+    int rotationQuarterTurns = 0,
     // Loop crossfade (video stage): dissolves the tail into the head so
     // export loops seamlessly — same idea as gifEdit's smoothLoop, extended
     // to also crossfade audio (acrossfade) when the source has a track.
@@ -287,10 +322,22 @@ abstract final class FfmpegCommand {
     if (textSpecs != null && textSpecs.isNotEmpty) {
       vf.addAll(textSpecs.map(_drawTextPart));
     }
+    final rotation = _rotationFilter(rotationQuarterTurns);
+    final legacyText = _legacyDrawText(
+      drawText,
+      drawTextFont,
+      drawTextSize,
+      drawTextColor,
+      drawTextPosition,
+    );
+    if (rotation != null && legacyText != null) vf.add(legacyText);
 
     if (cropX != null && cropY != null && cropW != null && cropH != null) {
-      vf.add('crop=$cropW:$cropH:$cropX:$cropY');
+      final exact = rotation == null ? '' : ':exact=1';
+      vf.add('crop=$cropW:$cropH:$cropX:$cropY$exact');
     }
+
+    if (rotation != null) vf.add(rotation);
 
     if (scaleW != null) {
       final w = (scaleW ~/ 2) * 2;
@@ -310,12 +357,7 @@ abstract final class FfmpegCommand {
       vf.add('setpts=$pts*PTS');
     }
 
-    if (drawText != null && drawText.isNotEmpty && drawTextFont != null) {
-      final (x, y) = _textPosition(drawTextPosition, drawTextSize);
-      final escaped = _escapeText(drawText);
-      final escapedFont = _escapeFontPath(drawTextFont);
-      vf.add("drawtext=fontfile='$escapedFont':text='$escaped':x=$x:y=$y:fontsize=$drawTextSize:fontcolor=$drawTextColor:borderw=2:bordercolor=black@0.6");
-    }
+    if (rotation == null && legacyText != null) vf.add(legacyText);
 
     final af = <String>[];
     if (hasAudio) {
@@ -428,6 +470,8 @@ abstract final class FfmpegCommand {
     int? startMs,
     int? durationMs,
     List<CutSegment>? keepRanges,
+    int rotationQuarterTurns = 0,
+    List<DrawTextSpec>? textSpecs,
   }) {
     final hasCut = keepRanges != null && keepRanges.isNotEmpty;
     final pre = <String>[];
@@ -436,9 +480,15 @@ abstract final class FfmpegCommand {
       final expr = _selectKeepExpr(keepRanges);
       pre.add("select='$expr',setpts=N/FRAME_RATE/TB");
     }
-    if (cropX != null && cropY != null && cropW != null && cropH != null) {
-      pre.add('crop=$cropW:$cropH:$cropX:$cropY');
+    if (textSpecs != null && textSpecs.isNotEmpty) {
+      pre.addAll(textSpecs.map(_drawTextPart));
     }
+    final rotation = _rotationFilter(rotationQuarterTurns);
+    if (cropX != null && cropY != null && cropW != null && cropH != null) {
+      final exact = rotation == null ? '' : ':exact=1';
+      pre.add('crop=$cropW:$cropH:$cropX:$cropY$exact');
+    }
+    if (rotation != null) pre.add(rotation);
     pre.add('fps=$fps');
     // -2, not -1, and an even width: keeps both scaled dimensions divisible
     // by 2 (same idiom screenCapture already uses). GIF itself is happy with
@@ -533,6 +583,9 @@ abstract final class FfmpegCommand {
     bool boomerang = false,
     bool smoothLoop = false,
     int crossfadeMs = 1000,
+    int rotationQuarterTurns = 0,
+    List<DrawTextSpec>? textSpecs,
+    int? finalDelayCs,
   }) {
     if (smoothLoop && boomerang) {
       throw ArgumentError('smoothLoop and boomerang are mutually exclusive');
@@ -544,20 +597,29 @@ abstract final class FfmpegCommand {
       throw ArgumentError('smoothLoop requires fps (xfade needs CFR input)');
     }
     final pre = <String>[];
-    if (cropX != null && cropY != null && cropW != null && cropH != null) {
-      pre.add('crop=$cropW:$cropH:$cropX:$cropY');
+    if (textSpecs != null && textSpecs.isNotEmpty) {
+      pre.addAll(textSpecs.map(_drawTextPart));
     }
+    final rotation = _rotationFilter(rotationQuarterTurns);
+    final legacyText = _legacyDrawText(
+      drawText,
+      drawTextFont,
+      drawTextSize,
+      drawTextColor,
+      drawTextPosition,
+    );
+    if (rotation != null && legacyText != null) pre.add(legacyText);
+    if (cropX != null && cropY != null && cropW != null && cropH != null) {
+      final exact = rotation == null ? '' : ':exact=1';
+      pre.add('crop=$cropW:$cropH:$cropX:$cropY$exact');
+    }
+    if (rotation != null) pre.add(rotation);
     if (fps != null) pre.add('fps=$fps');
     if (scaleW != null) pre.add('scale=$scaleW:-1:flags=lanczos');
     if ((speedFactor - 1.0).abs() > 0.001) {
       pre.add('setpts=${(1.0 / speedFactor).toStringAsFixed(6)}*PTS');
     }
-    if (drawText != null && drawText.isNotEmpty && drawTextFont != null) {
-      final (x, y) = _textPosition(drawTextPosition, drawTextSize);
-      final escaped = _escapeText(drawText);
-      final escapedFont = _escapeFontPath(drawTextFont);
-      pre.add("drawtext=fontfile='$escapedFont':text='$escaped':x=$x:y=$y:fontsize=$drawTextSize:fontcolor=$drawTextColor:borderw=2:bordercolor=black@0.6");
-    }
+    if (rotation == null && legacyText != null) pre.add(legacyText);
     final chain = pre.isEmpty ? 'null' : pre.join(',');
     String body;
     if (smoothLoop) {
@@ -595,10 +657,17 @@ abstract final class FfmpegCommand {
       args.addAll(['-t', (durationMs / 1000).toStringAsFixed(3)]);
     }
     args.addAll(['-i', inputPath]);
+    // Scan all pixels so moving colors over transparency enter the palette.
+    final paletteStats = rotation == null ? 'diff' : 'full';
     args.addAll([
       '-filter_complex',
-      '$body;[a]palettegen=stats_mode=diff[p];[b][p]paletteuse=dither=bayer:bayer_scale=5',
+      '$body;[a]palettegen=stats_mode=$paletteStats[p];[b][p]paletteuse=dither=bayer:bayer_scale=5',
       '-loop', '$loopCount',
+      if (finalDelayCs != null) ...[
+        '-fps_mode', 'passthrough',
+        '-enc_time_base', '1/100',
+        '-final_delay', '$finalDelayCs',
+      ],
       '-progress', 'pipe:1',
       outputPath,
     ]);

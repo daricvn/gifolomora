@@ -1498,6 +1498,30 @@ abstract class AppLocalizations {
   /// **'Text'**
   String get studioToolText;
 
+  /// No description provided for @studioToolRotate.
+  ///
+  /// In en, this message translates to:
+  /// **'Rotate'**
+  String get studioToolRotate;
+
+  /// No description provided for @studioRotateLeft.
+  ///
+  /// In en, this message translates to:
+  /// **'Rotate left 90°'**
+  String get studioRotateLeft;
+
+  /// No description provided for @studioRotateRight.
+  ///
+  /// In en, this message translates to:
+  /// **'Rotate right 90°'**
+  String get studioRotateRight;
+
+  /// No description provided for @studioRotateQuarterTurns.
+  ///
+  /// In en, this message translates to:
+  /// **'{degrees}°'**
+  String studioRotateQuarterTurns(int degrees);
+
   /// No description provided for @studioToolOptimize.
   ///
   /// In en, this message translates to:

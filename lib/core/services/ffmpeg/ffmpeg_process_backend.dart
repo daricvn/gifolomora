@@ -42,11 +42,7 @@ class FfmpegProcessBackend implements FfmpegBackend {
 
     Log.d(_tag, 'run: $ffmpegPath ${args.join(' ')}');
 
-    final process = await Process.start(
-      ffmpegPath,
-      args,
-      runInShell: false,
-    );
+    final process = await Process.start(ffmpegPath, args, runInShell: false);
     _current = process;
 
     final stderr = StringBuffer();
@@ -57,15 +53,12 @@ class FfmpegProcessBackend implements FfmpegBackend {
     const decoder = Utf8Decoder(allowMalformed: true);
 
     // stderr from ffmpeg (log output)
-    process.stderr
-        .transform(decoder)
-        .listen((chunk) => stderr.write(chunk));
+    process.stderr.transform(decoder).listen((chunk) => stderr.write(chunk));
 
     // stdout carries -progress pipe:1 key=value pairs
-    process.stdout
-        .transform(decoder)
-        .transform(const LineSplitter())
-        .listen((line) {
+    process.stdout.transform(decoder).transform(const LineSplitter()).listen((
+      line,
+    ) {
       if (_cancelled) return;
       FfmpegProgress.parseProgressLine(line, totalFrames, totalMs, onProgress);
     });
@@ -82,26 +75,27 @@ class FfmpegProcessBackend implements FfmpegBackend {
     }
 
     Log.e(_tag, 'FFmpeg failed (exit=$exitCode)\n${stderr.toString()}');
-    return Err(FfmpegError(
-      message: 'FFmpeg exited with code $exitCode',
-      exitCode: exitCode,
-      stderr: stderr.toString(),
-    ));
+    return Err(
+      FfmpegError(
+        message: 'FFmpeg exited with code $exitCode',
+        exitCode: exitCode,
+        stderr: stderr.toString(),
+      ),
+    );
   }
 
   @override
   Future<MediaInfo?> probe(String inputPath) async {
     try {
-      final result = await Process.run(
-        ffprobePath,
-        [
-          '-v', 'quiet',
-          '-print_format', 'json',
-          '-show_streams',
-          '-show_format',
-          inputPath,
-        ],
-      );
+      final result = await Process.run(ffprobePath, [
+        '-v',
+        'quiet',
+        '-print_format',
+        'json',
+        '-show_streams',
+        '-show_format',
+        inputPath,
+      ]);
       if (result.exitCode != 0) return null;
       return _parseProbeJson(result.stdout as String);
     } catch (e, st) {
@@ -115,14 +109,13 @@ class FfmpegProcessBackend implements FfmpegBackend {
     try {
       final decoded = _jsonDecode(json);
       final streams = (decoded['streams'] as List?)?.cast<Map>() ?? [];
-      final video = streams.firstWhereOrNull(
-        (s) => s['codec_type'] == 'video',
-      );
+      final video = streams.firstWhereOrNull((s) => s['codec_type'] == 'video');
       if (video == null) return null;
 
       final hasAudio = streams.any((s) => s['codec_type'] == 'audio');
       final format = decoded['format'] as Map? ?? {};
-      final durationSec = double.tryParse(format['duration']?.toString() ?? '') ?? 0;
+      final durationSec =
+          double.tryParse(format['duration']?.toString() ?? '') ?? 0;
       final fps = _parseFps(video['r_frame_rate']?.toString());
 
       return MediaInfo(
@@ -131,6 +124,10 @@ class FfmpegProcessBackend implements FfmpegBackend {
         height: (video['height'] as num?)?.toInt() ?? 0,
         fps: fps,
         hasAudio: hasAudio,
+        rotationQuarterTurns: parseRotationQuarterTurns(
+          video['side_data_list'],
+          (video['tags'] as Map?)?['rotate'],
+        ),
       );
     } catch (_) {
       return null;
@@ -154,8 +151,10 @@ class FfmpegProcessBackend implements FfmpegBackend {
   @override
   Future<bool> supportsEncoder(String encoderName) async {
     try {
-      final result =
-          await Process.run(ffmpegPath, ['-hide_banner', '-encoders']);
+      final result = await Process.run(ffmpegPath, [
+        '-hide_banner',
+        '-encoders',
+      ]);
       return (result.stdout as String).contains(encoderName);
     } catch (e) {
       Log.e(_tag, 'supportsEncoder($encoderName) failed', e);

@@ -1,5 +1,7 @@
+import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter/painting.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gifolomora/core/services/ffmpeg/ffmpeg_progress.dart';
@@ -13,11 +15,26 @@ import '../../helpers/fakes.dart';
 VideoStudioState _state(ProviderContainer c) =>
     c.read(videoStudioControllerProvider).value!;
 
+class _BlockingProbeBackend extends FakeFfmpegBackend {
+  Completer<MediaInfo?>? bakedProbe;
+  final probingBakedFile = Completer<void>();
+
+  @override
+  Future<MediaInfo?> probe(String inputPath) async {
+    final pending = bakedProbe;
+    if (pending != null && inputPath == '/fake/output.mp4') {
+      probingBakedFile.complete();
+      return pending.future;
+    }
+    return super.probe(inputPath);
+  }
+}
+
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
   group('VideoStudio — Apply / Export (video stage)', () {
-    late FakeFfmpegBackend backend;
+    late _BlockingProbeBackend backend;
     late FakeExportService export;
     late ProviderContainer c;
 
@@ -29,7 +46,7 @@ void main() {
     }
 
     setUp(() {
-      backend = FakeFfmpegBackend()
+      backend = _BlockingProbeBackend()
         ..nextResult = Ok(File('/fake/output.mp4'))
         ..nextProbeResult =
             const MediaInfo(durationMs: 1000, width: 320, height: 240);
@@ -77,6 +94,132 @@ void main() {
       // Saved the already-baked source, no new encode pass.
       expect(export.savedVideoSource!.path, equals('/fake/output.mp4'));
       expect(backend.runCount, equals(runsAfterApply));
+    });
+
+    test(
+      'rotation-only Apply keeps original geometry and installs a new baseline',
+      () async {
+        final ctrl = await loadVideo();
+        final original = _state(c).sourceInfo;
+        backend.nextProbeResult = const MediaInfo(
+          durationMs: 1000,
+          width: 240,
+          height: 320,
+        );
+        ctrl.rotateLeft();
+        expect(await ctrl.applyVideoEdits(), isTrue);
+        expect(backend.lastRunArgs!.join(' '), contains('transpose=cclock'));
+        expect(_state(c).rotationQuarterTurns, 0);
+        expect(_state(c).rotatedCanvasWidth, 240);
+        expect(_state(c).originalMediaInfo, same(original));
+        expect(_state(c).originalFile!.path, '/input.mp4');
+        ctrl.rotateRight();
+        expect(_state(c).hasPendingApply, isTrue);
+        ctrl.resetRotation();
+        final runs = backend.runCount;
+        expect(_state(c).hasComparableEdit, isTrue);
+        expect(_state(c).rotationQuarterTurns, 0);
+        expect(await ctrl.applyVideoEdits(), isFalse);
+        expect(await ctrl.exportVideo(), isTrue);
+        expect(backend.runCount, runs);
+      },
+    );
+
+    test(
+      'MP4 and WebM export rotation, and Original is rejected until reset',
+      () async {
+        final ctrl = await loadVideo();
+        ctrl.rotateRight();
+        expect(_state(c).originalExportExt, isNull);
+        expect(
+          await ctrl.exportVideo(format: ExportVideoFormat.original),
+          isFalse,
+        );
+        expect(backend.runCount, 0);
+        expect(await ctrl.exportVideo(), isTrue);
+        expect(backend.lastRunArgs!.join(' '), contains('transpose=clock'));
+        expect(backend.lastRunArgs, isNot(contains('copy')));
+        expect(await ctrl.exportVideo(format: ExportVideoFormat.webm), isTrue);
+        expect(backend.lastRunArgs!.join(' '), contains('transpose=clock'));
+        expect(_state(c).rotationQuarterTurns, 1);
+
+        for (var i = 0; i < 3; i++) {
+          ctrl.rotateRight();
+        }
+        final runs = backend.runCount;
+        expect(_state(c).rotationQuarterTurns, 0);
+        expect(
+          await ctrl.exportVideo(format: ExportVideoFormat.original),
+          isTrue,
+        );
+        expect(export.savedVideoSource!.path, '/input.mp4');
+        expect(backend.runCount, runs);
+        expect(await ctrl.exportVideo(), isTrue);
+        expect(backend.lastRunArgs, contains('copy'));
+      },
+    );
+
+    test('failed Apply keeps pending rotation', () async {
+      final ctrl = await loadVideo();
+      ctrl.rotateRight();
+      backend.nextResult = const Err(FfmpegError(message: 'encode failed'));
+      expect(await ctrl.applyVideoEdits(), isFalse);
+      expect(_state(c).rotationQuarterTurns, 1);
+      expect(_state(c).sourceFile!.path, '/input.mp4');
+      expect(_state(c).hasPendingApply, isTrue);
+      expect(_state(c).error, 'encode failed');
+    });
+
+    test('cancel after encoding prevents a late bake install', () async {
+      final ctrl = await loadVideo();
+      ctrl.rotateLeft();
+      final result = Completer<MediaInfo?>();
+      backend.bakedProbe = result;
+      final apply = ctrl.applyVideoEdits();
+      await backend.probingBakedFile.future;
+      await ctrl.cancel();
+      result.complete(backend.nextProbeResult);
+      expect(await apply, isFalse);
+      expect(_state(c).isProcessing, isFalse);
+      expect(_state(c).rotationQuarterTurns, 3);
+      expect(_state(c).sourceFile!.path, '/input.mp4');
+    });
+
+    test(
+      'Make GIF bakes rotated source-space text and uses the rotated width cap',
+      () async {
+        backend.nextProbeResult = const MediaInfo(
+          durationMs: 12000,
+          width: 1920,
+          height: 1080,
+          rotationQuarterTurns: 1,
+        );
+        final ctrl = await loadVideo();
+        ctrl.setCrop(const Rect.fromLTWH(0.1, 0.1, 0.5, 0.75));
+        ctrl.rotateRight();
+        ctrl.addText();
+        ctrl.updateSelectedText(text: 'Turn me');
+        expect(await ctrl.makeGif(), isTrue);
+        final graph = backend.lastRunArgs!.firstWhere(
+          (arg) => arg.contains('drawtext'),
+        );
+        expect(graph, contains('crop=540:1440:108:192'));
+        expect(graph.indexOf('drawtext'), lessThan(graph.indexOf('crop=')));
+        expect(graph, contains('transpose=clock'));
+        expect(graph, contains('scale=1280:'));
+        expect(_state(c).rotationQuarterTurns, 0);
+        expect(_state(c).textItems, isEmpty);
+        expect(_state(c).originalMediaInfo!.rotationQuarterTurns, 1);
+      },
+    );
+
+    test('Make GIF keeps unrotated video text editable', () async {
+      final ctrl = await loadVideo();
+      ctrl.addText();
+      ctrl.updateSelectedText(text: 'Editable');
+      expect(await ctrl.makeGif(), isTrue);
+      expect(backend.lastRunArgs!.join(' '), isNot(contains('drawtext')));
+      expect(_state(c).textItems.single.text, 'Editable');
     });
 
     test('changing an option after Apply clears editsApplied (re-encodes)',

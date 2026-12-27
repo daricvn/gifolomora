@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_colors.dart';
@@ -21,6 +23,7 @@ class ToolSelector extends StatelessWidget {
     // (tool, icon, label)
     final tools = [
       (StudioTool.crop, Icons.crop_rounded, l10n.toolCropLabel),
+      (StudioTool.rotate, Icons.rotate_90_degrees_ccw_rounded, l10n.studioToolRotate),
       (StudioTool.resize, Icons.photo_size_select_large_rounded, l10n.toolResizeLabel),
       (StudioTool.speed, Icons.speed_rounded, l10n.commonSpeed),
       (StudioTool.trim, Icons.straighten_rounded, l10n.studioToolTrim),
@@ -31,14 +34,17 @@ class ToolSelector extends StatelessWidget {
       if (!isGif) (StudioTool.gif, Icons.gif_box_rounded, 'GIF'),
       if (isGif) (StudioTool.webm, Icons.movie_creation_rounded, 'WebM'),
     ];
+    final tileWidth = math.max(
+      54.0,
+      (MediaQuery.of(context).size.width - 44) / (tools.length + 1),
+    );
     return Wrap(
       spacing: 6,
       runSpacing: 6,
       children: [
         for (final t in tools)
           SizedBox(
-            width:
-                (MediaQuery.of(context).size.width - 44) / (tools.length + 1),
+            width: tileWidth,
             child: (t.$1 == StudioTool.gif || t.$1 == StudioTool.webm)
                 ? _AccentToolButton(
                     icon: t.$2,

@@ -12,6 +12,8 @@ import '../../../core/theme/app_colors.dart';
 
 const _kHandleRadius = 12.0;
 const _kMinFraction = 0.08;
+/// Margin that keeps crop handles inside the preview's clip.
+const videoPreviewCropInset = _kHandleRadius + 4;
 // Wall-clock advance per gif playback tick (ms). Not vsync-locked — this
 // drives a preview scrubber, not the exported frame timing.
 const _kGifTickMs = 33;
@@ -23,9 +25,19 @@ const _kGifTickMs = 33;
 const _kGifEagerMaxDecodedBytes = 256 * 1024 * 1024;
 const _kGifLazyWindow = 30; // frames resident at once in lazy mode
 
-/// Margin reserved around the video while cropping so corner handles render
-/// fully inside the (clipped) preview and stay grabbable past the video edge.
-const _kCropInset = _kHandleRadius + 4;
+/// Layout shared by the media, crop handles and text layer.
+Rect fittedVideoMediaRect(Size size, int videoWidth, int videoHeight,
+    {double inset = 0}) {
+  final aw = math.max(1.0, size.width - inset * 2);
+  final ah = math.max(1.0, size.height - inset * 2);
+  if (videoWidth <= 0 || videoHeight <= 0) {
+    return Rect.fromLTWH(inset, inset, aw, ah);
+  }
+  final scale = math.min(aw / videoWidth, ah / videoHeight);
+  final w = videoWidth * scale;
+  final h = videoHeight * scale;
+  return Rect.fromLTWH((size.width - w) / 2, (size.height - h) / 2, w, h);
+}
 
 enum _Handle { topLeft, topRight, bottomLeft, bottomRight, body, none }
 
@@ -617,23 +629,15 @@ class _VideoPreviewState extends State<VideoPreview> {
 
   /// While cropping, the frame is drawn inset so corner handles keep a
   /// grabbable margin on every side, all inside the (opaque) gesture box.
-  double get _cropInset => widget.cropRect != null ? _kCropInset : 0.0;
+  double get _cropInset =>
+      widget.cropRect != null ? videoPreviewCropInset : 0.0;
 
   Rect _imageRect(Size sz) {
-    final inset = _cropInset;
-    final aw = math.max(1.0, sz.width - inset * 2);
-    final ah = math.max(1.0, sz.height - inset * 2);
-    if (widget.videoWidth <= 0 || widget.videoHeight <= 0) {
-      return Rect.fromLTWH(inset, inset, aw, ah);
-    }
-    final scale = math.min(aw / widget.videoWidth, ah / widget.videoHeight);
-    final w = widget.videoWidth * scale;
-    final h = widget.videoHeight * scale;
-    return Rect.fromLTWH(
-      (sz.width - w) / 2,
-      (sz.height - h) / 2,
-      w,
-      h,
+    return fittedVideoMediaRect(
+      sz,
+      widget.videoWidth,
+      widget.videoHeight,
+      inset: _cropInset,
     );
   }
 

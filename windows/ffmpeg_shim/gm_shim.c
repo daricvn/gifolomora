@@ -16,11 +16,13 @@
 #include <setjmp.h>
 #include <stdatomic.h>
 #include <stdarg.h>
+#include <math.h>
 #include <stdio.h>
 #include <string.h>
 
 #include <libavformat/avformat.h>
 #include <libavcodec/avcodec.h>
+#include <libavutil/display.h>
 
 #include "gm_shim.h"
 
@@ -227,7 +229,8 @@ GM_EXPORT int gm_execute(int64_t session_id, int argc, char **argv) {
  * (avformat_open_input on a garbage file returns an error, it doesn't crash;
  * unlike gm_execute this never runs untrusted CLI option parsing). */
 
-GM_EXPORT int gm_probe(const char *path, GmMediaInfo *out) {
+static int gm_probe_internal(const char *path, GmMediaInfo *out,
+                             int32_t *rotation_quarter_turns) {
     memset(out, 0, sizeof(*out));
 
     AVFormatContext *fmt = NULL;
@@ -269,8 +272,40 @@ GM_EXPORT int gm_probe(const char *path, GmMediaInfo *out) {
              : vst->r_frame_rate.den ? av_q2d(vst->r_frame_rate) : 0.0;
     out->has_audio = has_audio;
 
+    if (rotation_quarter_turns != NULL) {
+        size_t side_data_size = 0;
+        int32_t *displaymatrix = (int32_t *)av_stream_get_side_data(
+            vst, AV_PKT_DATA_DISPLAYMATRIX, &side_data_size);
+        int turns = 0;
+        if (displaymatrix != NULL && side_data_size >= sizeof(int32_t) * 9) {
+            /* Match fftools' get_rotation(): negate libav's CCW matrix angle;
+             * autorotation then uses this clockwise correction. */
+            const double matrix_degrees = av_display_rotation_get(displaymatrix);
+            if (isfinite(matrix_degrees)) {
+                const double clockwise_degrees = -round(matrix_degrees);
+                const int nearest = (int)round(clockwise_degrees / 90.0);
+                if (fabs(clockwise_degrees - nearest * 90.0) < 1.0) {
+                    turns = ((nearest % 4) + 4) % 4;
+                }
+            }
+        }
+        *rotation_quarter_turns = turns;
+    }
+
     avformat_close_input(&fmt);
     return 0;
+}
+
+GM_EXPORT int gm_probe(const char *path, GmMediaInfo *out) {
+    return gm_probe_internal(path, out, NULL);
+}
+
+GM_EXPORT int gm_probe_v2(const char *path, GmMediaInfoV2 *out) {
+    memset(out, 0, sizeof(*out));
+    int32_t turns = 0;
+    const int rc = gm_probe_internal(path, &out->media_info, &turns);
+    if (rc == 0) out->rotation_quarter_turns = turns;
+    return rc;
 }
 
 GM_EXPORT int gm_supports_encoder(const char *name) {

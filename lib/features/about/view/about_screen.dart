@@ -119,7 +119,7 @@ class _CreditsCard extends StatelessWidget {
           _CreditRow(
             icon: Icons.auto_awesome_rounded,
             label: 'AI Co-author',
-            value: 'Claude · Anthropic',
+            value: 'Claude · Codex',
             iconColor: AppColors.accentB,
           ),
         ],

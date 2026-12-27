@@ -59,11 +59,40 @@ class MediaInfo {
     required this.height,
     this.fps,
     this.hasAudio = false,
-  });
+    int rotationQuarterTurns = 0,
+  }) : rotationQuarterTurns = rotationQuarterTurns % 4;
 
   final int durationMs;
   final int width;
   final int height;
   final double? fps;
   final bool hasAudio;
+
+  /// Clockwise quarter turns needed to display the coded frame upright.
+  final int rotationQuarterTurns;
+
+  int get uprightWidth => rotationQuarterTurns.isOdd ? height : width;
+  int get uprightHeight => rotationQuarterTurns.isOdd ? width : height;
+}
+
+/// Converts FFprobe display-matrix rotation (counter-clockwise degrees) to
+/// clockwise correction turns, matching FFmpeg's autorotation filter choice.
+/// Legacy `rotate` tags use the same sign once FFmpeg turns them into a matrix.
+int parseRotationQuarterTurns(Object? sideDataList, Object? legacyRotate) {
+  if (sideDataList is List) {
+    for (final item in sideDataList) {
+      if (item is Map && item['rotation'] != null) {
+        return _rotationDegreesToTurns(item['rotation']);
+      }
+    }
+  }
+  return _rotationDegreesToTurns(legacyRotate);
+}
+
+int _rotationDegreesToTurns(Object? value) {
+  final degrees = double.tryParse(value?.toString() ?? '');
+  if (degrees == null || !degrees.isFinite) return 0;
+  final turns = (-degrees / 90).round();
+  if ((turns * 90 + degrees).abs() >= 1) return 0;
+  return turns % 4;
 }

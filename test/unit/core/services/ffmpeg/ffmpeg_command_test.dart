@@ -288,6 +288,96 @@ void main() {
     });
   });
 
+  group('FfmpegCommand rotation', () {
+    test('normalizes turns and maps clockwise quarter-turn filters', () {
+      expect(FfmpegCommand.normalizeRotationQuarterTurns(-1), 3);
+      expect(FfmpegCommand.normalizeRotationQuarterTurns(8), 0);
+      final filters = <int, String>{
+        1: 'transpose=clock',
+        2: 'hflip,vflip',
+        3: 'transpose=cclock',
+      };
+      for (final entry in filters.entries) {
+        final args = FfmpegCommand.videoEdit(
+          inputPath: '/in.mp4',
+          outputPath: '/out.mp4',
+          encoder: 'libx264',
+          cropX: 10,
+          cropY: 20,
+          cropW: 100,
+          cropH: 80,
+          rotationQuarterTurns: entry.key,
+        );
+        final vf = args[args.indexOf('-vf') + 1];
+        expect(vf, contains(entry.value));
+        expect(vf.indexOf('crop='), lessThan(vf.indexOf(entry.value)));
+        expect(vf.indexOf(entry.value), lessThan(vf.indexOf('scale=')));
+      }
+    });
+
+    test(
+      'video GIF palette and render passes share text, crop, turn, scale order',
+      () {
+        const specs = [
+          DrawTextSpec(
+            text: 'Hi',
+            fontFile: '/f.ttf',
+            x: 10,
+            y: 12,
+            fontSize: 20,
+            fontColorHex: 'FFFFFF',
+            strokeColorHex: '000000',
+            strokeWidth: 1,
+          ),
+        ];
+        final cmds = FfmpegCommand.videoEditToGif(
+          inputPath: '/in.mp4',
+          outputPath: '/out.gif',
+          palettePath: '/p.bmp',
+          cropX: 1,
+          cropY: 2,
+          cropW: 80,
+          cropH: 60,
+          scaleW: 320,
+          rotationQuarterTurns: 1,
+          textSpecs: specs,
+        );
+        final palette = cmds.palettePass[cmds.palettePass.indexOf('-vf') + 1];
+        final render =
+            cmds.renderPass[cmds.renderPass.indexOf('-filter_complex') + 1];
+        for (final chain in [palette, render]) {
+          expect(chain.indexOf('drawtext='), lessThan(chain.indexOf('crop=')));
+          expect(
+            chain.indexOf('crop='),
+            lessThan(chain.indexOf('transpose=clock')),
+          );
+          expect(
+            chain.indexOf('transpose=clock'),
+            lessThan(chain.indexOf('fps=')),
+          );
+          expect(chain.indexOf('fps='), lessThan(chain.indexOf('scale=')));
+        }
+        expect(render, contains('transpose=clock'));
+      },
+    );
+
+    test('GIF edit places crop before rotation and rotation before scale', () {
+      final args = FfmpegCommand.gifEdit(
+        inputPath: '/in.gif',
+        outputPath: '/out.gif',
+        cropX: 1,
+        cropY: 2,
+        cropW: 80,
+        cropH: 60,
+        scaleW: 320,
+        rotationQuarterTurns: 2,
+      );
+      final graph = args[args.indexOf('-filter_complex') + 1];
+      expect(graph.indexOf('crop='), lessThan(graph.indexOf('hflip,vflip')));
+      expect(graph.indexOf('hflip,vflip'), lessThan(graph.indexOf('scale=')));
+    });
+  });
+
   group('FfmpegCommand.videoEdit volume', () {
     test('volume filter added to -af when changed and audio present', () {
       final args = FfmpegCommand.videoEdit(

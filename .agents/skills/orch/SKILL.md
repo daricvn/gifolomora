@@ -15,9 +15,9 @@ For leaf agents, select model by main model family: GPT → `GPT-6 Luna`; Claude
 
 Keep ownership of scope, coordination, integration, and final review. Handoffs state goal, context, allowed files/scope, constraints/contracts, expected output, and requested checks/evidence. Give files one owner; sequence dependent work. Request a ≤120-word status: outcome/findings, file references, evidence/checks, blockers. No full logs or diffs.
 
-Inspect actual changes and evidence, not summaries. Check request, contracts, and edge cases; don’t rubber-stamp. If gaps remain, send specific fixes to the owner and review revisions. If none, state evidence reviewed.
+Review the sub-agent's actual code diff and contracts against the request and edge cases; don’t rubber-stamp. Keep code review scoped to changed hunks—do not pull full files, raw test logs, or heavy artifacts/images into the main context.
 
-Run permitted checks that materially improve confidence. Don’t add or run tests unless user asks. Report checks run or skipped, verified outcomes, and material risks.
+Delegate execution, verification, and failure diagnosis: have the owning leaf agent (or a verifier sub-agent) run tests/builds, reproduce failures, run diagnostic commands/probes (e.g., inspecting CLI/binary output, logs, test resources, or images), and return root-cause findings + pass/fail verdicts with exact references. If a check fails or gaps remain, do not investigate or debug inline—delegate the diagnosis, fix, and re-check to the owner, then review the revised diff.
 
 ## Final examples
 

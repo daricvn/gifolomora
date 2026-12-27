@@ -227,6 +227,8 @@ std::optional<int> RunFfmpegWorker(
       GetProcAddress(dll, "gm_cancel"));
   auto probe = reinterpret_cast<decltype(&gm_probe)>(
       GetProcAddress(dll, "gm_probe"));
+  auto probe_v2 = reinterpret_cast<decltype(&gm_probe_v2)>(
+      GetProcAddress(dll, "gm_probe_v2"));
   auto supports = reinterpret_cast<decltype(&gm_supports_encoder)>(
       GetProcAddress(dll, "gm_supports_encoder"));
   auto logs = reinterpret_cast<decltype(&gm_get_logs)>(
@@ -306,18 +308,21 @@ std::optional<int> RunFfmpegWorker(
             reinterpret_cast<const uint8_t*>(log_buffer.data()),
             safe_log_size);
   } else if (operation == 2) {
-    GmMediaInfo info{};
-    const int rc = probe(strings[1].c_str(), &info);
-    uint8_t payload[28]{};
+    GmMediaInfoV2 info{};
+    const int rc = probe_v2 != nullptr
+        ? probe_v2(strings[1].c_str(), &info)
+        : probe(strings[1].c_str(), &info.media_info);
+    uint8_t payload[32]{};
     size_t payload_size = 0;
     if (rc == 0) {
-      WriteU64(payload, static_cast<uint64_t>(info.duration_ms));
-      WriteI32(payload + 8, info.width);
-      WriteI32(payload + 12, info.height);
+      WriteU64(payload, static_cast<uint64_t>(info.media_info.duration_ms));
+      WriteI32(payload + 8, info.media_info.width);
+      WriteI32(payload + 12, info.media_info.height);
       uint64_t fps_bits = 0;
-      std::memcpy(&fps_bits, &info.fps, sizeof(fps_bits));
+      std::memcpy(&fps_bits, &info.media_info.fps, sizeof(fps_bits));
       WriteU64(payload + 16, fps_bits);
-      WriteI32(payload + 24, info.has_audio);
+      WriteI32(payload + 24, info.media_info.has_audio);
+      WriteI32(payload + 28, info.rotation_quarter_turns);
       payload_size = sizeof(payload);
     }
     Publish(view, capacity, rc, payload, payload_size);

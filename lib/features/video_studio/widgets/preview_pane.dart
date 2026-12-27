@@ -75,21 +75,37 @@ class _PreviewPaneState extends ConsumerState<PreviewPane> {
       valueListenable: widget.dockHeight,
       builder: (context, dockH, _) => LayoutBuilder(
         builder: (context, constraints) {
+          final originalFile = state.originalFile ?? state.inputFile;
+          if (_comparing && (originalFile == null || !state.hasComparableEdit)) {
+            _comparing = false;
+          }
           final cropActive = state.activeTool == StudioTool.crop;
           final srcW = state.sourceWidth;
           final srcH = state.sourceHeight;
+          final quarterTurns = _comparing ? 0 : state.rotationQuarterTurns;
+          final originalInfo = state.originalMediaInfo;
+          final mediaW = _comparing
+              ? (originalInfo?.uprightWidth ?? 0)
+              : srcW;
+          final mediaH = _comparing
+              ? (originalInfo?.uprightHeight ?? 0)
+              : srcH;
 
-          // Output dimensions after Resize (aspect preserved — the tool
-          // only scales width). Zoom presets are relative to these, so
-          // 100% renders at the resized pixel size the Resize tool
-          // reports (e.g. 800px wide -> 800 logical px at 100%, 400 at
-          // 50%). Fit ignores this and fills the pane.
-          double baseW = srcW.toDouble();
-          double baseH = srcH.toDouble();
+          // At 100% the crop selection uses the requested output width.
+          // Keep the whole rotated canvas visible around that selection.
+          final rotatedW = _comparing
+              ? mediaW
+              : (state.rotatedCanvasWidth ?? mediaW);
+          final rotatedH = _comparing
+              ? mediaH
+              : (state.rotatedCanvasHeight ?? mediaH);
+          double baseW = rotatedW.toDouble();
+          double baseH = rotatedH.toDouble();
           final tw = state.targetWidth;
-          if (tw != null && srcW > 0) {
-            baseW = tw.toDouble();
-            baseH = srcH * tw / srcW;
+          final cropW = state.rotatedCropWidth ?? rotatedW;
+          if (!_comparing && tw != null && cropW > 0) {
+            baseW = rotatedW * tw / cropW;
+            baseH = rotatedH * tw / cropW;
           }
 
           // Scale that fits the output frame inside the preview pane.
@@ -117,16 +133,8 @@ class _PreviewPaneState extends ConsumerState<PreviewPane> {
             renderW = baseW * renderScale;
             renderH = baseH * renderScale;
           }
-
-          // Compare button unmounts when there's nothing left to
-          // compare (e.g. edits cleared mid-hold) — drop the
-          // stuck hold-to-peek flag so preview doesn't stay
-          // pinned to the original with no control left to undo it.
-          if (_comparing &&
-              !(state.inputFile != null &&
-                  state.hasComparableEdit)) {
-            _comparing = false;
-          }
+          final unrotatedRenderW = quarterTurns.isOdd ? renderH : renderW;
+          final unrotatedRenderH = quarterTurns.isOdd ? renderW : renderH;
 
           final textActive = state.activeTool == StudioTool.text;
 
@@ -141,45 +149,72 @@ class _PreviewPaneState extends ConsumerState<PreviewPane> {
                 child: Stack(
                   children: [
                     Positioned.fill(
-                      child: VideoPreview(
-                        // No key: didUpdateWidget already swaps `file`
-                        // (see video_preview.dart) without tearing down
-                        // the player. A path-based key here forced a full
-                        // dispose/recreate of the native player on every
-                        // compare-button press.
-                        file: _comparing
-                            ? (state.inputFile ??
-                                  state.sourceFile!)
-                            : state.sourceFile!,
-                        videoWidth: srcW,
-                        videoHeight: srcH,
-                        speedRate: _comparing
-                            ? 1.0
-                            : state.speedFactor,
-                        volume: _comparing ? 1.0 : state.volume,
-                        cropRect: _comparing
-                            ? null
-                            : (cropActive || !state.isCropFull)
-                            ? state.cropNormalized
-                            : null,
-                        interactive: !_comparing && cropActive,
-                        onCropChanged: ctrl.setCrop,
-                        controller: widget.previewCtrl,
-                        onPositionChanged: (ms) =>
-                            widget.positionMs.value = ms,
-                        trimStartMs: _comparing
-                            ? 0
-                            : state.trimStartMs,
-                        trimEndMs: _comparing
-                            ? 0
-                            : state.sourceDurationMs > 0
-                            ? state.effectiveTrimEndMs
-                            : 0,
-                        softwareRender: ref
-                                .watch(appSettingsProvider)
-                                .valueOrNull
-                                ?.softwareVideoPreview ??
-                            false,
+                      child: Center(
+                        child: RotatedBox(
+                          quarterTurns: quarterTurns,
+                          child: SizedBox(
+                            width: unrotatedRenderW,
+                            height: unrotatedRenderH,
+                            child: Stack(
+                              fit: StackFit.expand,
+                              children: [
+                                VideoPreview(
+                                  // No key: didUpdateWidget already swaps `file`
+                                  // (see video_preview.dart) without tearing down
+                                  // the player. A path-based key here forced a full
+                                  // dispose/recreate of the native player on every
+                                  // compare-button press.
+                                  file: _comparing
+                                      ? originalFile!
+                                      : state.sourceFile!,
+                                  videoWidth: mediaW,
+                                  videoHeight: mediaH,
+                                  speedRate: _comparing
+                                      ? 1.0
+                                      : state.speedFactor,
+                                  volume: _comparing ? 1.0 : state.volume,
+                                  cropRect: _comparing
+                                      ? null
+                                      : (cropActive || !state.isCropFull)
+                                      ? state.cropNormalized
+                                      : null,
+                                  interactive: !_comparing && cropActive,
+                                  onCropChanged: ctrl.setCrop,
+                                  controller: widget.previewCtrl,
+                                  onPositionChanged: (ms) =>
+                                      widget.positionMs.value = ms,
+                                  trimStartMs: _comparing
+                                      ? 0
+                                      : state.trimStartMs,
+                                  trimEndMs: _comparing
+                                      ? 0
+                                      : state.sourceDurationMs > 0
+                                      ? state.effectiveTrimEndMs
+                                      : 0,
+                                  softwareRender:
+                                      ref
+                                          .watch(appSettingsProvider)
+                                          .valueOrNull
+                                          ?.softwareVideoPreview ??
+                                      false,
+                                ),
+                                if (state.textItems.isNotEmpty && !_comparing)
+                                  StudioTextLayer(
+                                    state: state,
+                                    ctrl: ctrl,
+                                    renderW: unrotatedRenderW,
+                                    renderH: unrotatedRenderH,
+                                    srcW: srcW,
+                                    srcH: srcH,
+                                    cropInset:
+                                        !_comparing &&
+                                        (cropActive || !state.isCropFull),
+                                    interactive: textActive,
+                                  ),
+                              ],
+                            ),
+                          ),
+                        ),
                       ),
                     ),
                     if (_comparing)
@@ -187,17 +222,6 @@ class _PreviewPaneState extends ConsumerState<PreviewPane> {
                         top: 10,
                         left: 10,
                         child: StudioChip(l10n.studioOriginalBadge),
-                      ),
-                    if (state.textItems.isNotEmpty && !_comparing)
-                      Positioned.fill(
-                        child: StudioTextLayer(
-                          state: state,
-                          ctrl: ctrl,
-                          renderW: renderW,
-                          renderH: renderH,
-                          srcW: srcW,
-                          interactive: textActive,
-                        ),
                       ),
                     // Red tint + corner chip when playhead is inside a
                     // cut segment (hint only — marked for removal, not
@@ -428,8 +452,7 @@ class _PreviewPaneState extends ConsumerState<PreviewPane> {
           return Stack(
             children: [
               Positioned.fill(child: zoomablePane),
-              if (state.inputFile != null &&
-                  state.hasComparableEdit)
+              if (originalFile != null && state.hasComparableEdit)
                 Positioned(
                   top: 8,
                   left: 8,

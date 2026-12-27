@@ -768,6 +768,20 @@ class AppLocalizationsVi extends AppLocalizations {
   String get studioToolText => 'Chữ';
 
   @override
+  String get studioToolRotate => 'Xoay';
+
+  @override
+  String get studioRotateLeft => 'Xoay trái 90°';
+
+  @override
+  String get studioRotateRight => 'Xoay phải 90°';
+
+  @override
+  String studioRotateQuarterTurns(int degrees) {
+    return '$degrees°';
+  }
+
+  @override
   String get studioToolOptimize => 'Tối ưu';
 
   @override

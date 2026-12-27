@@ -24,7 +24,7 @@ enum EditStage { video, gif }
 /// defaults (CRF 32, cpu-used 4, Opus 128k) — no quality knobs on the format
 /// page; a slider can join later if asked. [original] copies the source file
 /// as-is (no re-encode, keeps container/codec) — only offered while the video
-/// is untouched ([VideoStudioState.hasComparableEdit] false).
+/// is untouched ([VideoStudioState.originalExportExt] is available).
 enum ExportVideoFormat { mp4, webm, original }
 
 /// Auto FPS cap for a video→GIF conversion, tuned by output length so long
@@ -48,15 +48,30 @@ int maxGifWidthFor(int durationMs) {
 }
 
 /// The tool whose editor panel is open in the dock.
-enum StudioTool { crop, resize, speed, trim, cut, text, gif, optimize, properties, webm }
+enum StudioTool {
+  crop,
+  rotate,
+  resize,
+  speed,
+  trim,
+  cut,
+  text,
+  gif,
+  optimize,
+  properties,
+  webm,
+}
 
 class VideoStudioState {
   const VideoStudioState({
     this.inputFile,
+    this.originalFile,
+    this.originalMediaInfo,
     this.stage = EditStage.video,
     this.sourceFile,
     this.sourceInfo,
     this.cropNormalized = const Rect.fromLTWH(0, 0, 1, 1),
+    int rotationQuarterTurns = 0,
     this.targetWidth,
     this.speedFactor = 1.0,
     this.trimStartMs = 0,
@@ -73,6 +88,7 @@ class VideoStudioState {
     this.optimizeFrameDrop = 0,
     this.optimizeLocalPalettes = false,
     this.fps = 16,
+    this.gifFpsBaseline,
     this.loopCount = 0,
     this.boomerang = false,
     this.smoothLoop = false,
@@ -84,10 +100,14 @@ class VideoStudioState {
     this.isProbing = false,
     this.error,
     this.editsApplied = false,
-  });
+  }) : rotationQuarterTurns = rotationQuarterTurns % 4;
 
-  /// The original picked video. Retained so "back to video" can rebuild.
+  /// The video baseline that "back to video" restores, or the loaded GIF.
   final File? inputFile;
+
+  /// The picked file and its dimensions, retained across conversions.
+  final File? originalFile;
+  final MediaInfo? originalMediaInfo;
 
   /// Whether the live source is the video or a baked GIF.
   final EditStage stage;
@@ -98,6 +118,9 @@ class VideoStudioState {
 
   /// Layers applied on top of [sourceFile] (non-destructive until export).
   final Rect cropNormalized;
+
+  /// Clockwise turns relative to the upright frame of [sourceFile].
+  final int rotationQuarterTurns;
   final int? targetWidth;
   final double speedFactor;
 
@@ -133,6 +156,9 @@ class VideoStudioState {
   /// added later). [loopCount] 0 = infinite. [boomerang] appends a reversed
   /// copy at export for a seamless ping-pong loop.
   final int fps;
+
+  /// The initial slider value for this GIF, even if its frame delays vary.
+  final int? gifFpsBaseline;
   final int loopCount;
   final bool boomerang;
 
@@ -157,14 +183,32 @@ class VideoStudioState {
   final bool isProbing;
   final String? error;
 
-  /// True after [applyEdits] with no subsequent option changes — Export can
-  /// skip re-encoding and save [sourceFile] directly.
+  /// True after Apply until an option other than pending rotation changes.
   final bool editsApplied;
 
   bool get hasInput => sourceFile != null;
   bool get isGif => stage == EditStage.gif;
-  int get sourceWidth => sourceInfo?.width ?? 0;
-  int get sourceHeight => sourceInfo?.height ?? 0;
+  int? get uprightSourceWidth => sourceInfo?.uprightWidth;
+  int? get uprightSourceHeight => sourceInfo?.uprightHeight;
+  int get sourceWidth => uprightSourceWidth ?? 0;
+  int get sourceHeight => uprightSourceHeight ?? 0;
+
+  bool get hasRotation => rotationQuarterTurns != 0;
+  int? get rotatedCanvasWidth =>
+      rotationQuarterTurns.isOdd ? uprightSourceHeight : uprightSourceWidth;
+  int? get rotatedCanvasHeight =>
+      rotationQuarterTurns.isOdd ? uprightSourceWidth : uprightSourceHeight;
+  int? get _cropWidth => uprightSourceWidth == null
+      ? null
+      : (cropNormalized.width * sourceWidth).round();
+  int? get _cropHeight => uprightSourceHeight == null
+      ? null
+      : (cropNormalized.height * sourceHeight).round();
+  int? get rotatedCropWidth =>
+      rotationQuarterTurns.isOdd ? _cropHeight : _cropWidth;
+  int? get rotatedCropHeight =>
+      rotationQuarterTurns.isOdd ? _cropWidth : _cropHeight;
+
   bool get hasAudio => sourceInfo?.hasAudio ?? false;
   int get sourceDurationMs => sourceInfo?.durationMs ?? 0;
 
@@ -175,23 +219,20 @@ class VideoStudioState {
       cropNormalized.bottom == 1;
 
   bool get hasTrim =>
-      trimStartMs > 0 ||
-      (trimEndMs > 0 && trimEndMs < sourceDurationMs);
+      trimStartMs > 0 || (trimEndMs > 0 && trimEndMs < sourceDurationMs);
 
-  int get effectiveTrimEndMs =>
-      trimEndMs > 0 ? trimEndMs : sourceDurationMs;
+  int get effectiveTrimEndMs => trimEndMs > 0 ? trimEndMs : sourceDurationMs;
 
-  int get trimDurationMs =>
-      sourceDurationMs > 0
-          ? (effectiveTrimEndMs - trimStartMs).clamp(0, sourceDurationMs)
-          : 0;
+  int get trimDurationMs => sourceDurationMs > 0
+      ? (effectiveTrimEndMs - trimStartMs).clamp(0, sourceDurationMs)
+      : 0;
 
   bool get hasCut => cutSegments.isNotEmpty;
 
   /// True when [startMs, endMs] lies entirely within one existing cut segment
   /// — marking it would be a no-op, so the UI disables "Mark for removal".
-  bool isFullyCovered(int startMs, int endMs) => cutSegments
-      .any((e) => e.startMs <= startMs && e.endMs >= endMs);
+  bool isFullyCovered(int startMs, int endMs) =>
+      cutSegments.any((e) => e.startMs <= startMs && e.endMs >= endMs);
 
   /// Sum of cut durations overlapping the trim window.
   int get cutDurationMs {
@@ -223,13 +264,8 @@ class VideoStudioState {
   /// Auto width cap for the current trim/cut selection — see [maxGifWidthFor].
   int get maxGifWidth => maxGifWidthFor(effectiveOutputMs);
 
-  /// Frame width the GIF bake would produce before the cap: resize wins, else
-  /// crop width, else source width.
-  int get gifOutputWidth {
-    if (targetWidth != null) return targetWidth!;
-    if (!isCropFull) return (cropNormalized.width * sourceWidth).round();
-    return sourceWidth;
-  }
+  /// Frame width the GIF bake would produce before the cap.
+  int get gifOutputWidth => targetWidth ?? rotatedCropWidth ?? 0;
 
   /// True when the bake would downscale to [maxGifWidth].
   bool get gifWidthCapped => gifOutputWidth > maxGifWidth;
@@ -252,7 +288,8 @@ class VideoStudioState {
     if (cutSegments.isEmpty) {
       return [(startMs: lo, endMs: hi)];
     }
-    final sorted = [...cutSegments]..sort((a, b) => a.startMs.compareTo(b.startMs));
+    final sorted = [...cutSegments]
+      ..sort((a, b) => a.startMs.compareTo(b.startMs));
     final keeps = <CutSegment>[];
     var cur = lo;
     for (final seg in sorted) {
@@ -280,15 +317,23 @@ class VideoStudioState {
   /// separate textOverlayMulti pass, so it is gated independently ([hasText]).
   bool get hasEdits =>
       !isCropFull ||
+      hasRotation ||
       targetWidth != null ||
       (speedFactor - 1.0).abs() >= 0.001;
 
   /// GIF stage: whether a re-encode is needed on top of doOptimize/text (fps
   /// retiming, boomerang, or a geometry/speed edit).
-  bool get needsGifEdit {
-    final srcFps = sourceInfo?.fps;
-    final fpsChanged = srcFps != null && (fps - srcFps).abs() >= 0.5;
-    return hasEdits || hasTrim || boomerang || smoothLoop || fpsChanged || (loopCount != 0 && !doOptimize);
+  bool get needsGifEdit =>
+      hasEdits ||
+      hasTrim ||
+      boomerang ||
+      smoothLoop ||
+      hasGifFpsChange ||
+      (loopCount != 0 && !doOptimize);
+
+  bool get hasGifFpsChange {
+    final baseline = gifFpsBaseline ?? sourceInfo?.fps;
+    return baseline != null && (fps - baseline).abs() >= 0.5;
   }
 
   /// UX gate: Smooth Loop only offered when the trimmed/cut target duration
@@ -308,28 +353,30 @@ class VideoStudioState {
   /// loopCount are intentionally left at their (non-default) baked value with
   /// no separate "already applied" marker of their own — without this guard
   /// a nonzero loopCount would read as pending forever, since it never
-  /// resets. Any setter clears editsApplied, so real new edits still count.
+  /// resets. Pending rotation has its own gate so its reset can restore the
+  /// baked baseline even when that baseline has a non-default loop count.
   bool get hasPendingApply =>
-      !editsApplied &&
-      (isGif
-          ? (needsGifEdit || doOptimize || hasText)
-          : (hasEdits ||
-              hasTrim ||
-              hasText ||
-              hasVolumeChange ||
-              hasCut ||
-              smoothLoop));
+      hasRotation ||
+      (!editsApplied &&
+          (isGif
+              ? (needsGifEdit || doOptimize || hasText)
+              : (hasEdits ||
+                    hasTrim ||
+                    hasText ||
+                    hasVolumeChange ||
+                    hasCut ||
+                    smoothLoop)));
 
   /// Whether the preview currently differs from the original — the gate for
-  /// the Compare button. Unlike [hasPendingApply], not suppressed by
-  /// [editsApplied]: a bake resets the live edit fields to default but
-  /// `sourceFile` is still the baked (changed) result, so there is still
-  /// something to compare against `inputFile`.
-  bool get hasComparableEdit =>
-      editsApplied ||
-      (isGif
-          ? (needsGifEdit || doOptimize || hasText)
-          : (hasEdits || hasTrim || hasText || hasVolumeChange || hasCut || smoothLoop));
+  /// the Compare button, including after a bake or conversion.
+  bool get hasComparableEdit {
+    final original = originalFile ?? inputFile;
+    return hasPendingApply ||
+        editsApplied ||
+        (original != null &&
+            sourceFile != null &&
+            original.path != sourceFile!.path);
+  }
 
   /// Lowercased source extension for the save-as-is "Original" export card;
   /// null when the video has edits (card hidden) or the file has no
@@ -337,10 +384,15 @@ class VideoStudioState {
   /// directory (`C:\v2.0\clip`) can't fake one.
   String? get originalExportExt {
     final path = sourceFile?.path;
-    if (path == null || hasComparableEdit) return null;
+    if (path == null || !_canExportOriginal) return null;
     final ext = p.extension(path);
     return ext.length > 1 ? ext.substring(1).toLowerCase() : null;
   }
+
+  bool get _canExportOriginal =>
+      !hasPendingApply &&
+      !editsApplied &&
+      (inputFile == null || inputFile!.path == sourceFile?.path);
 
   /// Whether [tool]'s panel currently carries a non-default edit — drives the
   /// dot indicator on the tool selector.
@@ -348,6 +400,8 @@ class VideoStudioState {
     switch (tool) {
       case StudioTool.crop:
         return !isCropFull;
+      case StudioTool.rotate:
+        return hasRotation;
       case StudioTool.resize:
         return targetWidth != null;
       case StudioTool.speed:
@@ -373,10 +427,13 @@ class VideoStudioState {
 
   VideoStudioState copyWith({
     Object? inputFile = _s,
+    Object? originalFile = _s,
+    Object? originalMediaInfo = _s,
     EditStage? stage,
     Object? sourceFile = _s,
     Object? sourceInfo = _s,
     Rect? cropNormalized,
+    int? rotationQuarterTurns,
     Object? targetWidth = _s,
     double? speedFactor,
     bool? forceOriginalGifWidth,
@@ -393,6 +450,7 @@ class VideoStudioState {
     int? optimizeFrameDrop,
     bool? optimizeLocalPalettes,
     int? fps,
+    Object? gifFpsBaseline = _s,
     int? loopCount,
     bool? boomerang,
     bool? smoothLoop,
@@ -409,19 +467,28 @@ class VideoStudioState {
     bool editsApplied = false,
   }) {
     return VideoStudioState(
-      inputFile:
-          identical(inputFile, _s) ? this.inputFile : inputFile as File?,
+      inputFile: identical(inputFile, _s) ? this.inputFile : inputFile as File?,
+      originalFile: identical(originalFile, _s)
+          ? this.originalFile
+          : originalFile as File?,
+      originalMediaInfo: identical(originalMediaInfo, _s)
+          ? this.originalMediaInfo
+          : originalMediaInfo as MediaInfo?,
       stage: stage ?? this.stage,
-      sourceFile:
-          identical(sourceFile, _s) ? this.sourceFile : sourceFile as File?,
+      sourceFile: identical(sourceFile, _s)
+          ? this.sourceFile
+          : sourceFile as File?,
       sourceInfo: identical(sourceInfo, _s)
           ? this.sourceInfo
           : sourceInfo as MediaInfo?,
       cropNormalized: cropNormalized ?? this.cropNormalized,
-      targetWidth:
-          identical(targetWidth, _s) ? this.targetWidth : targetWidth as int?,
+      rotationQuarterTurns: rotationQuarterTurns ?? this.rotationQuarterTurns,
+      targetWidth: identical(targetWidth, _s)
+          ? this.targetWidth
+          : targetWidth as int?,
       speedFactor: speedFactor ?? this.speedFactor,
-      forceOriginalGifWidth: forceOriginalGifWidth ?? this.forceOriginalGifWidth,
+      forceOriginalGifWidth:
+          forceOriginalGifWidth ?? this.forceOriginalGifWidth,
       trimStartMs: trimStartMs ?? this.trimStartMs,
       trimEndMs: trimEndMs ?? this.trimEndMs,
       cutSegments: cutSegments ?? this.cutSegments,
@@ -435,18 +502,24 @@ class VideoStudioState {
       optimizeColors: optimizeColors ?? this.optimizeColors,
       optimizeLossy: optimizeLossy ?? this.optimizeLossy,
       optimizeFrameDrop: optimizeFrameDrop ?? this.optimizeFrameDrop,
-      optimizeLocalPalettes: optimizeLocalPalettes ?? this.optimizeLocalPalettes,
+      optimizeLocalPalettes:
+          optimizeLocalPalettes ?? this.optimizeLocalPalettes,
       fps: fps ?? this.fps,
+      gifFpsBaseline: identical(gifFpsBaseline, _s)
+          ? this.gifFpsBaseline
+          : gifFpsBaseline as int?,
       loopCount: loopCount ?? this.loopCount,
       boomerang: boomerang ?? this.boomerang,
       smoothLoop: smoothLoop ?? this.smoothLoop,
-      smoothLoopCrossfadeMs: smoothLoopCrossfadeMs ?? this.smoothLoopCrossfadeMs,
+      smoothLoopCrossfadeMs:
+          smoothLoopCrossfadeMs ?? this.smoothLoopCrossfadeMs,
       volume: volume ?? this.volume,
       activeTool: identical(activeTool, _s)
           ? this.activeTool
           : activeTool as StudioTool?,
-      progress:
-          identical(progress, _s) ? this.progress : progress as FfmpegProgress?,
+      progress: identical(progress, _s)
+          ? this.progress
+          : progress as FfmpegProgress?,
       isProcessing: isProcessing ?? this.isProcessing,
       isProbing: isProbing ?? this.isProbing,
       error: identical(error, _s) ? this.error : error as String?,
@@ -492,10 +565,18 @@ class VideoStudioController extends AsyncNotifier<VideoStudioState> {
   /// superseded (re-apply, makeGif, discardGif, setInput, clear, dispose).
   /// Null = the live source is the user's own file, which must never be deleted.
   String? _appliedVideoDir;
+  String? _convertedVideoDir;
+  int _jobId = 0;
 
   void _freeAppliedVideo() {
     final d = _appliedVideoDir;
     _appliedVideoDir = null;
+    if (d != null) _ffmpeg.cleanJobAt(d);
+  }
+
+  void _freeConvertedVideo() {
+    final d = _convertedVideoDir;
+    _convertedVideoDir = null;
     if (d != null) _ffmpeg.cleanJobAt(d);
   }
 
@@ -505,14 +586,18 @@ class VideoStudioController extends AsyncNotifier<VideoStudioState> {
     _export = ref.read(exportServiceProvider);
     // App close / provider disposal → free every temp the session still owns.
     ref.onDispose(() {
+      _jobId++;
       _ffmpeg.cleanCurrentJob();
       _clearHistory();
       _freeAppliedVideo();
+      _freeConvertedVideo();
     });
     final prefs = await SharedPreferences.getInstance();
-    _lastExportFormat = ExportVideoFormat
-        .values[(prefs.getInt(_prefExportFormat) ?? 0)
-            .clamp(0, ExportVideoFormat.values.length - 1)];
+    _lastExportFormat =
+        ExportVideoFormat.values[(prefs.getInt(_prefExportFormat) ?? 0).clamp(
+          0,
+          ExportVideoFormat.values.length - 1,
+        )];
     await FontRegistry.ensureLoaded();
     final fonts = <TextStyleKind, String>{};
     for (final style in TextStyleKind.values) {
@@ -521,8 +606,7 @@ class VideoStudioController extends AsyncNotifier<VideoStudioState> {
     }
     _fontFiles = fonts;
     _fontFamilies = await _loadFontFamilies(fonts);
-    return VideoStudioState(
-        fontFiles: _fontFiles, fontFamilies: _fontFamilies);
+    return VideoStudioState(fontFiles: _fontFiles, fontFamilies: _fontFamilies);
   }
 
   // Registers each resolved font with Flutter so the preview draws the same
@@ -626,27 +710,33 @@ class VideoStudioController extends AsyncNotifier<VideoStudioState> {
     // lets that resolution land before we touch state, so nothing overwrites
     // us afterward.
     await future;
+    final job = ++_jobId;
     _ffmpeg.cleanCurrentJob();
     _clearHistory();
     _freeAppliedVideo();
-    state = AsyncData(VideoStudioState(
-      inputFile: file,
-      isProbing: true,
-      fontFiles: _fontFiles,
-      fontFamilies: _fontFamilies,
-    ));
+    _freeConvertedVideo();
+    state = AsyncData(
+      VideoStudioState(
+        inputFile: file,
+        isProbing: true,
+        fontFiles: _fontFiles,
+        fontFamilies: _fontFamilies,
+      ),
+    );
     final info = await _ffmpeg.probe(file);
+    if (job != _jobId) return;
     final isGif = file.path.toLowerCase().endsWith('.gif');
+    final gifFps = isGif ? info?.fps?.round().clamp(5, 30) ?? 16 : null;
     final loaded = VideoStudioState(
       inputFile: file,
+      originalFile: file,
+      originalMediaInfo: info,
       stage: isGif ? EditStage.gif : EditStage.video,
       sourceFile: file,
       sourceInfo: info,
-      // Seed FPS from a loaded GIF so the slider shows its real rate (and an
-      // untouched export skips re-timing). Video keeps the 15 fps GIF default.
-      fps: isGif && info?.fps != null
-          ? info!.fps!.round().clamp(5, 30)
-          : 16,
+      // Seed the GIF slider from the source without retiming untouched frames.
+      fps: gifFps ?? 16,
+      gifFpsBaseline: gifFps,
       activeTool: StudioTool.crop,
       fontFiles: _fontFiles,
       fontFamilies: _fontFamilies,
@@ -669,6 +759,26 @@ class VideoStudioController extends AsyncNotifier<VideoStudioState> {
   }
 
   void resetCrop() => setCrop(const Rect.fromLTWH(0, 0, 1, 1));
+
+  void rotateLeft() => _setRotation(-1);
+
+  void rotateRight() => _setRotation(1);
+
+  void resetRotation() => _setRotation();
+
+  void _setRotation([int? delta]) {
+    final s = state.valueOrNull;
+    if (s == null || !s.hasInput || s.isProcessing) return;
+    state = AsyncData(
+      s.copyWith(
+        rotationQuarterTurns: delta == null
+            ? 0
+            : s.rotationQuarterTurns + delta,
+        error: null,
+        editsApplied: s.editsApplied,
+      ),
+    );
+  }
 
   void setResize(int? width) {
     final s = state.valueOrNull ?? const VideoStudioState();
@@ -921,15 +1031,14 @@ class VideoStudioController extends AsyncNotifier<VideoStudioState> {
   // ── Pixel-space layer resolution ─────────────────────────────────────────
 
   ({int? x, int? y, int? w, int? h}) _cropPixels(VideoStudioState s) {
-    final info = s.sourceInfo;
-    if (s.isCropFull || info == null) {
+    if (s.isCropFull || s.sourceWidth <= 0 || s.sourceHeight <= 0) {
       return (x: null, y: null, w: null, h: null);
     }
     return (
-      x: (s.cropNormalized.left * info.width).round(),
-      y: (s.cropNormalized.top * info.height).round(),
-      w: (s.cropNormalized.width * info.width).round(),
-      h: (s.cropNormalized.height * info.height).round(),
+      x: (s.cropNormalized.left * s.sourceWidth).round(),
+      y: (s.cropNormalized.top * s.sourceHeight).round(),
+      w: s._cropWidth,
+      h: s._cropHeight,
     );
   }
 
@@ -948,16 +1057,64 @@ class VideoStudioController extends AsyncNotifier<VideoStudioState> {
   // state. Throttling at this single funnel (all export/bake paths route
   // through it) caps rebuilds to ~10/sec without touching every call site
   // or splitting the view into scoped Consumers.
-  void _onProgress(FfmpegProgress p) {
+  void Function(FfmpegProgress) _progressFor(int job) => (p) {
+    if (job != _jobId) return;
     final cur = state.valueOrNull;
-    if (cur == null) return;
+    if (cur == null || !cur.isProcessing) return;
     final now = DateTime.now();
     if (now.difference(_lastProgressEmit).inMilliseconds < 100 &&
         p.fraction < 1.0) {
       return;
     }
     _lastProgressEmit = now;
-    state = AsyncData(cur.copyWith(progress: p));
+    state = AsyncData(
+      cur.copyWith(progress: p, editsApplied: cur.editsApplied),
+    );
+  };
+
+  int _startJob(VideoStudioState s) {
+    final job = ++_jobId;
+    state = AsyncData(
+      s.copyWith(
+        isProcessing: true,
+        progress: null,
+        error: null,
+        activeTool: null,
+        editsApplied: s.editsApplied,
+      ),
+    );
+    return job;
+  }
+
+  void _finishJob({String? error}) {
+    final s = state.valueOrNull!;
+    state = AsyncData(
+      s.copyWith(
+        isProcessing: false,
+        progress: null,
+        error: error,
+        editsApplied: s.editsApplied,
+      ),
+    );
+  }
+
+  Future<File?> _jobOutput(Result<File, FfmpegError> result, int job) =>
+      result.fold(
+        ok: (file) async {
+          if (job == _jobId) return file;
+          await _ffmpeg.cleanJobAt(file.parent.path);
+          return null;
+        },
+        err: (error) async {
+          if (job == _jobId) _finishJob(error: error.message);
+          return null;
+        },
+      );
+
+  Future<MediaInfo?> _probeForJob(File file, int job) async {
+    final info = await _ffmpeg.probe(file);
+    if (job != _jobId) await _ffmpeg.cleanJobAt(file.parent.path);
+    return info;
   }
 
   List<CutSegment> _capRanges(List<CutSegment> ranges, int maxMs) {
@@ -984,11 +1141,11 @@ class VideoStudioController extends AsyncNotifier<VideoStudioState> {
     if (s == null || s.sourceFile == null || s.isProcessing || s.isGif) {
       return false;
     }
-    state = AsyncData(s.copyWith(
-        isProcessing: true, progress: null, error: null, activeTool: null));
+    final job = _startJob(s);
 
     final c = _cropPixels(s);
     final t = _trimParams(s);
+    final bakeText = s.hasRotation && s.hasText && s.sourceInfo != null;
     const maxGifMs = 40000;
     List<CutSegment>? kr;
     int? capDurationMs;
@@ -997,7 +1154,10 @@ class VideoStudioController extends AsyncNotifier<VideoStudioState> {
       kr = _capRanges(s.keepRanges, maxGifMs);
       capOutputMs = s.cutOutputMs.clamp(0, maxGifMs);
     } else {
-      capDurationMs = (t.durationMs ?? (s.sourceDurationMs > 0 ? s.sourceDurationMs : maxGifMs)).clamp(0, maxGifMs);
+      capDurationMs =
+          (t.durationMs ??
+                  (s.sourceDurationMs > 0 ? s.sourceDurationMs : maxGifMs))
+              .clamp(0, maxGifMs);
     }
     final result = await _ffmpeg.bakeVideoToGif(
       input: s.sourceFile!,
@@ -1005,6 +1165,7 @@ class VideoStudioController extends AsyncNotifier<VideoStudioState> {
       cropY: c.y,
       cropW: c.w,
       cropH: c.h,
+      rotationQuarterTurns: s.rotationQuarterTurns,
       scaleW: (s.gifWidthCapped && !s.forceOriginalGifWidthActive)
           ? s.maxGifWidth
           : s.targetWidth,
@@ -1015,71 +1176,75 @@ class VideoStudioController extends AsyncNotifier<VideoStudioState> {
       durationMs: capDurationMs,
       keepRanges: kr,
       keepRangesOutputMs: capOutputMs,
-      onProgress: _onProgress,
+      overlayItems: bakeText ? s.textItems : null,
+      mediaInfo: s.sourceInfo,
+      onProgress: _progressFor(job),
     );
 
-    return await result.fold(
-      ok: (gif) async {
-        // Re-baking from video starts a fresh GIF session: drop the old stack
-        // and free the applied-video temp the bake just consumed.
-        _clearHistory();
-        _freeAppliedVideo();
-        final ginfo = await _ffmpeg.probe(gif);
-        final baked = VideoStudioState(
-          inputFile: s.inputFile,
-          stage: EditStage.gif,
-          sourceFile: gif,
-          sourceInfo: ginfo,
-          activeTool: StudioTool.crop,
-          fontFiles: _fontFiles,
-          fontFamilies: _fontFamilies,
-          textItems: s.textItems,
-          doOptimize: s.doOptimize,
-          optimizeColors: s.optimizeColors,
-          optimizeLossy: s.optimizeLossy,
-          optimizeFrameDrop: s.optimizeFrameDrop,
-          optimizeLocalPalettes: s.optimizeLocalPalettes,
-          fps: s.fps,
-          loopCount: s.loopCount,
-          boomerang: s.boomerang,
-          // Unused while editing the gif (no audio), carried through so
-          // discardGif can restore it if the user goes back to the video.
-          volume: s.volume,
-        );
-        state = AsyncData(baked);
-        _pushVersion(baked, ownedDir: gif.parent.path);
-        return true;
-      },
-      err: (e) async {
-        final cur = state.valueOrNull ?? const VideoStudioState();
-        state = AsyncData(cur.copyWith(
-            isProcessing: false, progress: null, error: e.message));
-        return false;
-      },
-    );
-  }
+    final gif = await _jobOutput(result, job);
+    if (gif == null) return false;
+    final info = await _probeForJob(gif, job);
+    if (job != _jobId) return false;
 
-  /// Discards the baked GIF and returns to editing the original video.
-  Future<void> discardGif() async {
-    final s = state.valueOrNull;
-    final input = s?.inputFile;
-    if (input == null) return;
     _clearHistory();
     _freeAppliedVideo();
-    final info = await _ffmpeg.probe(input);
-    state = AsyncData(VideoStudioState(
-      inputFile: input,
-      stage: EditStage.video,
-      sourceFile: input,
+    final baked = VideoStudioState(
+      inputFile: s.inputFile,
+      originalFile: s.originalFile,
+      originalMediaInfo: s.originalMediaInfo,
+      stage: EditStage.gif,
+      sourceFile: gif,
       sourceInfo: info,
       activeTool: StudioTool.crop,
       fontFiles: _fontFiles,
       fontFamilies: _fontFamilies,
-      fps: s?.fps ?? 16,
-      loopCount: s?.loopCount ?? 0,
-      boomerang: s?.boomerang ?? false,
-      volume: s?.volume ?? 1.0,
-    ));
+      textItems: bakeText ? const [] : s.textItems,
+      doOptimize: s.doOptimize,
+      optimizeColors: s.optimizeColors,
+      optimizeLossy: s.optimizeLossy,
+      optimizeFrameDrop: s.optimizeFrameDrop,
+      optimizeLocalPalettes: s.optimizeLocalPalettes,
+      fps: s.fps,
+      gifFpsBaseline: s.fps,
+      loopCount: s.loopCount,
+      boomerang: s.boomerang,
+      // Preserve the audio setting for a return to video.
+      volume: s.volume,
+    );
+    state = AsyncData(baked);
+    _pushVersion(baked, ownedDir: gif.parent.path);
+    return true;
+  }
+
+  /// Discards the baked GIF and returns to the video baseline.
+  Future<void> discardGif() async {
+    final s = state.valueOrNull;
+    final input = s?.inputFile;
+    if (s == null || input == null || s.isProcessing) return;
+    final job = ++_jobId;
+    _clearHistory();
+    _freeAppliedVideo();
+    final info = input.path == s.originalFile?.path
+        ? s.originalMediaInfo
+        : await _ffmpeg.probe(input);
+    if (job != _jobId) return;
+    state = AsyncData(
+      VideoStudioState(
+        inputFile: input,
+        originalFile: s.originalFile,
+        originalMediaInfo: s.originalMediaInfo,
+        stage: EditStage.video,
+        sourceFile: input,
+        sourceInfo: info,
+        activeTool: StudioTool.crop,
+        fontFiles: _fontFiles,
+        fontFamilies: _fontFamilies,
+        fps: s.fps,
+        loopCount: s.loopCount,
+        boomerang: s.boomerang,
+        volume: s.volume,
+      ),
+    );
   }
 
   /// Bakes any pending GIF edits, converts to WebM, and switches the studio
@@ -1091,15 +1256,19 @@ class VideoStudioController extends AsyncNotifier<VideoStudioState> {
     if (s == null || s.sourceFile == null || s.isProcessing || !s.isGif) {
       return false;
     }
-    state = AsyncData(s.copyWith(
-        isProcessing: true, progress: null, error: null, activeTool: null));
+    final job = _startJob(s);
 
-    final (workingFile, editDir) = await _runGifPipeline(s, s.sourceFile!);
+    final (workingFile, editDir) = await _runGifPipeline(s, job);
     if (workingFile == null) return false;
 
     final workingDir = workingFile.parent.path;
+    final isTemp = workingFile.path != s.sourceFile!.path;
     if (editDir != null && editDir != workingDir) {
       await _ffmpeg.cleanJobAt(editDir);
+    }
+    if (job != _jobId) {
+      if (isTemp) await _ffmpeg.cleanJobAt(workingDir);
+      return false;
     }
 
     final result = await _ffmpeg.convertToWebm(
@@ -1107,43 +1276,34 @@ class VideoStudioController extends AsyncNotifier<VideoStudioState> {
       crf: 32,
       cpuUsed: 4,
       totalMs: s.sourceDurationMs > 0 ? s.sourceDurationMs : null,
-      onProgress: _onProgress,
+      onProgress: _progressFor(job),
     );
 
-    return await result.fold(
-      ok: (webm) async {
-        // workingFile is either the history-owned sourceFile (untouched — no
-        // pending edits) or a fresh pipeline temp never registered in
-        // history; clearHistory frees the former, the explicit cleanJobAt
-        // below frees the latter.
-        final ownedByHistory = workingFile.path == s.sourceFile!.path;
-        _clearHistory();
-        _freeAppliedVideo();
-        if (!ownedByHistory) await _ffmpeg.cleanJobAt(workingDir);
-        final info = await _ffmpeg.probe(webm);
-        _appliedVideoDir = webm.parent.path;
-        state = AsyncData(VideoStudioState(
-          inputFile: webm,
-          stage: EditStage.video,
-          sourceFile: webm,
-          sourceInfo: info,
-          activeTool: StudioTool.crop,
-          fontFiles: _fontFiles,
-          fontFamilies: _fontFamilies,
-          volume: s.volume,
-        ));
-        return true;
-      },
-      err: (e) async {
-        if (workingFile.path != s.sourceFile!.path) {
-          await _ffmpeg.cleanJobAt(workingDir);
-        }
-        final cur = state.valueOrNull ?? const VideoStudioState();
-        state = AsyncData(cur.copyWith(
-            isProcessing: false, progress: null, error: e.message));
-        return false;
-      },
+    if (isTemp) await _ffmpeg.cleanJobAt(workingDir);
+    final webm = await _jobOutput(result, job);
+    if (webm == null) return false;
+    final info = await _probeForJob(webm, job);
+    if (job != _jobId) return false;
+
+    _clearHistory();
+    _freeAppliedVideo();
+    _freeConvertedVideo();
+    _convertedVideoDir = webm.parent.path;
+    state = AsyncData(
+      VideoStudioState(
+        inputFile: webm,
+        originalFile: s.originalFile ?? s.inputFile,
+        originalMediaInfo: s.originalMediaInfo,
+        stage: EditStage.video,
+        sourceFile: webm,
+        sourceInfo: info,
+        activeTool: StudioTool.crop,
+        fontFiles: _fontFiles,
+        fontFamilies: _fontFamilies,
+        volume: s.volume,
+      ),
     );
+    return true;
   }
 
   // ── GIF render pipeline ───────────────────────────────────────────────────
@@ -1152,82 +1312,76 @@ class VideoStudioController extends AsyncNotifier<VideoStudioState> {
   /// Returns `(result, editDir)`: result is null on error (state already
   /// updated); editDir is the editGif temp dir when both steps ran so the
   /// caller can free it if needed.
-  Future<(File?, String?)> _runGifPipeline(
-      VideoStudioState s, File workingFile) async {
+  Future<(File?, String?)> _runGifPipeline(VideoStudioState s, int job) async {
+    var workingFile = s.sourceFile!;
+    if (!s.hasPendingApply) return (workingFile, null);
     final needsEdit = s.needsGifEdit;
     final needsText = s.hasText && s.fontReady && s.sourceInfo != null;
+    final bakeTextWithRotation = needsText && s.hasRotation;
     String? editDir;
     // Frees a temp produced by an earlier step once a later step supersedes it.
     String? priorDir;
 
     // Text bakes first, against the source-gif dimensions the preview drags
     // over; later geometry edits then scale/crop the texted frames.
-    if (needsText) {
+    if (needsText && !bakeTextWithRotation) {
       final items = s.textItems.where((i) => i.text.trim().isNotEmpty).toList();
       final result = await _ffmpeg.textOverlayMulti(
         input: workingFile,
         items: items,
         mediaInfo: s.sourceInfo!,
         totalMs: s.sourceDurationMs > 0 ? s.sourceDurationMs : null,
-        onProgress: (needsEdit || s.doOptimize) ? null : _onProgress,
+        onProgress: (needsEdit || s.doOptimize) ? null : _progressFor(job),
       );
-      File? next;
-      await result.fold(
-        ok: (f) async { next = f; },
-        err: (e) async {
-          final cur = state.valueOrNull ?? const VideoStudioState();
-          state = AsyncData(cur.copyWith(
-              isProcessing: false, progress: null, error: e.message));
-        },
-      );
+      final next = await _jobOutput(result, job);
       if (next == null) return (null, null);
-      priorDir = next!.parent.path;
-      workingFile = next!;
+      if (job != _jobId) {
+        await _ffmpeg.cleanJobAt(next.parent.path);
+        return (null, null);
+      }
+      priorDir = next.parent.path;
+      workingFile = next;
     }
 
     if (needsEdit) {
       final c = _cropPixels(s);
       final t = _trimParams(s);
       final srcFps = s.sourceInfo?.fps;
-      final fpsChanged = srcFps != null && (s.fps - srcFps).abs() >= 0.5;
       final result = await _ffmpeg.editGif(
         input: workingFile,
         cropX: c.x,
         cropY: c.y,
         cropW: c.w,
         cropH: c.h,
+        rotationQuarterTurns: s.rotationQuarterTurns,
         scaleW: s.targetWidth,
         speedFactor: s.speedFactor,
         startMs: t.startMs,
-        durationMs:
-            s.smoothLoop ? (t.durationMs ?? s.sourceDurationMs) : t.durationMs,
+        durationMs: s.smoothLoop
+            ? (t.durationMs ?? s.sourceDurationMs)
+            : t.durationMs,
         totalMs: s.sourceDurationMs > 0 ? s.sourceDurationMs : null,
-        fps: fpsChanged
+        fps: s.hasGifFpsChange
             ? s.fps
             : (s.smoothLoop ? (srcFps?.round() ?? s.fps) : null),
         loopCount: s.loopCount,
         boomerang: s.boomerang,
         smoothLoop: s.smoothLoop,
         crossfadeMs: s.smoothLoopCrossfadeMs,
-        onProgress: s.doOptimize ? null : _onProgress,
+        overlayItems: bakeTextWithRotation ? s.textItems : null,
+        mediaInfo: s.sourceInfo,
+        onProgress: s.doOptimize ? null : _progressFor(job),
       );
-      File? next;
-      await result.fold(
-        ok: (f) async { next = f; },
-        err: (e) async {
-          final cur = state.valueOrNull ?? const VideoStudioState();
-          state = AsyncData(cur.copyWith(
-              isProcessing: false, progress: null, error: e.message));
-        },
-      );
-      if (next == null) {
-        if (priorDir != null) await _ffmpeg.cleanJobAt(priorDir);
-        return (null, null);
-      }
       // The intermediate text-only gif is now superseded — free it.
       if (priorDir != null) await _ffmpeg.cleanJobAt(priorDir);
-      priorDir = next!.parent.path;
-      workingFile = next!;
+      final next = await _jobOutput(result, job);
+      if (next == null) return (null, null);
+      if (job != _jobId) {
+        await _ffmpeg.cleanJobAt(next.parent.path);
+        return (null, null);
+      }
+      priorDir = next.parent.path;
+      workingFile = next;
     }
 
     if (s.doOptimize) {
@@ -1239,22 +1393,14 @@ class VideoStudioController extends AsyncNotifier<VideoStudioState> {
         frameDrop: s.optimizeFrameDrop,
         localPalettes: s.optimizeLocalPalettes,
         loopCount: s.loopCount,
-        onProgress: _onProgress,
+        onProgress: _progressFor(job),
       );
-      File? next;
-      await result.fold(
-        ok: (f) async { next = f; },
-        err: (e) async {
-          final cur = state.valueOrNull ?? const VideoStudioState();
-          state = AsyncData(cur.copyWith(
-              isProcessing: false, progress: null, error: e.message));
-        },
-      );
+      final next = await _jobOutput(result, job);
       if (next == null) {
         if (priorDir != null) await _ffmpeg.cleanJobAt(priorDir);
         return (null, null);
       }
-      workingFile = next!;
+      workingFile = next;
     }
 
     return (workingFile, editDir);
@@ -1262,7 +1408,7 @@ class VideoStudioController extends AsyncNotifier<VideoStudioState> {
 
   // ── Export ────────────────────────────────────────────────────────────────
 
-  /// Bakes the current video edits (crop · resize · speed · trim · text) into a
+  /// Bakes the current video edits into a
   /// temp video and swaps it in as the live preview source — without saving.
   /// Baked layers are reset afterward (and [editsApplied] set) so a later Export
   /// saves the baked file directly instead of re-encoding.
@@ -1277,8 +1423,7 @@ class VideoStudioController extends AsyncNotifier<VideoStudioState> {
     // Nothing pending → don't burn an encode.
     if (!s.hasPendingApply) return false;
 
-    state = AsyncData(s.copyWith(
-        isProcessing: true, progress: null, error: null, activeTool: null));
+    final job = _startJob(s);
 
     final c = _cropPixels(s);
     final t = _trimParams(s);
@@ -1289,6 +1434,7 @@ class VideoStudioController extends AsyncNotifier<VideoStudioState> {
       cropY: c.y,
       cropW: c.w,
       cropH: c.h,
+      rotationQuarterTurns: s.rotationQuarterTurns,
       scaleW: s.targetWidth,
       speedFactor: s.speedFactor,
       hasAudio: s.hasAudio,
@@ -1303,56 +1449,56 @@ class VideoStudioController extends AsyncNotifier<VideoStudioState> {
       smoothLoop: s.smoothLoop,
       crossfadeMs: s.smoothLoopCrossfadeMs,
       loopDurationMs: s.smoothLoop ? s.effectiveOutputMs : null,
-      onProgress: _onProgress,
+      onProgress: _progressFor(job),
     );
 
-    File? baked;
-    await result.fold(
-      ok: (f) async { baked = f; },
-      err: (e) async {
-        final cur = state.valueOrNull ?? const VideoStudioState();
-        state = AsyncData(cur.copyWith(
-            isProcessing: false, progress: null, error: e.message));
-      },
-    );
+    final baked = await _jobOutput(result, job);
     if (baked == null) return false;
+    final info = await _probeForJob(baked, job);
+    if (job != _jobId) return false;
 
     // Previous applied temp is superseded; free it (never the user's own file).
     _freeAppliedVideo();
-    _appliedVideoDir = baked!.parent.path;
+    _appliedVideoDir = baked.parent.path;
 
-    final info = await _ffmpeg.probe(baked!);
-    state = AsyncData(VideoStudioState(
-      inputFile: s.inputFile,
-      stage: EditStage.video,
-      sourceFile: baked,
-      sourceInfo: info,
-      activeTool: s.activeTool,
-      fontFiles: _fontFiles,
-      fontFamilies: _fontFamilies,
-      // Crop/resize/speed/trim/text are now baked into the frames → reset so a
-      // later Export does not double-apply them.
-      fps: s.fps,
-      loopCount: s.loopCount,
-      boomerang: s.boomerang,
-      editsApplied: true,
-    ));
+    state = AsyncData(
+      VideoStudioState(
+        inputFile: s.inputFile,
+        originalFile: s.originalFile,
+        originalMediaInfo: s.originalMediaInfo,
+        stage: EditStage.video,
+        sourceFile: baked,
+        sourceInfo: info,
+        activeTool: s.activeTool,
+        fontFiles: _fontFiles,
+        fontFamilies: _fontFamilies,
+        // Reset baked layers before exporting from the new source.
+        fps: s.fps,
+        loopCount: s.loopCount,
+        boomerang: s.boomerang,
+        editsApplied: true,
+      ),
+    );
     return true;
   }
 
-  Future<bool> exportVideo(
-      {ExportVideoFormat format = ExportVideoFormat.mp4}) async {
+  Future<bool> exportVideo({
+    ExportVideoFormat format = ExportVideoFormat.mp4,
+  }) async {
     final s = state.valueOrNull;
     if (s == null || s.sourceFile == null || s.isProcessing || s.isGif) {
       return false;
     }
 
-    // Untouched source → straight file copy, keeping container/codec. The UI
-    // only offers this while hasComparableEdit is false, so nothing is lost.
+    // Untouched source → straight file copy, keeping container/codec.
     if (format == ExportVideoFormat.original) {
+      if (!s._canExportOriginal) return false;
       final ext = s.originalExportExt ?? 'mp4';
-      final saved = await _export.saveVideo(s.sourceFile!,
-          defaultName: 'studio.$ext', extension: ext);
+      final saved = await _export.saveVideo(
+        s.sourceFile!,
+        defaultName: 'studio.$ext',
+        extension: ext,
+      );
       if (saved != null) await _addRecent(saved);
       return saved != null;
     }
@@ -1363,28 +1509,28 @@ class VideoStudioController extends AsyncNotifier<VideoStudioState> {
     // baked (h264) frames. MP4 saves it as-is; WebM still needs its own
     // encode pass over those baked frames — exactly the converter tool's op
     // (PLAN.md §8), so it reuses convertToWebm rather than editVideo.
-    if (s.editsApplied) {
+    if (s.editsApplied && !s.hasPendingApply) {
       if (!webm) {
-        final saved =
-            await _export.saveVideo(s.sourceFile!, defaultName: 'studio.mp4');
+        final saved = await _export.saveVideo(
+          s.sourceFile!,
+          defaultName: 'studio.mp4',
+        );
         if (saved != null) await _addRecent(saved);
         return saved != null;
       }
-      state = AsyncData(s.copyWith(
-          isProcessing: true, progress: null, error: null, activeTool: null));
+      final job = _startJob(s);
       final result = await _ffmpeg.convertToWebm(
         input: s.sourceFile!,
         crf: 32,
         cpuUsed: 4,
         keepAudio: s.hasAudio,
         totalMs: s.sourceDurationMs > 0 ? s.sourceDurationMs : null,
-        onProgress: _onProgress,
+        onProgress: _progressFor(job),
       );
-      return _saveWebmResult(result);
+      return _saveVideoResult(result, job, webm: true);
     }
 
-    state = AsyncData(s.copyWith(
-        isProcessing: true, progress: null, error: null, activeTool: null));
+    final job = _startJob(s);
 
     final c = _cropPixels(s);
     final t = _trimParams(s);
@@ -1399,6 +1545,7 @@ class VideoStudioController extends AsyncNotifier<VideoStudioState> {
       cropY: c.y,
       cropW: c.w,
       cropH: c.h,
+      rotationQuarterTurns: s.rotationQuarterTurns,
       scaleW: s.targetWidth,
       speedFactor: s.speedFactor,
       hasAudio: s.hasAudio,
@@ -1413,32 +1560,32 @@ class VideoStudioController extends AsyncNotifier<VideoStudioState> {
       smoothLoop: s.smoothLoop,
       crossfadeMs: s.smoothLoopCrossfadeMs,
       loopDurationMs: s.smoothLoop ? s.effectiveOutputMs : null,
-      onProgress: _onProgress,
+      onProgress: _progressFor(job),
       webm: webm,
     );
 
-    return webm ? _saveWebmResult(result) : _saveResult(result, isGif: false);
+    return _saveVideoResult(result, job, webm: webm);
   }
 
-  Future<bool> _saveWebmResult(Result<File, FfmpegError> result) async {
-    final cur = state.valueOrNull ?? const VideoStudioState();
-    return await result.fold(
-      ok: (file) async {
-        state = AsyncData(cur.copyWith(isProcessing: false, progress: null));
-        final saved =
-            await _export.saveWebm(file, defaultName: 'studio.webm');
-        if (saved != null) {
-          await _ffmpeg.cleanJobAt(file.parent.path);
-          await _addRecent(saved);
-        }
-        return saved != null;
-      },
-      err: (e) async {
-        state = AsyncData(cur.copyWith(
-            isProcessing: false, progress: null, error: e.message));
-        return false;
-      },
-    );
+  Future<bool> _saveVideoResult(
+    Result<File, FfmpegError> result,
+    int job, {
+    required bool webm,
+  }) async {
+    final file = await _jobOutput(result, job);
+    if (file == null) return false;
+    if (job != _jobId) {
+      await _ffmpeg.cleanJobAt(file.parent.path);
+      return false;
+    }
+    _finishJob();
+    final saved = webm
+        ? await _export.saveWebm(file, defaultName: 'studio.webm')
+        : await _export.saveVideo(file, defaultName: 'studio.mp4');
+    if (saved == null) return false;
+    await _ffmpeg.cleanJobAt(file.parent.path);
+    await _addRecent(saved);
+    return true;
   }
 
   Future<bool> exportGif() async {
@@ -1447,36 +1594,36 @@ class VideoStudioController extends AsyncNotifier<VideoStudioState> {
       return false;
     }
 
-    // Apply was called and no options changed since — save the baked file as-is.
-    if (s.editsApplied) {
-      final saved =
-          await _export.saveGif(s.sourceFile!, defaultName: 'studio.gif');
-      if (saved != null) await _addRecent(saved);
-      return saved != null;
-    }
-
     // Fast path: nothing to apply → save the baked GIF directly.
     if (!s.hasPendingApply) {
-      final saved =
-          await _export.saveGif(s.sourceFile!, defaultName: 'studio.gif');
+      final saved = await _export.saveGif(
+        s.sourceFile!,
+        defaultName: 'studio.gif',
+      );
       if (saved != null) await _addRecent(saved);
       return saved != null;
     }
 
-    state = AsyncData(s.copyWith(
-        isProcessing: true, progress: null, error: null, activeTool: null));
+    final job = _startJob(s);
 
-    final (workingFile, _) = await _runGifPipeline(s, s.sourceFile!);
+    final (workingFile, editDir) = await _runGifPipeline(s, job);
     if (workingFile == null) return false;
 
-    final cur = state.valueOrNull ?? const VideoStudioState();
-    state = AsyncData(cur.copyWith(isProcessing: false, progress: null));
-    final saved = await _export.saveGif(workingFile, defaultName: 'studio.gif');
-    if (saved != null) {
-      await _ffmpeg.cleanCurrentJob();
-      await _addRecent(saved);
+    final workingDir = workingFile.parent.path;
+    final isTemp = workingFile.path != s.sourceFile!.path;
+    if (editDir != null && editDir != workingDir) {
+      await _ffmpeg.cleanJobAt(editDir);
     }
-    return saved != null;
+    if (job != _jobId) {
+      if (isTemp) await _ffmpeg.cleanJobAt(workingDir);
+      return false;
+    }
+    _finishJob();
+    final saved = await _export.saveGif(workingFile, defaultName: 'studio.gif');
+    if (saved == null) return false;
+    if (isTemp) await _ffmpeg.cleanJobAt(workingDir);
+    await _addRecent(saved);
+    return true;
   }
 
   /// Bakes the current GIF edits (crop · resize · speed · text · fps · loop ·
@@ -1494,10 +1641,9 @@ class VideoStudioController extends AsyncNotifier<VideoStudioState> {
     // Nothing pending → don't burn an ffmpeg pass.
     if (!s.hasPendingApply) return false;
 
-    state = AsyncData(s.copyWith(
-        isProcessing: true, progress: null, error: null, activeTool: null));
+    final job = _startJob(s);
 
-    final (workingFile, editDir) = await _runGifPipeline(s, s.sourceFile!);
+    final (workingFile, editDir) = await _runGifPipeline(s, job);
     if (workingFile == null) return false;
 
     // Swap the baked temp in as the new live source. The previous version is
@@ -1507,22 +1653,25 @@ class VideoStudioController extends AsyncNotifier<VideoStudioState> {
       await _ffmpeg.cleanJobAt(editDir);
     }
 
-    final ginfo = await _ffmpeg.probe(workingFile);
+    final ginfo = await _probeForJob(workingFile, job);
+    if (job != _jobId) return false;
     final applied = VideoStudioState(
       inputFile: s.inputFile,
+      originalFile: s.originalFile,
+      originalMediaInfo: s.originalMediaInfo,
       stage: EditStage.gif,
       sourceFile: workingFile,
       sourceInfo: ginfo,
       activeTool: s.activeTool,
       fontFiles: _fontFiles,
       fontFamilies: _fontFamilies,
-      // Text/crop/resize/speed baked into frames → textItems reset to []; loop
-      // is restamped idempotently so it stays selected, boomerang now baked.
+      // Reset baked layers but keep the selected loop count.
       optimizeColors: s.optimizeColors,
       optimizeLossy: s.optimizeLossy,
       optimizeFrameDrop: s.optimizeFrameDrop,
       optimizeLocalPalettes: s.optimizeLocalPalettes,
       fps: s.fps,
+      gifFpsBaseline: s.fps,
       loopCount: s.loopCount,
       boomerang: false,
       smoothLoop: false,
@@ -1535,35 +1684,14 @@ class VideoStudioController extends AsyncNotifier<VideoStudioState> {
     // tweaked and re-applied to reproduce this result. ownedDir is unchanged:
     // `s` previews the same parent file the entry already owns.
     if (_cursor >= 0) {
-      _history[_cursor] =
-          _GifVersion(state: s, ownedDir: _history[_cursor].ownedDir);
+      _history[_cursor] = _GifVersion(
+        state: s,
+        ownedDir: _history[_cursor].ownedDir,
+      );
     }
     state = AsyncData(applied);
     _pushVersion(applied, ownedDir: newDir);
     return true;
-  }
-
-  Future<bool> _saveResult(Result<File, FfmpegError> result,
-      {required bool isGif}) async {
-    final cur = state.valueOrNull ?? const VideoStudioState();
-    return await result.fold(
-      ok: (File file) async {
-        state = AsyncData(cur.copyWith(isProcessing: false, progress: null));
-        final saved = isGif
-            ? await _export.saveGif(file, defaultName: 'studio.gif')
-            : await _export.saveVideo(file, defaultName: 'studio.mp4');
-        if (saved != null) {
-          await _ffmpeg.cleanCurrentJob();
-          await _addRecent(saved);
-        }
-        return saved != null;
-      },
-      err: (e) async {
-        state = AsyncData(cur.copyWith(
-            isProcessing: false, progress: null, error: e.message));
-        return false;
-      },
-    );
   }
 
   Future<void> _addRecent(File saved) async {
@@ -1578,21 +1706,24 @@ class VideoStudioController extends AsyncNotifier<VideoStudioState> {
   // ── Lifecycle ──────────────────────────────────────────────────────────────
 
   Future<void> cancel() async {
+    final job = ++_jobId;
     await _ffmpeg.cancel();
-    final s = state.valueOrNull ?? const VideoStudioState();
-    state = AsyncData(s.copyWith(isProcessing: false, progress: null));
+    if (job == _jobId && state.valueOrNull != null) _finishJob();
   }
 
   void clear() {
+    _jobId++;
     _ffmpeg.cleanCurrentJob();
     _clearHistory();
     _freeAppliedVideo();
-    state = AsyncData(VideoStudioState(
-        fontFiles: _fontFiles, fontFamilies: _fontFamilies));
+    _freeConvertedVideo();
+    state = AsyncData(
+      VideoStudioState(fontFiles: _fontFiles, fontFamilies: _fontFamilies),
+    );
   }
 }
 
 final videoStudioControllerProvider =
     AsyncNotifierProvider<VideoStudioController, VideoStudioState>(
-  VideoStudioController.new,
-);
+      VideoStudioController.new,
+    );

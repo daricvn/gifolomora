@@ -113,5 +113,24 @@ void main() {
       expect(backend.lastRunArgs, contains('copy'));
       expect(backend.lastRunArgs, isNot(contains('libvpx-vp9')));
     });
+
+    test(
+      'pending rotation disables stream-copy and reaches video filter graph',
+      () async {
+        final backend = FakeFfmpegBackend();
+        final service = FakeFfmpegService(backend);
+
+        await service.editVideo(
+          input: File('/input.mp4'),
+          hasAudio: true,
+          rotationQuarterTurns: 1,
+        );
+
+        final args = backend.lastRunArgs!;
+        expect(args, isNot(contains('copy')));
+        final vf = args[args.indexOf('-vf') + 1];
+        expect(vf, contains('transpose=clock'));
+      },
+    );
   });
 }

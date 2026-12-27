@@ -752,6 +752,20 @@ class AppLocalizationsZh extends AppLocalizations {
   String get studioToolText => '文字';
 
   @override
+  String get studioToolRotate => '旋转';
+
+  @override
+  String get studioRotateLeft => '向左旋转90°';
+
+  @override
+  String get studioRotateRight => '向右旋转90°';
+
+  @override
+  String studioRotateQuarterTurns(int degrees) {
+    return '$degrees°';
+  }
+
+  @override
   String get studioToolOptimize => '优化';
 
   @override
