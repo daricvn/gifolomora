@@ -72,6 +72,11 @@ class FakeRecorderEngine implements RecorderEngine {
     }
   }
 
+  /// rc a cancelled session resolves with. Defaults to fftools' cancellation
+  /// sentinel; set to [gmCrashExitCode] to model a session that faulted while
+  /// being stopped -- the ordinary-Stop blind spot.
+  int cancelExitCode = gmCancelledExitCode;
+
   @override
   void cancel(int sessionId) {
     cancelledSessions.add(sessionId);
@@ -79,7 +84,7 @@ class FakeRecorderEngine implements RecorderEngine {
     // against a real gm_shim.dll capture) -- ScreenRecorderService doesn't
     // branch on this rc for its own cancels (the _expectingExit flag short-
     // circuits _onSegmentExit first), so this only matters for fidelity.
-    held[sessionId]?.complete(const GmExecResult(gmCancelledExitCode, 'cancelled gracefully'));
+    held[sessionId]?.complete(GmExecResult(cancelExitCode, 'cancelled gracefully'));
   }
 
   void crashSession(int sessionId, {int rc = gmCrashExitCode}) {
@@ -261,6 +266,37 @@ void main() {
       expect(service.status, RecordStatus.idle);
       expect(errors, hasLength(1));
       expect(errors.single, contains('ffmpeg exit'));
+      service.dispose();
+    });
+
+    test(
+        'a native fault on the ordinary Stop path is still recorded '
+        '(regression guard -- _expectingExit short-circuits _onSegmentExit, so '
+        'this used to be swallowed and the poisoned heap only showed up later '
+        'as a STATUS_HEAP_CORRUPTION abort mid-export)', () async {
+      GmNativeFault.resetForTest();
+      final engine = FakeRecorderEngine()..cancelExitCode = gmCrashExitCode;
+      final service = ScreenRecorderService(engine: engine, temp: _FakeTempFileService());
+
+      await service.start(_testMonitor, const RecordAudioOptions());
+      expect(GmNativeFault.detected, isFalse);
+      await service.stop();
+
+      expect(GmNativeFault.detected, isTrue);
+      service.dispose();
+      GmNativeFault.resetForTest();
+    });
+
+    test('a clean cancel on the Stop path does not flag a native fault',
+        () async {
+      GmNativeFault.resetForTest();
+      final engine = FakeRecorderEngine(); // cancels with rc=255
+      final service = ScreenRecorderService(engine: engine, temp: _FakeTempFileService());
+
+      await service.start(_testMonitor, const RecordAudioOptions());
+      await service.stop();
+
+      expect(GmNativeFault.detected, isFalse);
       service.dispose();
     });
 

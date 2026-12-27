@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' as p;
 import 'package:window_manager/window_manager.dart';
+import '../core/services/ffmpeg/gm_worker.dart';
 import '../core/services/files/temp_file_service.dart';
 import '../core/services/providers.dart';
 import '../core/theme/app_theme.dart';
@@ -23,13 +24,8 @@ class GifolomoraApp extends ConsumerStatefulWidget {
 typedef _TerminateProcessNative = Int32 Function(IntPtr hProcess, Uint32 uExitCode);
 typedef _TerminateProcessDart = int Function(int hProcess, int uExitCode);
 
-// Dart's exit()/normal process exit runs ExitProcess, which walks every
-// loaded DLL's DLL_PROCESS_DETACH -- FFmpeg's bundled DLLs (gm_shim.dll and
-// friends) do slow global cleanup there (codec tables, av_log, ...), adding
-// several seconds to every close now that FFmpeg runs in-process instead of
-// as its own ffmpeg.exe. TerminateProcess skips DLL_PROCESS_DETACH entirely.
-// Safe here: only called after cleanup (recorder stop, temp wipe) already
-// ran -- see onWindowClose. -1 is the GetCurrentProcess() pseudo-handle.
+// Called after recorder, worker and temp cleanup. TerminateProcess allows
+// the window-teardown watchdog to exit without waiting for DLL detach.
 void _hardExit() {
   if (!Platform.isWindows) {
     exit(0);
@@ -94,9 +90,8 @@ class _GifolomoraAppState extends ConsumerState<GifolomoraApp>
     } catch (_) {}
   }
 
-  // Intercepted via setPreventClose — a bare windowManager.close() would tear
-  // the window (and process) down before Flutter/Riverpod dispose lifecycle
-  // runs, orphaning a live ffmpeg segment and its temp job dir on disk.
+  // Intercepted via setPreventClose so active workers can stop before we
+  // wipe temporary files and destroy the window.
   @override
   void onWindowClose() async {
     if (_closing) return;
@@ -110,7 +105,11 @@ class _GifolomoraAppState extends ConsumerState<GifolomoraApp>
     await _logExitStep('onWindowClose start, route=$location');
 
     if (!_noConfirmExitRoutes.contains(location)) {
-      final context = rootNavigatorKey.currentContext!;
+      final context = rootNavigatorKey.currentContext;
+      if (context == null || !context.mounted) {
+        _closing = false;
+        return;
+      }
       final l10n = AppLocalizations.of(context)!;
       final confirmed = await GlassConfirmDialog.show(
         context,
@@ -132,12 +131,19 @@ class _GifolomoraAppState extends ConsumerState<GifolomoraApp>
     await _logExitStep('window hidden, starting cleanup');
 
     final s = ref.read(recordControllerProvider).valueOrNull;
-    await ref.read(recordControllerProvider.notifier).cleanupForAppExit();
-    await _logExitStep('recorder cleanup done');
-    if (s?.settings.deleteTempOnExit ?? true) {
+    try {
+      await ref.read(recordControllerProvider.notifier).cleanupForAppExit();
+      await _logExitStep('recorder cleanup done');
+    } catch (e) {
+      await _logExitStep('recorder cleanup failed: $e');
+    }
+    final workersStopped = !Platform.isWindows || await GmWorker.shutdown();
+    if (!workersStopped) {
+      await _logExitStep('FFmpeg worker exit pending, leaving temporary files');
+    } else if (s?.settings.deleteTempOnExit ?? true) {
       await TempFileService().wipeAll();
     }
-    await _logExitStep('wipeAll done, destroying window');
+    await _logExitStep('destroying window');
 
     // Watchdog: if windowManager.destroy() (native engine/window teardown)
     // hangs, force the process down rather than leave it stuck forever.
@@ -148,9 +154,6 @@ class _GifolomoraAppState extends ConsumerState<GifolomoraApp>
     });
     await windowManager.destroy();
     watchdog.cancel();
-    // Even the success path routes through ExitProcess's slow DLL_PROCESS_
-    // DETACH (see _hardExit doc) once this function returns -- skip it here
-    // too so a normal close isn't paying the same tax as the watchdog case.
     _hardExit();
   }
 

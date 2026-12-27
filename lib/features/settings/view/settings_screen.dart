@@ -237,7 +237,7 @@ class _SettingsTile extends StatelessWidget {
   }
 }
 
-/// Current app version, e.g. "v1.0.2". Empty until package info resolves.
+/// Current app version, e.g. "v1.0.3". Empty until package info resolves.
 class _VersionBadge extends StatelessWidget {
   const _VersionBadge();
 

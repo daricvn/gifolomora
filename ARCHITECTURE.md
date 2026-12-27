@@ -14,11 +14,14 @@ main.dart → bootstrap.dart → ProviderScope → GifolomoraApp (MaterialApp.ro
 
 `bootstrap.dart` performs, in order:
 1. `WidgetsFlutterBinding.ensureInitialized()`
-2. `MediaKit.ensureInitialized()` — required before any `Player` (video preview)
-3. **Windows only:** `windowManager.ensureInitialized()` + hidden native title bar
+2. `Log.init()` — opens `<app-support>/logs/gifolomora.log` (append; rolls to `.log.1` past 2 MB).
+   Release builds also log FFmpeg arguments and worker exits. If the worker dies before returning
+   its FFmpeg log, the app log still records the command and Windows exit code.
+3. `MediaKit.ensureInitialized()` — required before any `Player` (video preview)
+4. **Windows only:** `windowManager.ensureInitialized()` + hidden native title bar
    (`TitleBarStyle.hidden`, 1280×720, min 800×560) so the custom glass title bar can render
-4. `TempFileService().sweepStale()` — clears leftover job dirs from previous runs
-5. `runApp(ProviderScope(child: GifolomoraApp()))`
+5. `TempFileService().sweepStale()` — clears leftover job dirs from previous runs
+6. `runApp(ProviderScope(child: GifolomoraApp()))`
 
 ---
 
@@ -73,27 +76,25 @@ lib/
 ## Dual-backend FFmpeg (critical constraint)
 
 `ffmpeg_kit_flutter` (Arthenica) was retired April 2025 and never supported desktop.
-Windows is now **all-in on an in-process DLL** — no `ffmpeg.exe` anywhere (PLAN.md §9 decision #2,
-revisited). `FfmpegProcessBackend` still exists as source but is unreachable on Windows unless
-`gm_shim.dll` fails to load at startup (a dev-machine-without-the-DLL-built situation).
+Windows uses `gm_shim.dll` in a hidden worker mode of `gifolomora.exe`.
 
 | Platform | Backend | Notes |
 |---|---|---|
 | Android / iOS | `ffmpeg_kit_flutter_new` community fork (4.2.1) | `FFmpegKit` + statistics callback |
-| Windows | `FfmpegDllBackend` — `gm_shim.dll` via `dart:ffi` | in-process, no subprocess at all |
+| Windows | `FfmpegDllBackend` → `GmWorker` → `gm_shim.dll` | supervised worker process per operation |
 | Linux (Phase 5, unbuilt) | `dart:io Process` + bundled binaries | parse `-progress pipe:1` `out_time_ms` |
 
 ```
 FfmpegBackend (abstract interface)
   ├── FfmpegKitBackend       → Android/iOS
-  ├── FfmpegDllBackend       → Windows (gm_shim.dll, dart:ffi)
-  └── FfmpegProcessBackend   → Linux / Windows dev-fallback only
+  ├── FfmpegDllBackend       → Windows (gm_shim.dll in a worker process)
+  └── FfmpegProcessBackend   → Linux fallback
 FfmpegFactory.create()  picks impl at runtime via Platform.*
 VideoEncoder            → platformCandidates() returns ordered hw+sw encoder list for editVideo fallback
 FfmpegService           → high-level API; receives backend + temp
 ```
 
-### gm_shim.dll (Windows in-process FFmpeg)
+### gm_shim.dll (Windows FFmpeg worker)
 
 `windows/ffmpeg_shim/` — a C shim wrapping vendored, patched FFmpeg `fftools` sources
 (from the abandoned ffmpeg-kit project) into one DLL, built by `scripts/build_ffmpeg_shim.ps1`
@@ -123,32 +124,31 @@ attribution/license text copied verbatim from FFmpeg's own source tree.
 > reason `-report`'s unbounded file, not `FfmpegError.stderr`, is the reliable way to diagnose a
 > new rc=1. See PLAN.md §6 for the full incident writeup and the regression tests it named.
 
+- **Worker lifecycle:** `gm_worker.dart` calls the Win32 launcher through FFI exports on the app
+  executable. `ffmpeg_worker_host.cpp` launches the same executable with a private switch and
+  assigns it to a Windows Job Object at creation. The parent owns the sole job handle. Closing
+  that handle terminates the worker, including on forced app exit. The worker enters
+  `ffmpeg_worker_main.cpp` before Flutter initialization. A shared mapping carries the request and
+  response. An inherited event signals cancellation.
 - **C ABI** (`gm_shim.h`): `gm_execute(session_id, argv)`, `gm_cancel(session_id)`, `gm_probe`,
-  `gm_supports_encoder`, `gm_get_logs`. Sessions are identified by a caller-allocated id
-  (`GmSessionIds`, a global counter in `gm_shim_ffi.dart` shared by every consumer — exports and
-  the screen recorder both draw from it, so ids never collide between a concurrent export job and
-  a recording segment).
-- **Crash safety:** `AddVectoredExceptionHandler` + per-thread `longjmp` (not MSVC `__try/__except`
-  — mingw GCC lacks it, and clang wasn't switched to it since VEH was already proven). A crashed
-  session returns `rc = GM_ERR_CRASH (-1000)`, exposed as `gmCrashExitCode` in Dart; the caller gets
-  a clean `Err(FfmpegError)` instead of taking the whole app down.
-- **Cancellation:** `gm_cancel()` sets a per-session flag; fftools' own loop notices it and exits
-  with `rc = 255` (its own cancellation sentinel, not `0` — confirmed against the real DLL). Dart
-  side: `gmCancelledExitCode = 255`, handled explicitly in `FfmpegDllBackend.run()` for UX parity
-  with the old process backend's cancel behavior.
-- **Progress:** no OS pipe in-process, so `-progress pipe:1` args are rewritten to a temp file path
-  and tailed by a 150ms `Timer.periodic` (`FfmpegDllBackend._rewriteProgressArg`/`tailOnce`) instead
-  of parsing subprocess stdout.
-- **Concurrency:** `FfmpegJobPool` (semaphore, default `maxConcurrent: 2`) throttles concurrent
-  `gm_execute` calls; each call runs via `Isolate.run` so a blocking native call never stalls the
-  Dart UI isolate.
-- **Dart FFI layer:** `lib/core/services/ffmpeg/gm_shim_ffi.dart` — shared bindings (`GmShim` class,
-  `GmExecResult`, isolate-run helpers) used by both `FfmpegDllBackend` and the screen recorder's
-  `GmShimRecorderEngine`.
-- **No exe fallback at runtime:** `FfmpegDllBackend.tryResolvePath()` looks for `gm_shim.dll` next
-  to `Platform.resolvedExecutable`; if missing/unloadable, `FfmpegFactory` falls through to
-  `FfmpegProcessBackend` (which then needs `ffmpeg.exe`/`ffprobe.exe` that no longer ship — this
-  path exists for source-level platform coverage, not a supported Windows runtime state).
+  `gm_supports_encoder`, `gm_get_logs`. Each worker runs one operation. It loads the shim by
+  absolute path and reports DLL load failures with the Windows error number.
+- **Crash isolation:** the shim can return `GM_ERR_CRASH (-1000)` for a fault on the
+  `gm_execute` thread. The worker publishes the code and exits because `longjmp` can leave locks
+  held and the heap unusable. If another thread or a Windows fast fail kills the worker, the parent
+  logs its Windows exit code. A later job starts in a fresh process.
+- **`GIFOLOMORA_CPUFLAGS` (diagnostic):** when set, `FfmpegDllBackend.run` prepends
+  `-cpuflags <value>` to export commands. Use `0` to disable FFmpeg's runtime SIMD dispatch when
+  diagnosing a crash that only reproduces on certain CPUs.
+- **Cancellation:** the worker calls `gm_cancel()` when the parent signals the event. FFmpeg can
+  finalize its output and return `255`. If it stalls, the parent terminates the worker and waits
+  for exit before discarding an unfinished export. Normal app close stops workers before
+  temporary files are wiped.
+- **Progress:** the backend rewrites `-progress pipe:1` to a temp file and tails it every 150 ms.
+- **Concurrency:** `FfmpegJobPool` defaults to two conversion workers. Each loads the DLL into
+  its own process. The recorder uses a dedicated worker for each segment.
+- **Direct bindings:** `gm_shim_ffi.dart` holds shared result types and direct shim bindings for the
+  opt-in native integration tests.
 
 ### Backend interface
 
@@ -178,7 +178,7 @@ Video Studio's GIF pipeline.
 **Composite commands (Video Studio):**
 - `videoEdit` — crop · resize · speed · trim · text · audio in one pass; selects encoder from `VideoEncoder.platformCandidates()`. Accepts `List<DrawTextSpec>? textSpecs` (multi-layer, positioned before crop/scale so text transforms with content).
 - `videoStreamCopy` — no-op fast path: stream-copy when no edits.
-- `videoEditToGif` — bakes video layers (crop · fps · resize · speed · cut) → GIF in two passes (palette pass → render pass) sharing one filter chain; two passes stream instead of FIFO-buffering every frame in RAM like a one-pass split graph. Palette pass writes its intermediate as `.bmp` with an explicit `-c:v bmp`, not `.png` — our FFmpeg build has no `zlib`/png encoder (see the build-config-gaps note above). `-ss`/`-t` are input options; with cuts, `-t` = last keep-range end so decode stops there instead of source EOF.
+- `videoEditToGif` — bakes video layers (crop · fps · resize · speed · cut) → GIF in two passes (palette pass → render pass) sharing one filter chain; two passes stream instead of FIFO-buffering every frame in RAM like a one-pass split graph. `-ss`/`-t` are input options; with cuts, `-t` = last keep-range end so decode stops there instead of source EOF. Three deliberate choices in here are all about not tripping over native memory bugs, since a fault in this path is uncatchable (see gm_shim crash-safety above): (1) the palette pass writes `.bmp` with an explicit `-c:v bmp`, not `.png` — png means deflate means `zlib1.dll`, the only third-party compressor anywhere in the video→GIF path, and the reported `STATUS_HEAP_CORRUPTION` aborts are GIF-conversion-specific; this also keeps the pass off the `--enable-zlib` build-config dependency that broke it once already. (2) `scale=W:-2`, with `W` even-clamped, so neither scaled dimension is odd — swscale's SIMD kernels are the likeliest thing in this chain to write past a row. (3) both passes pin `-threads 1` plus `-filter_threads`/`-filter_complex_threads 1`.
 - `gifEdit` — applies crop · fps · resize · speed · text · trim · loop · boomerang to an existing GIF; `boomerang` appends a reversed stream via `concat=n=2` for ping-pong. `startMs`/`durationMs` emit `-ss`/`-t` as **input** options (before `-i`) — placed after `-i` they'd bind to the output and truncate the write instead of the read, silently chopping boomerang's reversed half.
 - `buildConcatFileContent` — generates concat demuxer file listing frames at a given fps.
 
@@ -238,8 +238,8 @@ supportsAv1()                     // cached probe: does the backend carry libaom
 convertToWebm({ input, av1, maxWidth, alpha, crf, cpuUsed, onProgress, ... })
 ```
 
-Windows resolves `gm_shim.dll` (+ 25 companion FFmpeg/codec/freetype DLLs) relative to
-`Platform.resolvedExecutable` at runtime (`FfmpegDllBackend.tryResolvePath`). During dev they must
+Windows resolves `gm_shim.dll` and its companion FFmpeg, codec and FreeType DLLs relative to
+`Platform.resolvedExecutable` at runtime (`FfmpegDllBackend.expectedPath`). During dev they must
 sit next to the built exe (`build\windows\x64\runner\Debug\`); `scripts/setup_windows_dev.ps1`
 copies the full required set after clean builds and errors out listing whatever's missing. The set
 comes from a release bundle or a local `scripts/build_ffmpeg_shim.ps1` + GPL FFmpeg build — none of
@@ -386,11 +386,10 @@ Every tool screen shares the 4-step skeleton:
 
 - **Capture:** `FfmpegCommand.screenCapture` — `gdigrab` device via `gm_shim.dll`, `libx264
   -preset ultrafast`, physical-px offset/size (even-clamped). Mic (optional) joins the same
-  in-process call via `dshow`. `ScreenRecorderService` owns a `RecorderEngine` (interface:
-  `execute(sessionId, argv)`, `cancel(sessionId)`; real impl `GmShimRecorderEngine` wraps `GmShim`,
-  same one `FfmpegDllBackend` uses) instead of `dart:io Process` — recording is still open-ended/
-  session-controlled, not job-shaped, so it doesn't go through `FfmpegBackend.run()`/`FfmpegJobPool`
-  either. Segment-per-pause/resume (ffmpeg has no pause), graceful stop via `gm_cancel(sessionId)`
+  worker call via `dshow`. `ScreenRecorderService` owns a `RecorderEngine` (interface:
+  `execute(sessionId, argv)`, `cancel(sessionId)`; `GmShimRecorderEngine` wraps `GmWorker`).
+  Recording has its own workers and runs independently of the conversion pool. Segment-per-pause/resume
+  (ffmpeg has no pause), graceful stop via `gm_cancel(sessionId)`
   (fftools exits that session with `rc=255`, its own cancellation sentinel — not treated as an
   error since `_expectingExit` short-circuits the exit handler first), MKV segments (crash-safe, no
   moov atom to lose), concat-demuxer stream-copy to remux/join, 10-minute cap enforced both via
@@ -550,8 +549,8 @@ Separate `package.json`; the `web/` directory is untracked (`??` in git status).
 | `desktop_drop` | 0.4.4 | drag-and-drop file acceptance (Windows/macOS/Linux) |
 | `flutter_colorpicker` | — | HSV/hue-wheel color picker used in `text_overlay_controls.dart` |
 | `package_info_plus` | 8.0.0 | app version / build metadata |
-| `ffi` | 2.1.3 | Windows `dart:ffi` bindings to `gm_shim.dll` |
-| gm_shim.dll + FFmpeg 6.0 libs (Windows) | bundled, self-built | in-process FFmpeg (GPLv3); no ffmpeg.exe/ffprobe.exe |
+| `ffi` | 2.1.3 | Windows `dart:ffi` bindings to the worker launcher |
+| gm_shim.dll + FFmpeg 6.0 libs (Windows) | bundled, self-built | FFmpeg in a supervised worker (GPLv3) |
 
 Dev deps of note: `msix` 3.16.7 (MSIX packaging via `scripts/build_msix_release.ps1`),
 `flutter_launcher_icons` 0.14.3 (generates `.ico` / adaptive icon).

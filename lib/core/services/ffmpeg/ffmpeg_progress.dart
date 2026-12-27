@@ -37,11 +37,16 @@ class FfmpegProgress {
 }
 
 class FfmpegError {
-  const FfmpegError({required this.message, this.exitCode, this.stderr});
+  const FfmpegError({required this.message, this.exitCode, this.stderr})
+      : cancelled = false;
+
+  const FfmpegError.cancelled()
+      : message = 'Cancelled', exitCode = null, stderr = null, cancelled = true;
 
   final String message;
   final int? exitCode;
   final String? stderr;
+  final bool cancelled;
 
   @override
   String toString() => 'FfmpegError(exit=$exitCode): $message';

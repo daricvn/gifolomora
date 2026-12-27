@@ -1,10 +1,5 @@
-// Windows in-process backend: loads gm_shim.dll (windows/ffmpeg_shim/, built
-// by scripts/build_ffmpeg_shim.ps1) via dart:ffi instead of spawning
-// ffmpeg.exe. See PLAN.md for the full design; this implements Phase 1
-// (backend) behind the same FfmpegBackend interface FfmpegProcessBackend
-// implements, so callers need no changes.
+// Windows backend for gm_shim.dll. App requests run in a managed worker.
 import 'dart:async';
-import 'dart:ffi';
 import 'dart:io';
 
 import 'package:path/path.dart' as p;
@@ -15,15 +10,26 @@ import 'ffmpeg_backend.dart';
 import 'ffmpeg_job_pool.dart';
 import 'ffmpeg_progress.dart';
 import 'gm_shim_ffi.dart';
+import 'gm_worker.dart';
 
 class FfmpegDllBackend implements FfmpegBackend {
+  /// Direct in-process binding retained for legacy tests and diagnostics.
   FfmpegDllBackend({required this.dllPath, FfmpegJobPool? pool})
-      : _pool = pool ?? FfmpegJobPool(),
-        _shim = GmShim(dllPath);
+    : _pool = pool ?? FfmpegJobPool(),
+      _shim = GmShim(dllPath),
+      _worker = null;
+
+  /// Production Windows backend. Native FFmpeg work runs in disposable host
+  /// processes so an engine fault cannot poison the Flutter process heap.
+  FfmpegDllBackend.worker({required this.dllPath, FfmpegJobPool? pool})
+    : _pool = pool ?? FfmpegJobPool(),
+      _shim = null,
+      _worker = GmWorker(dllPath);
 
   final String dllPath;
   final FfmpegJobPool _pool;
-  final GmShim _shim;
+  final GmShim? _shim;
+  final GmWorker? _worker;
 
   static const _tag = 'FfmpegDllBackend';
 
@@ -32,29 +38,23 @@ class FfmpegDllBackend implements FfmpegBackend {
   static const int crashExitCode = gmCrashExitCode;
 
   final Set<int> _activeSessions = {};
-  // ponytail: gm_cancel() on a session that hasn't reached gm_execute yet
-  // (still queued behind FfmpegJobPool's cap) is a no-op on the native side --
-  // it registers with cancelled=0 when its turn comes, ignoring the earlier
-  // cancel. This set catches that case in Dart instead.
-  final Set<int> _cancelledBeforeStart = {};
+  // Mark queued jobs before they acquire a worker and active jobs before they
+  // can report success after the user cancels.
+  final Set<int> _cancelRequested = {};
+  final Map<int, Completer<void>> _settled = {};
+  Future<void>? _cancelInFlight;
+  bool _disposed = false;
 
-  /// Resolves gm_shim.dll next to Platform.resolvedExecutable, same
-  /// convention as FfmpegProcessBackend.resolveBin. Returns null (caller
-  /// falls back to the exe backend) if the DLL or its DynamicLibrary.open
-  /// isn't usable -- e.g. missing, or one of the FFmpeg DLLs beside it is
-  /// missing.
+  /// Returns expected gm_shim.dll path next to executable. This check is
+  /// file-only: only the worker process may load FFmpeg's native libraries.
   static String? tryResolvePath() {
-    final dir = File(Platform.resolvedExecutable).parent;
-    final path = p.join(dir.path, 'gm_shim.dll');
+    final path = expectedPath();
     if (!File(path).existsSync()) return null;
-    try {
-      DynamicLibrary.open(path).close();
-      return path;
-    } catch (e) {
-      Log.e(_tag, 'gm_shim.dll present but failed to load', e);
-      return null;
-    }
+    return path;
   }
+
+  static String expectedPath() =>
+      p.join(File(Platform.resolvedExecutable).parent.path, 'gm_shim.dll');
 
   @override
   Future<Result<File, FfmpegError>> run(
@@ -64,15 +64,20 @@ class FfmpegDllBackend implements FfmpegBackend {
     int? totalFrames,
     int? totalMs,
   }) async {
+    if (_disposed || _cancelInFlight != null) {
+      return const Err(FfmpegError.cancelled());
+    }
     final sessionId = GmSessionIds.allocate();
-    _activeSessions.add(sessionId);
+    final outputFile = File(outputPath);
 
-    final progressFile = File(p.join(
-      Directory.systemTemp.path,
-      'gifolomora_progress_$sessionId.txt',
-    ));
+    final progressFile = File(
+      p.join(
+        outputFile.parent.path,
+        '.gifolomora_progress_${pid}_$sessionId.txt',
+      ),
+    );
     final rewrittenArgs = _rewriteProgressArg(args, progressFile.path);
-    final argv = ['ffmpeg', ...rewrittenArgs];
+    final argv = ['ffmpeg', ..._cpuFlagsOverride, ...rewrittenArgs];
 
     Log.d(_tag, 'run(session=$sessionId): ${rewrittenArgs.join(' ')}');
 
@@ -92,13 +97,20 @@ class FfmpegDllBackend implements FfmpegBackend {
           final length = await raf.length();
           if (length <= lastOffset) return;
           await raf.setPosition(lastOffset);
-          final chunk = String.fromCharCodes(await raf.read(length - lastOffset));
+          final chunk = String.fromCharCodes(
+            await raf.read(length - lastOffset),
+          );
           lastOffset = length;
           pendingLine += chunk;
           final lines = pendingLine.split('\n');
           pendingLine = lines.removeLast(); // may be incomplete
           for (final line in lines) {
-            FfmpegProgress.parseProgressLine(line.trim(), totalFrames, totalMs, onProgress);
+            FfmpegProgress.parseProgressLine(
+              line.trim(),
+              totalFrames,
+              totalMs,
+              onProgress,
+            );
           }
         } finally {
           await raf.close();
@@ -118,54 +130,149 @@ class FfmpegDllBackend implements FfmpegBackend {
       });
     }
 
+    _settled[sessionId] = Completer<void>();
+    var canDeleteOutput = false;
     try {
+      canDeleteOutput = _worker != null && !await outputFile.exists();
       final result = await _pool.run(() {
-        if (_cancelledBeforeStart.remove(sessionId)) {
+        if (_cancelRequested.contains(sessionId)) {
           return Future.value(const GmExecResult(gmCancelledExitCode, ''));
         }
-        return _shim.execute(sessionId, argv);
+        _activeSessions.add(sessionId);
+        return _worker?.execute(sessionId, argv) ??
+            _shim!.execute(sessionId, argv);
       });
 
       tailTimer?.cancel();
       await tailInFlight; // let any in-flight tick finish first
       await tailOnce(); // final catch-up pass, guaranteed to run
 
-      if (result.rc == 0) {
-        return Ok(File(outputPath));
+      final cancelRequested = _cancelRequested.contains(sessionId);
+      if (result.rc == 0 && !cancelRequested) {
+        return Ok(outputFile);
       }
 
-      if (result.rc == crashExitCode) {
-        Log.e(_tag, 'session $sessionId: native crash caught, engine faulted\n${result.logs}');
-        return Err(FfmpegError(
-          message: 'FFmpeg engine fault (recovered)',
+      if (result.rc == crashExitCode && !result.isolated) {
+        // "Recovered" only in the sense that this call returned. See
+        // GmNativeFault: the longjmp left the process heap suspect, and the
+        // bill can be presented much later as an uncatchable
+        // STATUS_HEAP_CORRUPTION abort in an unrelated job.
+        GmNativeFault.mark();
+        Log.e(
+          _tag,
+          'session $sessionId: NATIVE FAULT, engine faulted. Heap state is '
+          'now suspect for the rest of this process — a later job may die '
+          'with STATUS_HEAP_CORRUPTION. Restart recommended.\n${result.logs}',
+        );
+        return Err(
+          FfmpegError(
+            message: 'FFmpeg engine fault (recovered)',
+            exitCode: result.rc,
+            stderr: result.logs,
+          ),
+        );
+      }
+
+      if (result.rc == crashExitCode && result.isolated) {
+        Log.e(
+          _tag,
+          'session $sessionId: isolated FFmpeg worker failed\n${result.logs}',
+        );
+      }
+
+      if (result.rc == gmCancelledExitCode ||
+          result.rc == gmForcedCancelExitCode ||
+          cancelRequested) {
+        if (canDeleteOutput && _activeSessions.contains(sessionId)) {
+          await _deletePartialOutput(outputFile);
+        }
+        return const Err(FfmpegError.cancelled());
+      }
+      if (result.rc == crashExitCode && result.isolated) {
+        if (canDeleteOutput) await _deletePartialOutput(outputFile);
+        return Err(
+          FfmpegError(
+            message: result.logs.isEmpty
+                ? 'FFmpeg worker crashed'
+                : result.logs,
+            exitCode: result.rc,
+            stderr: result.logs,
+          ),
+        );
+      }
+
+      if (result.rc == gmWorkerErrorExitCode && result.isolated) {
+        if (canDeleteOutput) await _deletePartialOutput(outputFile);
+        Log.e(_tag, 'session $sessionId: ${result.logs}');
+        return Err(
+          FfmpegError(
+            message: result.logs.isEmpty
+                ? 'FFmpeg worker could not load the native engine'
+                : result.logs,
+            exitCode: result.rc,
+            stderr: result.logs,
+          ),
+        );
+      }
+
+      Log.e(
+        _tag,
+        'session $sessionId failed (rc=${result.rc})\n${result.logs}',
+      );
+      return Err(
+        FfmpegError(
+          message: 'FFmpeg exited with code ${result.rc}',
           exitCode: result.rc,
           stderr: result.logs,
-        ));
+        ),
+      );
+    } catch (e, st) {
+      Log.e(_tag, 'session $sessionId: backend transport failed', e, st);
+      if (canDeleteOutput) await _deletePartialOutput(outputFile);
+      if (_cancelRequested.contains(sessionId)) {
+        return const Err(FfmpegError.cancelled());
       }
-
-      if (result.rc == gmCancelledExitCode) {
-        return const Err(FfmpegError(message: 'Cancelled'));
-      }
-
-      Log.e(_tag, 'session $sessionId failed (rc=${result.rc})\n${result.logs}');
-      return Err(FfmpegError(
-        message: 'FFmpeg exited with code ${result.rc}',
-        exitCode: result.rc,
-        stderr: result.logs,
-      ));
+      return Err(FfmpegError(message: 'FFmpeg worker unavailable: $e'));
     } finally {
       tailTimer?.cancel();
       await tailInFlight; // don't delete under an open handle (Windows)
       _activeSessions.remove(sessionId);
-      if (progressFile.existsSync()) {
-        try {
-          progressFile.deleteSync();
-        } catch (_) {
-          // best-effort cleanup
-        }
-      }
+      _cancelRequested.remove(sessionId);
+      await _deletePartialOutput(progressFile);
+      _settled.remove(sessionId)?.complete();
     }
   }
+
+  Future<void> _deletePartialOutput(File file) async {
+    try {
+      if (await file.exists()) await file.delete();
+    } on FileSystemException catch (e) {
+      Log.e(_tag, 'Could not remove temporary FFmpeg file', e);
+    }
+  }
+
+  /// `-cpuflags <value>` prepended to every job when the `GIFOLOMORA_CPUFLAGS`
+  /// environment variable is set; empty otherwise, so normal runs are
+  /// untouched.
+  ///
+  /// FFmpeg picks its SIMD kernels at runtime from the host's CPU feature
+  /// bits, so a bad asm path is invisible on one machine and fatal on
+  /// another — which is the shape of a crash that reproduces on one PC and
+  /// not another with the identical binary. `-cpuflags` forces that
+  /// selection, turning "works on my machine" into something bisectable in a
+  /// single build:
+  ///
+  ///   set GIFOLOMORA_CPUFLAGS=0          -- pure C, no SIMD at all (slow)
+  ///   set GIFOLOMORA_CPUFLAGS=sse4.2     -- cap at SSE4.2
+  ///   set GIFOLOMORA_CPUFLAGS=-avx512    -- everything except AVX-512
+  ///
+  /// Diagnostic knob, not a feature: there is no UI for it on purpose.
+  static final List<String> _cpuFlagsOverride = () {
+    final v = Platform.environment['GIFOLOMORA_CPUFLAGS'];
+    if (v == null || v.trim().isEmpty) return const <String>[];
+    Log.e(_tag, 'GIFOLOMORA_CPUFLAGS override active: -cpuflags ${v.trim()}');
+    return List<String>.unmodifiable(['-cpuflags', v.trim()]);
+  }();
 
   /// Rewrites the trailing `-progress pipe:1` pair (appended by every
   /// FfmpegCommand builder) to `-progress <path>` -- stdout isn't ours to
@@ -183,7 +290,7 @@ class FfmpegDllBackend implements FfmpegBackend {
   @override
   Future<MediaInfo?> probe(String inputPath) async {
     try {
-      return await _shim.probe(inputPath);
+      return await (_worker?.probe(inputPath) ?? _shim!.probe(inputPath));
     } catch (e, st) {
       Log.e(_tag, 'probe failed for $inputPath', e, st);
       return null;
@@ -193,7 +300,8 @@ class FfmpegDllBackend implements FfmpegBackend {
   @override
   Future<bool> supportsEncoder(String encoderName) async {
     try {
-      return await _shim.supportsEncoder(encoderName);
+      return await (_worker?.supportsEncoder(encoderName) ??
+          _shim!.supportsEncoder(encoderName));
     } catch (e) {
       Log.e(_tag, 'supportsEncoder($encoderName) failed', e);
       return false;
@@ -201,15 +309,26 @@ class FfmpegDllBackend implements FfmpegBackend {
   }
 
   @override
-  Future<void> cancel() async {
+  Future<void> cancel() => _cancelInFlight ??= _cancelJobs().whenComplete(
+    () => _cancelInFlight = null,
+  );
+
+  Future<void> _cancelJobs() async {
+    final pending = _settled.values.map((c) => c.future).toList();
+    _cancelRequested.addAll(_settled.keys);
     for (final id in _activeSessions) {
-      _cancelledBeforeStart.add(id);
-      _shim.cancel(id);
+      if (_worker case final worker?) {
+        worker.cancel(id);
+      } else {
+        _shim?.cancel(id);
+      }
     }
+    await Future.wait(pending);
   }
 
   @override
   void dispose() {
+    _disposed = true;
     unawaited(cancel());
   }
 }

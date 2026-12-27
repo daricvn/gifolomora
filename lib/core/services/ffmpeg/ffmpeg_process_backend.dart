@@ -74,7 +74,7 @@ class FfmpegProcessBackend implements FfmpegBackend {
     _current = null;
 
     if (_cancelled) {
-      return Err(const FfmpegError(message: 'Cancelled'));
+      return const Err(FfmpegError.cancelled());
     }
 
     if (exitCode == 0) {

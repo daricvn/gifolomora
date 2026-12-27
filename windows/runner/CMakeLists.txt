@@ -8,6 +8,8 @@ project(runner LANGUAGES CXX)
 # Any new source files that you add to the application should be added here.
 add_executable(${BINARY_NAME} WIN32
   "audio_loopback.cpp"
+  "ffmpeg_worker_host.cpp"
+  "ffmpeg_worker_main.cpp"
   "flutter_window.cpp"
   "global_hotkey_hook.cpp"
   "main.cpp"

@@ -1,8 +1,5 @@
-// Shared dart:ffi bindings for gm_shim.dll (windows/ffmpeg_shim/), used by
-// both FfmpegDllBackend (job-shaped FfmpegBackend implementation) and
-// ScreenRecorderService (open-ended, cancel-controlled recording sessions --
-// same shape as the old Process-based recorder, gm_execute/gm_cancel standing
-// in for Process.start/stdin "q").
+// Shared result types and direct Dart bindings for native integration tests.
+// The Windows app calls gm_shim.dll through a separate worker process.
 import 'dart:async';
 import 'dart:ffi';
 import 'dart:isolate';
@@ -45,12 +42,46 @@ const int kGmLogBufSize = 65536;
 /// a native crash inside gm_execute.
 const int gmCrashExitCode = -1000;
 
+/// Records a crash recovered by a direct, in-process shim call. Production
+/// worker failures never set this flag.
+///
+/// A recovered crash is not a clean error. The guard unwinds by `longjmp`-ing
+/// out of arbitrarily deep FFmpeg frames (gm_shim.c), abandoning every
+/// allocation, lock and half-updated heap structure the faulting call was
+/// inside. The process survives and the caller gets a tidy `Err`, but the
+/// heap is no longer trustworthy from that point on -- and when the Windows
+/// heap manager next notices, it aborts the process with
+/// `STATUS_HEAP_CORRUPTION` (0xC0000374) through `__fastfail`, which bypasses
+/// VEH and SEH entirely and so cannot be guarded at all. That abort can land
+/// arbitrarily later, inside a completely unrelated job, which is exactly how
+/// a fault during recording surfaces as an unexplained hard crash partway
+/// through a subsequent GIF export.
+///
+/// Consumers use this to tell the user to restart rather than pretending the
+/// next job starts from a clean slate.
+abstract final class GmNativeFault {
+  static bool _detected = false;
+  static bool get detected => _detected;
+  static void mark() => _detected = true;
+
+  /// Tests only — the flag is process-global and deliberately one-way in
+  /// production (a poisoned heap does not un-poison itself).
+  static void resetForTest() => _detected = false;
+}
+
 /// fftools' own cancellation sentinel: `exit_program((received_nb_signals ||
 /// cancelRequested(...)) ? 255 : main_ffmpeg_return_code)` in
 /// fftools_ffmpeg.c. Distinguishes "stopped by gm_cancel()" from a real
 /// ffmpeg error, confirmed via a real gdigrab capture + cancel() (Phase 3
 /// recorder port) -- not from reading the source alone.
 const int gmCancelledExitCode = 255;
+
+/// The parent terminated an unresponsive worker after requesting cancellation.
+/// Its output may be incomplete.
+const int gmForcedCancelExitCode = -1002;
+
+/// Worker startup, DLL loading, or request decoding failed.
+const int gmWorkerErrorExitCode = -1001;
 
 /// Single counter shared by every gm_shim.dll consumer in the app
 /// (FfmpegDllBackend jobs and ScreenRecorderService segments alike) --
@@ -65,9 +96,10 @@ class GmSessionIds {
 }
 
 class GmExecResult {
-  const GmExecResult(this.rc, this.logs);
+  const GmExecResult(this.rc, this.logs, {this.isolated = false});
   final int rc;
   final String logs;
+  final bool isolated;
 }
 
 /// Args passed across the Isolate.run boundary. Plain data only (String,

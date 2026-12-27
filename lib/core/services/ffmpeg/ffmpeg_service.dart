@@ -456,7 +456,9 @@ class FfmpegService {
           onProgress: onProgress,
           totalMs: effectiveTotalMs,
         );
-        if (result.isOk || i == candidates.length - 1) return result;
+        if (result.isOk || result.error.cancelled || i == candidates.length - 1) {
+          return result;
+        }
         Log.d(_tag, 'Encoder $encoder failed, trying next candidate');
       }
 
@@ -491,7 +493,10 @@ class FfmpegService {
     _currentJobDir = jobDir;
     try {
       final outputPath = await _temp.tempOutputPath(jobDir, 'gif');
-      final palettePath = p.join(jobDir, 'palette.png');
+      // .bmp, not .png -- see videoEditToGif's `-c:v bmp` note. The extension
+      // has to match or the muxer picks a format the explicit encoder can't
+      // feed.
+      final palettePath = p.join(jobDir, 'palette.bmp');
       final cmds = FfmpegCommand.videoEditToGif(
         inputPath: input.path,
         outputPath: outputPath,

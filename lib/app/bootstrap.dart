@@ -4,10 +4,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:window_manager/window_manager.dart';
 import '../core/services/files/temp_file_service.dart';
+import '../core/utils/logger.dart';
 import 'app.dart';
 
 Future<void> bootstrap() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await Log.init();
   MediaKit.ensureInitialized();
 
   if (Platform.isWindows || Platform.isLinux) {

@@ -440,7 +440,15 @@ abstract final class FfmpegCommand {
       pre.add('crop=$cropW:$cropH:$cropX:$cropY');
     }
     pre.add('fps=$fps');
-    if (scaleW != null) pre.add('scale=$scaleW:-1:flags=lanczos');
+    // -2, not -1, and an even width: keeps both scaled dimensions divisible
+    // by 2 (same idiom screenCapture already uses). GIF itself is happy with
+    // odd dimensions, but swscale's SIMD kernels are the part of this chain
+    // most likely to write past a row, and odd/unaligned strides are where
+    // that class of bug lives. Costs at most one pixel of output.
+    if (scaleW != null) {
+      final evenWidth = (scaleW ~/ 2) * 2;
+      pre.add('scale=${evenWidth < 1 ? 1 : evenWidth}:-2:flags=lanczos');
+    }
     if ((speedFactor - 1.0).abs() > 0.001) {
       pre.add('setpts=${(1.0 / speedFactor).toStringAsFixed(6)}*PTS');
     }
@@ -461,14 +469,38 @@ abstract final class FfmpegCommand {
       inputOpts.addAll(['-t', (durationMs / 1000).toStringAsFixed(3)]);
     }
 
+    // Single-threaded decode + filtering, same reason as screenCapture's
+    // `-threads 1`: gm_shim's crash guard is a per-thread setjmp/longjmp
+    // (gm_shim.c) that only covers the thread calling gm_execute. Decoder
+    // frame-threads and the filter thread pool are OS threads the guard never
+    // sees, so a fault in either kills the whole app instead of returning
+    // GM_ERR_CRASH. Their count is `nproc`-derived, which is why the same
+    // build can survive one machine and die on another. Cost is small here —
+    // the GIF passes are capped at 1280px / 21fps (maxGifWidthFor /
+    // maxGifFpsFor) and the gif encoder is single-threaded anyway.
+    const guardThreads = ['-threads', '1'];
     return (
       palettePass: [
-        '-y', ...inputOpts, '-i', inputPath,
+        '-y', '-filter_threads', '1',
+        ...guardThreads, ...inputOpts, '-i', inputPath,
         '-vf', '$chain,palettegen=stats_mode=diff',
+        // Explicit bmp, not the extension-inferred png encoder. png means
+        // deflate, which means zlib1.dll, and that is the only third-party
+        // compressor anywhere in the video->GIF path — nothing else in this
+        // app's export flow touches it. A heap overrun there would be
+        // detected late (the abort lands during the render pass that follows)
+        // and would be specific to GIF conversion, which matches the reported
+        // symptom exactly. The palette is a 16x16 image, so bmp costs nothing.
+        // This also restores the arrangement that shipped before --enable-zlib
+        // was added to the FFmpeg build; see ARCHITECTURE.md's
+        // build-config-gaps note.
+        '-c:v', 'bmp',
         palettePath,
       ],
       renderPass: [
-        '-y', ...inputOpts, '-i', inputPath, '-i', palettePath,
+        '-y', '-filter_complex_threads', '1',
+        ...guardThreads, ...inputOpts, '-i', inputPath,
+        ...guardThreads, '-i', palettePath,
         '-filter_complex',
         '[0:v] $chain [x];[x][1:v] paletteuse=dither=bayer:bayer_scale=5:diff_mode=rectangle',
         '-loop', '0',

@@ -6,6 +6,7 @@ import 'package:path/path.dart' as p;
 import '../ffmpeg/ffmpeg_command.dart';
 import '../ffmpeg/ffmpeg_dll_backend.dart';
 import '../ffmpeg/gm_shim_ffi.dart';
+import '../ffmpeg/gm_worker.dart';
 import '../files/temp_file_service.dart';
 import '../../utils/logger.dart';
 import 'record_settings_service.dart' show RecordOutputResolution;
@@ -45,21 +46,31 @@ abstract interface class RecorderEngine {
 }
 
 class GmShimRecorderEngine implements RecorderEngine {
-  GmShimRecorderEngine(String dllPath) : _shim = GmShim(dllPath);
-  final GmShim _shim;
+  /// Direct DLL binding for native integration tests.
+  GmShimRecorderEngine(String dllPath) : this._direct(GmShim(dllPath));
+
+  GmShimRecorderEngine._direct(GmShim shim) : this._(shim.execute, shim.cancel);
+
+  GmShimRecorderEngine._worker(GmWorker worker)
+      : this._(worker.execute, worker.cancel);
+
+  GmShimRecorderEngine._(this._execute, this._cancel);
+
+  final Future<GmExecResult> Function(int, List<String>) _execute;
+  final void Function(int) _cancel;
 
   @override
   Future<GmExecResult> execute(int sessionId, List<String> argv) =>
-      _shim.execute(sessionId, argv);
+      _execute(sessionId, argv);
 
   @override
-  void cancel(int sessionId) => _shim.cancel(sessionId);
+  void cancel(int sessionId) => _cancel(sessionId);
 
-  /// Null if gm_shim.dll isn't present/loadable -- there is no exe fallback
-  /// for the recorder (all-in on the DLL backend, PLAN.md §9 decision #2).
+  /// Checks for the DLL file. The worker validates it when opening it.
   static RecorderEngine? tryCreate() {
+    if (!Platform.isWindows) return null;
     final path = FfmpegDllBackend.tryResolvePath();
-    return path == null ? null : GmShimRecorderEngine(path);
+    return path == null ? null : GmShimRecorderEngine._worker(GmWorker(path));
   }
 }
 
@@ -248,6 +259,11 @@ class ScreenRecorderService {
         _segmentFuture = null;
         rethrow;
       }
+      if (_currentSessionId != sessionId) {
+        // The worker may have failed while WASAPI was starting.
+        await _loopback.stop();
+        return;
+      }
       _wavSegments.add(wavPath);
       _syncOffsetSeconds ??=
           DateTime.now().difference(tProcessStart).inMilliseconds / 1000.0;
@@ -261,12 +277,38 @@ class ScreenRecorderService {
   }
 
   void _onSegmentExit(int sessionId, GmExecResult result, String videoPath) {
+    _reportIfNativeFault(sessionId, result);
     if (_expectingExit) return; // pause()/stop() already handled bookkeeping
     if (_currentSessionId != sessionId) return; // a stale future, already superseded
     Log.e(_tag,
         'ffmpeg segment exited unexpectedly (rc=${result.rc})\n${result.logs}');
     _handleSegmentDeath(
-        videoPath, 'Recording stopped unexpectedly (ffmpeg exit ${result.rc})');
+      videoPath,
+      'Recording stopped unexpectedly (ffmpeg exit ${result.rc})',
+      requireFile: result.isolated,
+    );
+  }
+
+  // Both _onSegmentExit (via future.then) and _stopCurrentSegment (via await)
+  // see the same result; report each session once.
+  int? _faultReportedFor;
+
+  /// Logs native faults even when an ordinary Stop expected the worker to exit.
+  void _reportIfNativeFault(int sessionId, GmExecResult result) {
+    if (result.rc != gmCrashExitCode) return;
+    if (_faultReportedFor == sessionId) return;
+    _faultReportedFor = sessionId;
+    if (result.isolated) {
+      Log.e(_tag, 'FFmpeg recording worker $sessionId crashed.\n${result.logs}');
+      return;
+    }
+    GmNativeFault.mark();
+    Log.e(
+        _tag,
+        'session $sessionId: NATIVE FAULT during capture (rc=${result.rc}). '
+        'Heap state is now suspect for the rest of this process — a later '
+        'export may die with STATUS_HEAP_CORRUPTION. Restart recommended.\n'
+        '${result.logs}');
   }
 
   /// Same bookkeeping as [_onSegmentExit] for a segment future that *throws*
@@ -277,15 +319,25 @@ class ScreenRecorderService {
     if (_expectingExit) return;
     if (_currentSessionId != sessionId) return;
     Log.e(_tag, 'ffmpeg segment future threw', e, st);
-    _handleSegmentDeath(videoPath, 'Recording stopped unexpectedly ($e)');
+    _handleSegmentDeath(videoPath, 'Recording stopped unexpectedly ($e)',
+        requireFile: true);
   }
 
-  Future<void> _handleSegmentDeath(String videoPath, String message) async {
+  void _rememberSegment(String videoPath, {required bool requireFile}) {
     // MKV has no moov atom to lose — a killed/crashed segment is still
-    // playable, so keep it for partial-recording recovery.
-    _videoSegments.add(videoPath);
-    _finishedElapsed += _segmentStopwatch.elapsed;
+    // recoverable if it wrote video. A failed worker launch writes nothing.
+    if (!requireFile || File(videoPath).existsSync()) {
+      _videoSegments.add(videoPath);
+      _finishedElapsed += _segmentStopwatch.elapsed;
+    } else {
+      _wavSegments.remove(p.setExtension(videoPath, '.wav'));
+    }
     _segmentStopwatch.stop();
+  }
+
+  Future<void> _handleSegmentDeath(String videoPath, String message,
+      {required bool requireFile}) async {
+    _rememberSegment(videoPath, requireFile: requireFile);
     _currentSessionId = null;
     _segmentFuture = null;
     // Stop loopback capture before announcing the error: the errors$
@@ -304,28 +356,27 @@ class ScreenRecorderService {
     _errorController.add(message);
   }
 
-  /// Gracefully stops the live segment (gm_cancel, 5s timeout) and stops
-  /// loopback capture for it, if any. Unlike the old Process.kill()
-  /// fallback, a session that doesn't honor cancel within the timeout can't
-  /// be force-killed in-process (PLAN.md §3) — it's leaked; the segment file
-  /// recorded up to the cancel point is still kept for playback/recovery.
+  /// Requests a graceful stop. The worker transport terminates it if needed.
   Future<void> _stopCurrentSegment(String videoPath) async {
     _expectingExit = true;
     final sessionId = _currentSessionId;
     final future = _segmentFuture;
+    GmExecResult? result;
     if (sessionId != null && future != null) {
       _engine!.cancel(sessionId);
       try {
-        await future.timeout(const Duration(seconds: 5));
-      } on TimeoutException {
-        Log.e(_tag, 'segment $sessionId did not stop within 5s of cancel(); leaking it');
+        result = await future;
+        _reportIfNativeFault(sessionId, result);
+        if (result.rc == gmForcedCancelExitCode) {
+          Log.e(_tag, 'FFmpeg recording worker $sessionId was forced to stop.');
+        }
+      } catch (e, st) {
+        Log.e(_tag, 'FFmpeg recording worker failed while stopping', e, st);
       }
     }
     _currentSessionId = null;
     _segmentFuture = null;
-    _segmentStopwatch.stop();
-    _finishedElapsed += _segmentStopwatch.elapsed;
-    _videoSegments.add(videoPath);
+    _rememberSegment(videoPath, requireFile: result?.isolated ?? true);
     if (_audio.captureSystemAudio && _loopback != null) {
       await _loopback.stop();
     }
@@ -400,6 +451,7 @@ class ScreenRecorderService {
       _doFinalize().whenComplete(() => _finalizeInFlight = null);
 
   Future<File> _doFinalize() async {
+    if (_videoSegments.isEmpty) throw StateError('No video was recorded');
     final jobDir = _jobDir!;
     final videoOut = p.join(jobDir, 'concat_video.mp4');
     await _concat(_videoSegments, videoOut, jobDir, 'video_list.txt');
@@ -450,7 +502,9 @@ class ScreenRecorderService {
     if (engine == null) {
       throw StateError('FFmpeg engine unavailable (gm_shim.dll not found)');
     }
-    final result = await engine.execute(GmSessionIds.allocate(), ['ffmpeg', ...args]);
+    final sessionId = GmSessionIds.allocate();
+    final result = await engine.execute(sessionId, ['ffmpeg', ...args]);
+    _reportIfNativeFault(sessionId, result);
     if (result.rc != 0) {
       Log.e(_tag, 'ffmpeg finalize step failed (rc=${result.rc}): ${result.logs}');
       throw Exception('FFmpeg exited with code ${result.rc}: ${result.logs}');
@@ -460,12 +514,20 @@ class ScreenRecorderService {
   Future<void> discard() async {
     _expectingExit = true;
     final sessionId = _currentSessionId;
+    final future = _segmentFuture;
     if (sessionId != null) _engine?.cancel(sessionId);
     _currentSessionId = null;
     _segmentFuture = null;
     _segmentStopwatch.stop();
     if (_audio.captureSystemAudio && _loopback != null) {
       await _loopback.stop();
+    }
+    if (future != null) {
+      try {
+        await future;
+      } catch (e, st) {
+        Log.e(_tag, 'FFmpeg recording worker failed during discard', e, st);
+      }
     }
     if (_jobDir != null) await _temp.cleanJob(_jobDir!);
     _jobDir = null;
@@ -478,8 +540,7 @@ class ScreenRecorderService {
   /// Stops a live segment (if any) on app shutdown. Dir cleanup is handled
   /// by `TempFileService.wipeAll()` right after this call (see `app.dart`'s
   /// `onWindowClose`), which deletes the whole job base dir — no need to
-  /// clean `_jobDir` individually here too. Bounded wait, same leak-not-kill
-  /// tradeoff as `_stopCurrentSegment`.
+  /// clean `_jobDir` individually here too.
   Future<void> cleanupOnShutdown() async {
     _expectingExit = true;
     final sessionId = _currentSessionId;

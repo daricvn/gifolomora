@@ -410,7 +410,7 @@ void main() {
       // Palette pass: single chain into palettegen, writes the palette.
       expect(pal.last, equals('/palette.png'));
       final vf = pal[pal.indexOf('-vf') + 1];
-      expect(vf, contains('fps=12,scale=800:-1'));
+      expect(vf, contains('fps=12,scale=800:-2'));
       expect(vf, contains('palettegen=stats_mode=diff'));
       expect(vf, isNot(contains('split')));
       // Render pass: palette is the second input, no split/palettegen.
@@ -418,23 +418,78 @@ void main() {
       expect(ren.where((a) => a == '-i').length, equals(2));
       expect(ren[ren.lastIndexOf('-i') + 1], equals('/palette.png'));
       final fc = ren[ren.indexOf('-filter_complex') + 1];
-      expect(fc, contains('fps=12,scale=800:-1'));
+      expect(fc, contains('fps=12,scale=800:-2'));
       expect(fc, contains('[1:v] paletteuse'));
       expect(fc, isNot(contains('palettegen')));
     });
 
     test(
-        'videoEditToGif: palette pass relies on auto-selected png encoder '
-        '(regression guard -- gm_shim.dll build must keep --enable-zlib, '
-        'or this fails with "Automatic encoder selection failed" rc=1)', () {
+        'videoEditToGif: palette pass encodes bmp explicitly, never png '
+        '(regression guard -- png routes the palette through zlib1.dll deflate, '
+        'the one third-party compressor in the video->GIF path and a suspect '
+        'for the STATUS_HEAP_CORRUPTION aborts seen mid-render. Also keeps the '
+        'pass off the --enable-zlib build-config dependency entirely.)', () {
+      final cmds = FfmpegCommand.videoEditToGif(
+        inputPath: '/in.mp4',
+        outputPath: '/out.gif',
+        palettePath: '/palette.bmp',
+      );
+      final pal = cmds.palettePass;
+      expect(pal[pal.indexOf('-c:v') + 1], equals('bmp'));
+      expect(pal.last, equals('/palette.bmp'));
+      // The encoder must be an *output* option — before the path, after -i.
+      expect(pal.indexOf('-c:v'), greaterThan(pal.indexOf('-i')));
+    });
+
+    test('videoEditToGif: scaled dimensions stay even', () {
+      final cmds = FfmpegCommand.videoEditToGif(
+        inputPath: '/in.mp4',
+        outputPath: '/out.gif',
+        palettePath: '/palette.bmp',
+        scaleW: 641, // odd width from the resize panel
+      );
+      final vf = cmds.palettePass[cmds.palettePass.indexOf('-vf') + 1];
+      expect(vf, contains('scale=640:-2'));
+      expect(vf, isNot(contains(':-1')));
+    });
+
+    test('videoEditToGif: one-pixel scale does not become source width', () {
+      final cmds = FfmpegCommand.videoEditToGif(
+        inputPath: '/in.mp4',
+        outputPath: '/out.gif',
+        palettePath: '/palette.bmp',
+        scaleW: 1,
+      );
+      final vf = cmds.palettePass[cmds.palettePass.indexOf('-vf') + 1];
+      expect(vf, contains('scale=1:-2'));
+    });
+
+    test(
+        'videoEditToGif: both passes pin decode + filter threads '
+        '(regression guard -- gm_shim.c\'s crash guard is per-thread, so a '
+        'fault on an ffmpeg worker thread kills the process instead of '
+        'returning GM_ERR_CRASH)', () {
       final cmds = FfmpegCommand.videoEditToGif(
         inputPath: '/in.mp4',
         outputPath: '/out.gif',
         palettePath: '/palette.png',
       );
       final pal = cmds.palettePass;
-      expect(pal, isNot(contains('-c:v')));
-      expect(pal.last, equals('/palette.png'));
+      final ren = cmds.renderPass;
+
+      // Decoder threads: `-threads 1` must sit before its `-i` to bind to the
+      // input (after `-i` it would configure the encoder instead).
+      expect(pal.indexOf('-threads'), lessThan(pal.indexOf('-i')));
+      expect(pal[pal.indexOf('-threads') + 1], equals('1'));
+      expect(ren.indexOf('-threads'), lessThan(ren.indexOf('-i')));
+      expect(ren[ren.indexOf('-threads') + 1], equals('1'));
+      // Render pass has two inputs; both decoders pinned.
+      expect(ren.where((a) => a == '-threads').length, equals(2));
+      expect(ren.lastIndexOf('-threads'), lessThan(ren.lastIndexOf('-i')));
+
+      // Filter threads: global option, matched to each pass's filter flavour.
+      expect(pal[pal.indexOf('-filter_threads') + 1], equals('1'));
+      expect(ren[ren.indexOf('-filter_complex_threads') + 1], equals('1'));
     });
 
     test('null keepRanges → -ss/-t path unchanged (regression guard)', () {
