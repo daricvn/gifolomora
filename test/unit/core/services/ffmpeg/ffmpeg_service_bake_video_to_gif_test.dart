@@ -1,7 +1,7 @@
 // Integration test against a real gm_shim.dll, exercising the actual
 // FfmpegService.bakeVideoToGif pipeline (palette pass -> palette.png ->
 // render pass) instead of FakeFfmpegBackend. Regression guard for the
-// build-config-gaps class of bug (ARCHITECTURE.md's Dual-backend FFmpeg
+// build-config-gaps class of bug (docs/architecture/ffmpeg.md's Windows worker
 // section): a missing codec/filter in the FFmpeg build makes gm_execute
 // return rc=1 with no exception, which FakeFfmpegBackend-based controller
 // tests can never observe since they never call the real DLL.

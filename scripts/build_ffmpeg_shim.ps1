@@ -16,7 +16,7 @@
 #   .\scripts\build_ffmpeg_shim.ps1 -FfmpegBuildDir C:\path\to\ffmpeg-n6.0-build -FfmpegSrcDir C:\path\to\ffmpeg-src
 #
 #   Add -BuildFFmpeg to also run FFmpeg's own configure/make/install into
-#   -FfmpegBuildDir first (GPLv3 flags per ARCHITECTURE.md, overridable via
+#   -FfmpegBuildDir first (GPLv3 flags per docs/architecture/ffmpeg.md, overridable via
 #   -ConfigureFlags), for a from-scratch build instead of relinking against
 #   libs you already built yourself.
 
@@ -30,11 +30,11 @@ param(
     # (editing gm_shim.c) just relink against an already-built FfmpegBuildDir;
     # forcing a full FFmpeg rebuild every time would cost minutes for nothing.
     [switch]$BuildFFmpeg,
-    # GPLv3 feature set (ARCHITECTURE.md's "gm_shim.dll" section) -- keep this
+    # GPLv3 feature set (see docs/architecture/ffmpeg.md) -- keep this
     # array in sync with that doc; it's the single source of truth for which
     # codecs/filters are compiled in. Missing one here means a codec/filter
     # silently isn't there at runtime (rc=1, not a build error) -- see
-    # ARCHITECTURE.md's "Build-config gaps bite silently" note.
+    # docs/architecture/ffmpeg.md's build-config note.
     [string[]]$ConfigureFlags = @(
         "--enable-gpl", "--enable-version3",
         "--enable-libx264", "--enable-libvpx", "--enable-libaom", "--enable-libopus",

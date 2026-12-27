@@ -542,7 +542,7 @@ abstract final class FfmpegCommand {
         // and would be specific to GIF conversion, which matches the reported
         // symptom exactly. The palette is a 16x16 image, so bmp costs nothing.
         // This also restores the arrangement that shipped before --enable-zlib
-        // was added to the FFmpeg build; see ARCHITECTURE.md's
+        // was added to the FFmpeg build; see docs/architecture/ffmpeg.md's
         // build-config-gaps note.
         '-c:v', 'bmp',
         palettePath,

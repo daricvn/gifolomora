@@ -77,8 +77,8 @@ This validates the full DLL set and copies it from `assets/bin/windows/` to the 
    ```
    `-BuildFFmpeg` runs FFmpeg's own `./configure`/`make`/`make install` into `-FfmpegBuildDir`
    before linking the shim, using the GPLv3 flags below (baked in as the script's default
-   `-ConfigureFlags`, per ARCHITECTURE.md's "gm_shim.dll" section — override that param if you
-   need a different set):
+   `-ConfigureFlags`, per [FFmpeg architecture notes](docs/architecture/ffmpeg.md) — override that
+   param if you need a different set):
    ```
    --enable-gpl --enable-version3
    --enable-libx264 --enable-libvpx --enable-libaom --enable-libopus --enable-libfreetype
@@ -140,7 +140,7 @@ This project uses:
 - **Video Preview:** `media_kit` (Windows-optimized)
 - **GIF Optimization:** Pure-Dart `GifOptimizer` with octree quantization and inter-frame transparency analysis
 
-See [ARCHITECTURE.md](ARCHITECTURE.md) for the complete reference: layer structure, dual-backend design, glass design tokens, tool screen skeleton, and platform-specific details.
+See [ARCHITECTURE.md](ARCHITECTURE.md) for the architecture index and linked module notes.
 
 ## Building
 

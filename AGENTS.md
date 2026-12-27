@@ -15,12 +15,12 @@ Respond like compressed caveman. Rules:
 ## Before you start
 
 For architecture/system design questions: read ARCHITECTURE.md first, then ask.
-For state management questions: check ARCHITECTURE.md state management section.
-For export flow: see ARCHITECTURE.md export flow section.
+For state management questions: see docs/architecture/ui-and-state.md.
+For export flow: see docs/architecture/files-and-media.md.
 
 ## Architecture
 
-See [`ARCHITECTURE.md`](ARCHITECTURE.md) for the full architecture reference: layer structure, dual-backend FFmpeg design, glass design system, state management, tool screen skeleton, export flow, and platform specifics.
+See [`ARCHITECTURE.md`](ARCHITECTURE.md) for the architecture index. Module details live in `docs/architecture/`.
 
 ## Commands
 
