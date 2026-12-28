@@ -7,6 +7,17 @@ import 'package:image/image.dart' as img;
 import '../../features/optimize_png/model/png_models.dart';
 import 'png/png_container.dart';
 
+part 'png/png_palette_refinement.dart';
+part 'png/png_variance.dart';
+
+typedef _IndexedPng = ({
+  Uint8List bytes,
+  bool usedVariance,
+  Uint8List? alternative,
+});
+
+typedef _EncodedPng = ({Uint8List bytes, int candidateBytes});
+
 /// PNG codec. Each job reads a stable snapshot and writes an isolated result.
 class PngOptimizer {
   const PngOptimizer();
@@ -29,7 +40,7 @@ class PngOptimizer {
     final input = File(snapshot);
     if (await input.length() > PngContainer.maxBytes) throw PngProblem.tooLarge;
     final source = await input.readAsBytes();
-    late final Uint8List result;
+    late final _EncodedPng result;
     try {
       result = _encode(source, quality, speed);
     } on PngProblem {
@@ -39,19 +50,19 @@ class PngOptimizer {
     } on Object {
       throw PngProblem.invalid;
     }
-    if (result.length >= source.length) {
-      return PngCandidate(snapshot, source.length, result.length);
+    if (result.candidateBytes >= source.length) {
+      return PngCandidate(snapshot, source.length, result.candidateBytes);
     }
     final candidatePath = '$jobDir${Platform.pathSeparator}candidate.png';
     try {
-      await File(candidatePath).writeAsBytes(result, flush: true);
+      await File(candidatePath).writeAsBytes(result.bytes, flush: true);
     } on Object {
       throw PngProblem.access;
     }
-    return PngCandidate(candidatePath, source.length, result.length);
+    return PngCandidate(candidatePath, source.length, result.candidateBytes);
   }
 
-  static Uint8List _encode(
+  static _EncodedPng _encode(
     Uint8List source,
     PngQuality quality,
     PngSpeed speed,
@@ -63,22 +74,40 @@ class PngOptimizer {
     if (expectedInflated > PngContainer.maxInflatedBytes) {
       throw PngProblem.tooLarge;
     }
-    final inflated = _inflate(idat, expectedInflated, exact: expectedInflated);
+    var inflated = _inflate(idat, expectedInflated, exact: expectedInflated);
     _validateFilterBytes(inflated, container);
+    final paletteMetadata = quality == PngQuality.lossless
+        ? null
+        : container.paletteMetadata;
     final canQuantize =
-        quality != PngQuality.lossless &&
+        paletteMetadata != null &&
         container.bitDepth <= 8 &&
         (container.bitDepth == 8 || container.colorType == 3) &&
         container.chunks.first.data[12] == 0 &&
-        !container.hasColorProfile &&
         !container.hasOrientation &&
         !(container.chunks.any((c) => c.type == 'tRNS') &&
             (container.colorType == 0 || container.colorType == 2));
     final level = speed == PngSpeed.fast ? 6 : 9;
-    final lossless = container.rebuild(
-      Uint8List.fromList(ZLibEncoder(level: level).convert(inflated)),
-    );
-    var best = lossless;
+    Uint8List compress(Uint8List rows, int compression) =>
+        Uint8List.fromList(ZLibEncoder(level: compression).convert(rows));
+    int rebuiltLength(Uint8List compressed) =>
+        container.rebuiltLength(compressed);
+    _EncodedPng losslessResult(Uint8List compressed) {
+      final size = rebuiltLength(compressed);
+      return (
+        bytes: size >= source.length ? source : container.rebuild(compressed),
+        candidateBytes: size,
+      );
+    }
+
+    final tryVariance =
+        canQuantize &&
+        quality == PngQuality.smallest &&
+        speed == PngSpeed.thorough &&
+        (container.colorType == 2 || container.colorType == 6);
+    Uint8List? losslessCompressed = tryVariance
+        ? null
+        : compress(inflated, level);
     if (canQuantize) {
       final indexed = _indexedPng(
         container.width,
@@ -86,10 +115,71 @@ class PngOptimizer {
         _readPixels(container, inflated),
         quality == PngQuality.smallest ? 128 : 256,
         level,
+        refine: quality == PngQuality.balanced,
+        speed: speed,
+        tryVariance: tryVariance,
       );
-      if (indexed != null && indexed.length < best.length) best = indexed;
+      if (tryVariance) {
+        // RGB extraction unfilters in place. Restore the original scanlines
+        // after releasing the pixel map instead of retaining a second copy.
+        inflated = _inflate(idat, expectedInflated, exact: expectedInflated);
+      }
+      if (indexed != null) {
+        // Include length, type and CRC before allocating a tagged candidate.
+        final size = paletteMetadata.fold<int>(
+          indexed.bytes.length,
+          (bytes, chunk) => bytes + 12 + chunk.data.length,
+        );
+        final metadataBytes = size - indexed.bytes.length;
+        final alternative = indexed.alternative;
+        final alternativeSize = alternative == null
+            ? size
+            : metadataBytes + alternative.length;
+        final useAlternative =
+            alternative != null && alternativeSize < source.length;
+        final selected = useAlternative ? alternative : indexed.bytes;
+        final selectedSize = useAlternative ? alternativeSize : size;
+        final canDeferLossless = indexed.usedVariance;
+        final level6Size = canDeferLossless && selectedSize * 2 < source.length
+            ? rebuiltLength(compress(inflated, 6))
+            : null;
+        // Skip the expensive level-9 trial only for a decisive indexed win.
+        if (canDeferLossless &&
+            selectedSize * 2 < source.length &&
+            selectedSize * 2 < level6Size!) {
+          return (
+            bytes: _insertPaletteMetadata(selected, paletteMetadata),
+            candidateBytes: selectedSize,
+          );
+        }
+        losslessCompressed ??= compress(inflated, level);
+        final losslessSize = rebuiltLength(losslessCompressed);
+        if (selectedSize < losslessSize) {
+          return (
+            bytes: _insertPaletteMetadata(selected, paletteMetadata),
+            candidateBytes: selectedSize,
+          );
+        }
+        return losslessResult(losslessCompressed);
+      }
     }
-    return best;
+    return losslessResult(losslessCompressed ?? compress(inflated, level));
+  }
+
+  static Uint8List _insertPaletteMetadata(
+    Uint8List encoded,
+    List<PngChunk> metadata,
+  ) {
+    if (metadata.isEmpty) return encoded;
+    // PNG signature is 8 bytes; fixed-size IHDR adds 12 framing + 13 data.
+    const afterIhdr = 8 + 12 + 13;
+    final out = BytesBuilder(copy: false)
+      ..add(Uint8List.sublistView(encoded, 0, afterIhdr));
+    for (final chunk in metadata) {
+      out.add(PngContainer.writeChunk(chunk.type, chunk.data));
+    }
+    out.add(Uint8List.sublistView(encoded, afterIhdr));
+    return out.toBytes();
   }
 
   static Uint8List _inflate(Uint8List compressed, int maximum, {int? exact}) {
@@ -176,8 +266,8 @@ class PngOptimizer {
       );
     }
 
-    // RGB and RGBA here are non-interlaced with 8-bit channels. The lossless
-    // candidate already consumed the filtered scanlines, so reuse them in place.
+    // RGB and RGBA here are non-interlaced with 8-bit channels.
+    // This consumes the filtered scanlines in place.
     final pixels = Uint32List(width * height);
     final channels = _channels(color);
     final stride = width * channels + 1;
@@ -256,89 +346,142 @@ class PngOptimizer {
     }
   }
 
-  static Uint8List? _indexedPng(
+  static _IndexedPng? _indexedPng(
     int width,
     int height,
     Iterable<int> pixels,
     int budget,
-    int level,
-  ) {
-    // Split each alpha group by weighted median cut, then map to its palette.
-    final groups = <int, Map<int, int>>{};
-    var uniqueColors = 0;
+    int level, {
+    required bool refine,
+    required PngSpeed speed,
+    required bool tryVariance,
+  }) {
+    // Counts become palette indices once the histogram has been consumed.
+    final mapping = <int, int>{};
+    final seenAlpha = Uint8List(256);
+    var alphaCount = 0;
     for (final rgba in pixels) {
-      final group = groups.putIfAbsent(rgba & 255, () => {});
-      if (groups.length > budget) return null;
-      final previous = group[rgba];
-      if (previous == null) uniqueColors++;
-      group[rgba] = (previous ?? 0) + 1;
-      if (uniqueColors > 300000) {
-        return null;
+      final count = mapping[rgba];
+      if (count == null) {
+        if (mapping.length == 300000) return null;
+        if (seenAlpha[rgba & 255] == 0) {
+          if (++alphaCount > budget) return null;
+          seenAlpha[rgba & 255] = 1;
+        }
+      }
+      mapping[rgba] = (count ?? 0) + 1;
+    }
+    final opaque = alphaCount == 1 && seenAlpha[255] == 1;
+    if (tryVariance && mapping.length > budget && opaque) {
+      if (mapping.length <= 32768) {
+        final candidate = _tryVariancePng(
+          mapping,
+          pixels,
+          width,
+          height,
+          level,
+        );
+        if (candidate != null) return candidate;
+      } else if (mapping.length <= 100000) {
+        final pixelList = pixels is List<int>
+            ? pixels
+            : pixels.toList(growable: false);
+        final baselineMapping = Map<int, int>.from(mapping);
+        final baselinePalette = <int>[];
+        if (!_quantize(
+          baselineMapping,
+          baselinePalette,
+          budget,
+          refine,
+          speed,
+          width * height,
+        )) {
+          return null;
+        }
+        final baseline = _encodeIndexedPng(
+          width,
+          height,
+          pixelList,
+          baselineMapping,
+          baselinePalette,
+          level,
+        );
+        final baselineError = _RgbError();
+        for (final entry in mapping.entries) {
+          baselineError.add(
+            entry.key,
+            baselinePalette[baselineMapping[entry.key]!],
+            entry.value,
+          );
+        }
+        final gradient = _tryHighColorGradientPng(
+          mapping,
+          pixelList,
+          width,
+          height,
+          level,
+          baselineError,
+        );
+        final alternative =
+            gradient != null && gradient.length * 100 <= baseline.length * 103
+            ? gradient
+            : null;
+        return (
+          bytes: baseline,
+          usedVariance: alternative != null,
+          alternative: alternative,
+        );
       }
     }
     final palette = <int>[];
-    final alphaGroups = groups.keys.toList()..sort();
-    final boxes = <_ColorBox>[];
-    for (final alpha in alphaGroups) {
-      final colors = groups[alpha]!.entries
-          .map((e) => _Color(e.key, e.value))
-          .toList();
-      boxes.add(_ColorBox(colors));
-    }
-    while (boxes.length < budget && boxes.any((b) => b.colors.length > 1)) {
-      var bestIndex = 0;
-      for (var i = 1; i < boxes.length; i++) {
-        if (boxes[i].score > boxes[bestIndex].score) bestIndex = i;
+    if (mapping.length <= budget) {
+      // Every colour fits exactly. No boxes, trees or refinement needed.
+      palette.addAll(mapping.keys);
+      for (var i = 0; i < palette.length; i++) {
+        mapping[palette[i]] = i;
       }
-      final box = boxes.removeAt(bestIndex);
-      final halves = box.split();
-      if (halves == null) {
-        boxes.add(box);
-        break;
-      }
-      boxes
-        ..add(halves.$1)
-        ..add(halves.$2);
-    }
-    // One representative per median-cut box; exact alpha preserved by group.
-    final repsByAlpha = <int, List<int>>{};
-    final firstByAlpha = <int, int>{};
-    for (final box in boxes) {
-      final alpha = box.colors.first.rgba & 0xff;
-      final count = box.colors.fold<int>(0, (n, c) => n + c.count);
-      final channels = List<int>.generate(
-        4,
-        (i) =>
-            box.colors.fold<int>(0, (n, c) => n + c.channel(i) * c.count) ~/
-            count,
-      );
-      repsByAlpha
-          .putIfAbsent(alpha, () => [])
-          .add(
-            (channels[0] << 24) |
-                (channels[1] << 16) |
-                (channels[2] << 8) |
-                alpha,
-          );
-    }
-    var paletteOffset = 0;
-    for (final alpha in alphaGroups) {
-      firstByAlpha[alpha] = paletteOffset;
-      palette.addAll(repsByAlpha[alpha]!);
-      paletteOffset += repsByAlpha[alpha]!.length;
-    }
-    if (palette.isEmpty || palette.length > budget) throw PngProblem.invalid;
-    final treesByAlpha = <int, _PaletteTree>{};
-    for (final alpha in alphaGroups) {
-      final first = firstByAlpha[alpha]!;
-      treesByAlpha[alpha] = _PaletteTree(
-        palette,
-        first,
-        repsByAlpha[alpha]!.length,
-      );
+    } else if (!_quantize(
+      mapping,
+      palette,
+      budget,
+      refine,
+      speed,
+      width * height,
+    )) {
+      return null;
     }
 
-    final rgbaPalette = img.PaletteUint8(palette.length, 4);
+    final bytes = _encodeIndexedPng(
+      width,
+      height,
+      pixels,
+      mapping,
+      palette,
+      level,
+    );
+    return (bytes: bytes, usedVariance: false, alternative: null);
+  }
+
+  static Uint8List _encodeIndexedPng(
+    int width,
+    int height,
+    Iterable<int> pixels,
+    Map<int, int> mapping,
+    List<int> palette,
+    int level,
+  ) {
+    final indexed = _paletteImage(width, height, palette);
+    final indexes = (indexed.data as img.ImageDataUint8).data;
+    var outIndex = 0;
+    for (final rgba in pixels) {
+      indexes[outIndex++] = mapping[rgba]!;
+    }
+    return img.encodePng(indexed, level: level);
+  }
+
+  static img.Image _paletteImage(int width, int height, List<int> palette) {
+    final opaque = palette.every((rgba) => (rgba & 255) == 255);
+    final rgbaPalette = img.PaletteUint8(palette.length, opaque ? 3 : 4);
     for (var i = 0; i < palette.length; i++) {
       rgbaPalette.setRgba(
         i,
@@ -348,7 +491,7 @@ class PngOptimizer {
         palette[i] & 255,
       );
     }
-    final indexed = img.Image(
+    return img.Image(
       width: width,
       height: height,
       format: img.Format.uint8,
@@ -356,21 +499,112 @@ class PngOptimizer {
       withPalette: true,
       palette: rgbaPalette,
     );
-    final indexes = (indexed.data as img.ImageDataUint8).data;
-    final mapped = <int, int>{};
-    var outIndex = 0;
-    for (final rgba in pixels) {
-      final cached = mapped[rgba];
-      late final int best;
-      if (cached == null) {
-        best = treesByAlpha[rgba & 255]!.nearest(rgba);
-        mapped[rgba] = best;
-      } else {
-        best = cached;
-      }
-      indexes[outIndex++] = best;
+  }
+
+  static bool _quantize(
+    Map<int, int> mapping,
+    List<int> palette,
+    int budget,
+    bool refine,
+    PngSpeed speed,
+    int pixelCount,
+  ) {
+    final groups = <int, List<_Color>>{};
+    for (final entry in mapping.entries) {
+      final alpha = entry.key & 255;
+      (groups[alpha] ??= []).add(_Color(entry.key, entry.value));
     }
-    return img.encodePng(indexed, level: level);
+    final alphas = groups.keys.toList()..sort();
+    final boxes = [for (final alpha in alphas) _ColorBox(groups[alpha]!)];
+    while (boxes.length < budget) {
+      var best = 0;
+      for (var i = 1; i < boxes.length; i++) {
+        if (boxes[i].score > boxes[best].score) best = i;
+      }
+      // More unique colours than slots guarantees a non-singleton box.
+      final halves = boxes.removeAt(best).split(useHistogram: refine);
+      boxes
+        ..add(halves.$1)
+        ..add(halves.$2);
+    }
+    final representatives = <int, List<int>>{};
+    for (final box in boxes) {
+      final alpha = box.colors.first.rgba & 255;
+      var r = 0, g = 0, b = 0;
+      for (final color in box.colors) {
+        r += color.channel(0) * color.count;
+        g += color.channel(1) * color.count;
+        b += color.channel(2) * color.count;
+      }
+      (representatives[alpha] ??= []).add(
+        ((r ~/ box.total) << 24) |
+            ((g ~/ box.total) << 16) |
+            ((b ~/ box.total) << 8) |
+            alpha,
+      );
+    }
+
+    var error = 0;
+    for (final alpha in alphas) {
+      final colors = groups[alpha]!;
+      final first = palette.length;
+      palette.addAll(representatives[alpha]!);
+      final count = palette.length - first;
+      if (count == colors.length) {
+        for (var i = first; i < palette.length; i++) {
+          mapping[palette[i]] = i;
+        }
+        continue;
+      }
+      final tree = count == 1 ? null : _PaletteTree(palette, first, count);
+      if (!refine) {
+        for (final color in colors) {
+          mapping[color.rgba] = tree?.nearest(color.rgba) ?? first;
+        }
+        if (speed == PngSpeed.thorough) {
+          _refineFixedPalette(colors, palette, first, count, mapping);
+        }
+        continue;
+      }
+      final assignments = Uint8List(colors.length);
+      var cap = 0;
+      for (var i = 0; i < colors.length; i++) {
+        final color = colors[i];
+        final nearest = tree?.nearest(color.rgba) ?? first;
+        assignments[i] = nearest - first;
+        final p = palette[nearest];
+        for (var channel = 0; channel < 3; channel++) {
+          final delta =
+              (color.channel(channel) - _PaletteTree._channel(p, channel))
+                  .abs();
+          if (delta > cap) cap = delta;
+        }
+      }
+      // Spread a fixed search budget proportionally across alpha groups.
+      final rounds = speed == PngSpeed.fast ? 3 : 6;
+      _refinePaletteGroup(
+        colors,
+        palette,
+        first,
+        count,
+        assignments,
+        cap,
+        searches: count == 1
+            ? 0
+            : rounds * 80000 * colors.length ~/ mapping.length,
+        maxRounds: rounds,
+      );
+      for (var i = 0; i < colors.length; i++) {
+        final color = colors[i];
+        final index = first + assignments[i];
+        mapping[color.rgba] = index;
+        error += color.count * _Color.l1Distance(color.rgba, palette[index]);
+      }
+      // Exact alpha can leave too few entries to reproduce RGB gradients.
+      const maxMeanChannelError = 12;
+      if (error > maxMeanChannelError * 3 * pixelCount) return false;
+    }
+    return true;
   }
 }
 
@@ -385,9 +619,41 @@ class _PaletteTree {
 
   int nearest(int rgba) {
     _bestIndex = _root.index;
-    _bestDistance = _Color.distance(rgba, palette[_bestIndex]);
+    _bestDistance = 9 * 255 * 255 + 1;
     _search(_root, rgba);
     return _bestIndex;
+  }
+
+  int nearestL1Capped(int rgba, int initialIndex, int cap) {
+    _bestIndex = initialIndex;
+    _bestDistance = _Color.l1Distance(rgba, palette[initialIndex]);
+    // Keep an exact assignment stable even if two medians now coincide.
+    if (_bestDistance == 0) return initialIndex;
+    _searchL1(_root, rgba, cap);
+    return _bestIndex;
+  }
+
+  void _searchL1(_PaletteNode? node, int rgba, int cap) {
+    if (node == null) return;
+    final p = palette[node.index];
+    final dr = ((rgba >> 24) - (p >> 24)).abs();
+    final dg = (((rgba >> 16) & 255) - ((p >> 16) & 255)).abs();
+    final db = (((rgba >> 8) & 255) - ((p >> 8) & 255)).abs();
+    if (dr <= cap && dg <= cap && db <= cap) {
+      final distance = dr + dg + db;
+      if (distance < _bestDistance ||
+          (distance == _bestDistance && node.index < _bestIndex)) {
+        _bestIndex = node.index;
+        _bestDistance = distance;
+      }
+    }
+    final delta = _channel(rgba, node.channel) - _channel(p, node.channel);
+    final near = delta < 0 ? node.left : node.right;
+    final far = delta < 0 ? node.right : node.left;
+    _searchL1(near, rgba, cap);
+    if (delta.abs() <= cap && delta.abs() <= _bestDistance) {
+      _searchL1(far, rgba, cap);
+    }
   }
 
   void _search(_PaletteNode? node, int rgba) {
@@ -457,6 +723,82 @@ class _PaletteTree {
   };
 }
 
+void _refinePaletteGroup(
+  List<_Color> colors,
+  List<int> palette,
+  int first,
+  int clusterCount,
+  Uint8List assignments,
+  int cap, {
+  required int searches,
+  required int maxRounds,
+}) {
+  // Baseline assignments define cap; bounded medians cannot increase error.
+  const plane = 256;
+  const clusterStride = 3 * plane;
+  final histogram = Uint32List(clusterCount * clusterStride);
+  final totals = Uint32List(clusterCount);
+  for (var pass = 0; ; pass++) {
+    if (pass > 0) {
+      histogram.fillRange(0, histogram.length, 0);
+      totals.fillRange(0, clusterCount, 0);
+    }
+    for (var i = 0; i < colors.length; i++) {
+      final cluster = assignments[i];
+      final color = colors[i];
+      final r = color.channel(0), g = color.channel(1), b = color.channel(2);
+      final offset = cluster * clusterStride;
+      histogram[offset + r] += color.count;
+      histogram[offset + plane + g] += color.count;
+      histogram[offset + 2 * plane + b] += color.count;
+      totals[cluster] += color.count;
+    }
+    for (var cluster = 0; cluster < clusterCount; cluster++) {
+      final offset = cluster * clusterStride;
+      final total = totals[cluster];
+      if (total == 0) continue;
+      final r = _boundedMedian(histogram, offset, total, cap);
+      final g = _boundedMedian(histogram, offset + plane, total, cap);
+      final b = _boundedMedian(histogram, offset + 2 * plane, total, cap);
+      palette[first + cluster] =
+          (r << 24) | (g << 16) | (b << 8) | (palette[first + cluster] & 255);
+    }
+    if (pass == maxRounds || searches == 0) break;
+    final tree = _PaletteTree(palette, first, clusterCount);
+    var changed = false;
+    // Sample evenly for a partial final pass instead of dropping a whole pass.
+    final limit = searches < colors.length ? searches : colors.length;
+    searches -= limit;
+    for (var j = 0; j < limit; j++) {
+      final i = limit == colors.length ? j : j * colors.length ~/ limit;
+      final initial = first + assignments[i];
+      final nearest =
+          tree.nearestL1Capped(colors[i].rgba, initial, cap) - first;
+      if (nearest != assignments[i]) changed = true;
+      assignments[i] = nearest;
+    }
+    if (!changed) break;
+  }
+}
+
+int _boundedMedian(Uint32List histogram, int offset, int total, int cap) {
+  var first = 0, last = 255;
+  while (histogram[offset + first] == 0) {
+    first++;
+  }
+  while (histogram[offset + last] == 0) {
+    last--;
+  }
+  final target = (total - 1) ~/ 2;
+  var cumulative = 0;
+  var median = first;
+  for (; median <= last; median++) {
+    cumulative += histogram[offset + median];
+    if (cumulative > target) break;
+  }
+  return median.clamp(last - cap, first + cap).toInt();
+}
+
 class _PaletteNode {
   const _PaletteNode(this.index, this.channel, this.left, this.right);
   final int index;
@@ -480,6 +822,11 @@ class _Color {
         db = ((a >> 8) & 255) - ((b >> 8) & 255);
     return 3 * dr * dr + 4 * dg * dg + 2 * db * db;
   }
+
+  static int l1Distance(int a, int b) =>
+      ((a >> 24) - (b >> 24)).abs() +
+      (((a >> 16) & 255) - ((b >> 16) & 255)).abs() +
+      (((a >> 8) & 255) - ((b >> 8) & 255)).abs();
 }
 
 const _adam7Passes = [
@@ -502,32 +849,73 @@ class _Adam7Pass {
 }
 
 class _ColorBox {
-  _ColorBox(this.colors) : score = _getScore(colors);
+  _ColorBox(this.colors) : _stats = _BoxStats.from(colors);
   final List<_Color> colors;
-  final int score;
-  static int _getScore(List<_Color> colors) {
-    if (colors.length < 2) return 0;
-    var minR = 255, minG = 255, minB = 255;
-    var maxR = 0, maxG = 0, maxB = 0;
-    var total = 0;
-    for (final color in colors) {
-      final r = color.channel(0), g = color.channel(1), b = color.channel(2);
-      if (r < minR) minR = r;
-      if (g < minG) minG = g;
-      if (b < minB) minB = b;
-      if (r > maxR) maxR = r;
-      if (g > maxG) maxG = g;
-      if (b > maxB) maxB = b;
-      total += color.count;
+  final _BoxStats _stats;
+  int get score => _stats.score;
+  int get total => _stats.total;
+
+  (_ColorBox, _ColorBox) split({bool useHistogram = false}) {
+    assert(colors.length > 1);
+    final channel = _stats.channel;
+    // Partition large boxes in linear time. Smaller boxes retain the
+    // comparison sort's tie ordering when seeding the palette.
+    if (useHistogram && colors.length >= 8192) {
+      return _splitHistogram(channel);
     }
-    var range = maxR - minR;
-    if (maxG - minG > range) range = maxG - minG;
-    if (maxB - minB > range) range = maxB - minB;
-    return range * total;
+    final sorted = [...colors]
+      ..sort((a, b) => a.channel(channel).compareTo(b.channel(channel)));
+    var sum = 0, at = 0;
+    while (at < sorted.length - 1 && sum < total ~/ 2) {
+      sum += sorted[at++].count;
+    }
+    return (_ColorBox(sorted.sublist(0, at)), _ColorBox(sorted.sublist(at)));
   }
 
-  (_ColorBox, _ColorBox)? split() {
-    if (colors.length < 2) return null;
+  (_ColorBox, _ColorBox) _splitHistogram(int channel) {
+    final weights = List<int>.filled(256, 0);
+    for (final color in colors) {
+      weights[color.channel(channel)] += color.count;
+    }
+    var before = 0, cut = 0;
+    final target = total ~/ 2;
+    while (cut < 255 && before + weights[cut] < target) {
+      before += weights[cut++];
+    }
+
+    final lower = <_Color>[];
+    final upper = <_Color>[];
+    var lastCutInLower = -1;
+    for (final color in colors) {
+      final value = color.channel(channel);
+      if (value < cut || (value == cut && before < target)) {
+        lower.add(color);
+        if (value == cut) {
+          before += color.count;
+          lastCutInLower = lower.length - 1;
+        }
+      } else {
+        upper.add(color);
+      }
+    }
+    // Heavy dominant colors can cross the target alone; keep both boxes valid.
+    if (lower.isEmpty) {
+      lower.add(upper.removeAt(0));
+    } else if (upper.isEmpty) {
+      upper.add(lower.removeAt(lastCutInLower));
+    }
+    return (_ColorBox(lower), _ColorBox(upper));
+  }
+}
+
+class _BoxStats {
+  _BoxStats(this.total, this.channel, this.score);
+  final int total, channel, score;
+
+  factory _BoxStats.from(List<_Color> colors) {
+    if (colors.length < 2) {
+      return _BoxStats(colors.isEmpty ? 0 : colors.first.count, 0, 0);
+    }
     var minR = 255, minG = 255, minB = 255;
     var maxR = 0, maxG = 0, maxB = 0;
     var total = 0;
@@ -547,14 +935,11 @@ class _ColorBox {
       channel = 1;
       range = gRange;
     }
-    if (bRange > range) channel = 2;
-    final sorted = [...colors]
-      ..sort((a, b) => a.channel(channel).compareTo(b.channel(channel)));
-    var sum = 0, at = 0;
-    while (at < sorted.length - 1 && sum < total ~/ 2) {
-      sum += sorted[at++].count;
+    if (bRange > range) {
+      channel = 2;
+      range = bRange;
     }
-    return (_ColorBox(sorted.sublist(0, at)), _ColorBox(sorted.sublist(at)));
+    return _BoxStats(total, channel, range * total);
   }
 }
 

@@ -5,6 +5,7 @@ Cross-platform Flutter GIF editor for Android and Windows. This index points to 
 | Document | Purpose |
 |---|---|
 | [Application structure](docs/architecture/application.md) | Startup, layers, routes, feature boundaries, and shared tool-screen flow. Start here to locate code. |
+| [Design language](docs/architecture/design-language.md) | Visual foundations, Glass surfaces, actions, interaction states, and layout guidance. |
 | [UI and state](docs/architecture/ui-and-state.md) | Glass design system, Riverpod conventions, shared widgets, and Video Studio state model. |
 | [FFmpeg](docs/architecture/ffmpeg.md) | Backend selection, Windows worker constraints, command/service boundary, and text-layer model. |
 | [GIF optimizer](docs/architecture/gif-optimizer.md) | Pure-Dart optimizer pipeline, correctness rules, and tuning parameters. |

@@ -54,4 +54,18 @@ class RecentsService {
     final p = await SharedPreferences.getInstance();
     await p.remove(_key);
   }
+
+  Future<void> remove(RecentExport item) async {
+    final p = await SharedPreferences.getInstance();
+    final raw = p.getStringList(_key) ?? [];
+    final updated = raw.where((value) {
+      final saved = RecentExport.fromJson(
+        jsonDecode(value) as Map<String, dynamic>,
+      );
+      return saved.path != item.path ||
+          saved.toolRoute != item.toolRoute ||
+          saved.timestamp != item.timestamp;
+    }).toList();
+    await p.setStringList(_key, updated);
+  }
 }

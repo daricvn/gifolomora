@@ -70,6 +70,9 @@
   "homeDragDropHint": "ファイルをどこかにドラッグ＆ドロップして開始",
   "homeRecentsOverline": "履歴",
   "homeRecentsTitle": "最近の書き出し",
+  "homeRemoveRecentTitle": "最近のエクスポートを削除しますか？",
+  "homeRemoveRecentMessage": "このエクスポートを履歴から削除しますか？",
+  "homeRemoveRecentAction": "削除",
   "homeTimeJustNow": "たった今",
   "homeTimeMinutesAgo": "{minutes}分前",
   "@homeTimeMinutesAgo": {
@@ -139,7 +142,7 @@
   "resizeAppBarTitle": "GIFをリサイズ",
   "resizeStepOutputSize": "出力サイズ",
   "resizePresetsLabel": "プリセット",
-  "resizeCustomWidth": "カスタム幅",
+  "resizeTargetWidth": "目標幅",
   "resizeOutputLabel": "出力: {width}×{height}px",
   "@resizeOutputLabel": {
     "placeholders": {
@@ -550,6 +553,9 @@
   "pngIntro": "サイズと透明度を保ってPNGを縮小します。小さくならないファイルは元のままコピーします。",
   "pngChooseFiles": "ファイルを選択",
   "pngChooseFolder": "フォルダーを選択",
+  "pngDropFilesHint": "PNG画像をここにドロップ",
+  "pngDroppedFilesTitle": "未対応のファイル",
+  "pngDroppedFilesMessage": "PNGファイルのみ対応のため、一部のファイルをスキップしました。",
   "pngFolderSelection": "フォルダー: PNG {count} 件",
   "pngFileSelection": "選択ファイル: {count} 件",
   "pngIncludeSubfolders": "サブフォルダーを含める",

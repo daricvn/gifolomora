@@ -70,6 +70,9 @@
   "homeDragDropHint": "拖放任意文件以开始",
   "homeRecentsOverline": "历史",
   "homeRecentsTitle": "最近导出",
+  "homeRemoveRecentTitle": "移除此导出记录？",
+  "homeRemoveRecentMessage": "从历史记录中移除此导出？",
+  "homeRemoveRecentAction": "移除",
   "homeTimeJustNow": "刚刚",
   "homeTimeMinutesAgo": "{minutes} 分钟前",
   "@homeTimeMinutesAgo": {
@@ -139,7 +142,7 @@
   "resizeAppBarTitle": "调整 GIF 大小",
   "resizeStepOutputSize": "输出尺寸",
   "resizePresetsLabel": "预设",
-  "resizeCustomWidth": "自定义宽度",
+  "resizeTargetWidth": "目标宽度",
   "resizeOutputLabel": "输出: {width}×{height}px",
   "@resizeOutputLabel": {
     "placeholders": {
@@ -550,6 +553,9 @@
   "pngIntro": "缩小 PNG 文件，同时保留尺寸和透明度。未变小的文件会按原样复制。",
   "pngChooseFiles": "选择文件",
   "pngChooseFolder": "选择文件夹",
+  "pngDropFilesHint": "将 PNG 图片拖放到此处",
+  "pngDroppedFilesTitle": "不支持的文件",
+  "pngDroppedFilesMessage": "部分文件已跳过，因为这里只支持 PNG 文件。",
   "pngFolderSelection": "文件夹：{count} 个 PNG",
   "pngFileSelection": "已选文件：{count}",
   "pngIncludeSubfolders": "包含子文件夹",

@@ -26,6 +26,7 @@ See [`ARCHITECTURE.md`](ARCHITECTURE.md) for the architecture index. Module deta
 
 ```bash
 flutter analyze                          # lint + type-check (must be 0 issues before commit)
+dart analyze lib                         # Dart analyzer check for application source
 flutter test                             # all tests
 flutter test test/widget_test.dart       # single test file
 flutter run -d windows                   # run on Windows (requires Developer Mode enabled)

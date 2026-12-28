@@ -7,10 +7,11 @@ import '../../../core/services/providers.dart';
 import '../../../core/services/recents/recents_service.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/widgets/common/section_header.dart';
+import '../../../core/widgets/glass/glass_confirm_dialog.dart';
 import '../../../core/widgets/glass/glass_container.dart';
 import '../../../l10n/app_localizations.dart';
 
-class RecentsStrip extends ConsumerWidget {
+class RecentsStrip extends ConsumerStatefulWidget {
   const RecentsStrip({
     super.key,
     this.horizontalPadding = 16,
@@ -21,7 +22,20 @@ class RecentsStrip extends ConsumerWidget {
   final double topSpacing;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<RecentsStrip> createState() => _RecentsStripState();
+}
+
+class _RecentsStripState extends ConsumerState<RecentsStrip> {
+  final ScrollController _scrollController = ScrollController();
+
+  @override
+  void dispose() {
+    _scrollController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final recents = ref.watch(recentsProvider).valueOrNull ?? [];
     if (recents.isEmpty) return const SizedBox.shrink();
     final l10n = AppLocalizations.of(context)!;
@@ -31,7 +45,12 @@ class RecentsStrip extends ConsumerWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         Padding(
-          padding: EdgeInsets.fromLTRB(horizontalPadding, topSpacing, 4, 14),
+          padding: EdgeInsets.fromLTRB(
+            widget.horizontalPadding,
+            widget.topSpacing,
+            4,
+            14,
+          ),
           child: SectionHeader(
             overline: l10n.homeRecentsOverline,
             title: l10n.homeRecentsTitle,
@@ -45,14 +64,25 @@ class RecentsStrip extends ConsumerWidget {
           ),
         ),
         SizedBox(
-          height: 90,
-          child: ListView.builder(
-            padding: EdgeInsets.symmetric(horizontal: horizontalPadding),
-            scrollDirection: Axis.horizontal,
-            itemCount: recents.length,
-            itemBuilder: (context, i) => Padding(
-              padding: const EdgeInsets.only(right: 10),
-              child: _RecentCard(item: recents[i]),
+          height: 106,
+          child: Scrollbar(
+            controller: _scrollController,
+            thumbVisibility: true,
+            interactive: true,
+            child: ListView.builder(
+              controller: _scrollController,
+              padding: EdgeInsets.fromLTRB(
+                widget.horizontalPadding,
+                0,
+                widget.horizontalPadding,
+                16,
+              ),
+              scrollDirection: Axis.horizontal,
+              itemCount: recents.length,
+              itemBuilder: (context, i) => Padding(
+                padding: const EdgeInsets.only(right: 10),
+                child: _RecentCard(item: recents[i]),
+              ),
             ),
           ),
         ),
@@ -61,15 +91,15 @@ class RecentsStrip extends ConsumerWidget {
   }
 }
 
-class _RecentCard extends StatefulWidget {
+class _RecentCard extends ConsumerStatefulWidget {
   const _RecentCard({required this.item});
   final RecentExport item;
 
   @override
-  State<_RecentCard> createState() => _RecentCardState();
+  ConsumerState<_RecentCard> createState() => _RecentCardState();
 }
 
-class _RecentCardState extends State<_RecentCard> {
+class _RecentCardState extends ConsumerState<_RecentCard> {
   bool _hovered = false;
 
   String get _fileName => widget.item.path.split(Platform.pathSeparator).last;
@@ -83,6 +113,20 @@ class _RecentCardState extends State<_RecentCard> {
     return l10n.homeTimeDaysAgo(diff.inDays);
   }
 
+  Future<void> _confirmRemove() async {
+    final l10n = AppLocalizations.of(context)!;
+    final confirmed = await GlassConfirmDialog.show(
+      context,
+      title: l10n.homeRemoveRecentTitle,
+      message: l10n.homeRemoveRecentMessage,
+      confirmLabel: l10n.homeRemoveRecentAction,
+      isDestructive: true,
+    );
+    if (confirmed == true && mounted) {
+      await ref.read(recentsProvider.notifier).remove(widget.item);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return SizedBox(
@@ -93,56 +137,76 @@ class _RecentCardState extends State<_RecentCard> {
         onExit: (_) => setState(() => _hovered = false),
         child: GestureDetector(
           onTap: () => context.push(widget.item.toolRoute),
-          child: GlassContainer(
-            blur: 0.0,
-            borderRadius: 12,
-            borderColor: _hovered
-                ? AppColors.accentB.withValues(alpha: 0.5)
-                : null,
-            padding: const EdgeInsets.all(10),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                _Thumb(path: widget.item.path, animate: _hovered),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        widget.item.toolName,
-                        style: const TextStyle(
-                          color: AppColors.accentB,
-                          fontSize: 11,
-                          fontWeight: FontWeight.w600,
-                        ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
+          child: Stack(
+            children: [
+              GlassContainer(
+                blur: 0.0,
+                borderRadius: 12,
+                borderColor: _hovered
+                    ? AppColors.accentB.withValues(alpha: 0.5)
+                    : null,
+                padding: const EdgeInsets.fromLTRB(10, 10, 28, 10),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    _Thumb(path: widget.item.path, animate: _hovered),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            widget.item.toolName,
+                            style: const TextStyle(
+                              color: AppColors.accentB,
+                              fontSize: 11,
+                              fontWeight: FontWeight.w600,
+                            ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            _fileName,
+                            style: const TextStyle(
+                              color: AppColors.textHi,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                            ),
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          const Spacer(),
+                          Text(
+                            _timeAgo(context, widget.item.timestamp),
+                            style: const TextStyle(
+                              color: AppColors.textLo,
+                              fontSize: 11,
+                            ),
+                          ),
+                        ],
                       ),
-                      const SizedBox(height: 4),
-                      Text(
-                        _fileName,
-                        style: const TextStyle(
-                          color: AppColors.textHi,
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600,
-                        ),
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      const Spacer(),
-                      Text(
-                        _timeAgo(context, widget.item.timestamp),
-                        style: const TextStyle(
-                          color: AppColors.textLo,
-                          fontSize: 11,
-                        ),
-                      ),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
-              ],
-            ),
+              ),
+              Positioned(
+                top: 0,
+                right: 0,
+                child: IconButton(
+                  onPressed: _confirmRemove,
+                  tooltip: AppLocalizations.of(context)!.homeRemoveRecentAction,
+                  icon: const Icon(Icons.close_rounded, size: 16),
+                  visualDensity: VisualDensity.compact,
+                  padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints.tightFor(
+                    width: 24,
+                    height: 24,
+                  ),
+                  color: AppColors.textLo,
+                ),
+              ),
+            ],
           ),
         ),
       ),

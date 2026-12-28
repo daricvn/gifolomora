@@ -154,4 +154,18 @@ class RecentsNotifier extends AsyncNotifier<List<RecentExport>> {
     await ref.read(recentsServiceProvider).clear();
     state = const AsyncData([]);
   }
+
+  Future<void> remove(RecentExport item) async {
+    await ref.read(recentsServiceProvider).remove(item);
+    state = AsyncData(
+      (state.valueOrNull ?? <RecentExport>[])
+          .where(
+            (saved) =>
+                saved.path != item.path ||
+                saved.toolRoute != item.toolRoute ||
+                saved.timestamp != item.timestamp,
+          )
+          .toList(),
+    );
+  }
 }

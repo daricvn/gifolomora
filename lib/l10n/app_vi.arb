@@ -70,6 +70,9 @@
   "homeDragDropHint": "Kéo và thả tệp bất kỳ để bắt đầu",
   "homeRecentsOverline": "Lịch sử",
   "homeRecentsTitle": "Xuất gần đây",
+  "homeRemoveRecentTitle": "Xóa mục xuất gần đây?",
+  "homeRemoveRecentMessage": "Xóa mục xuất này khỏi lịch sử?",
+  "homeRemoveRecentAction": "Xóa",
   "homeTimeJustNow": "vừa xong",
   "homeTimeMinutesAgo": "{minutes} phút trước",
   "@homeTimeMinutesAgo": {
@@ -139,7 +142,7 @@
   "resizeAppBarTitle": "Thay đổi kích thước GIF",
   "resizeStepOutputSize": "Kích thước đầu ra",
   "resizePresetsLabel": "Mẫu có sẵn",
-  "resizeCustomWidth": "Chiều rộng tùy chỉnh",
+  "resizeTargetWidth": "Chiều rộng mục tiêu",
   "resizeOutputLabel": "Đầu ra: {width}×{height}px",
   "@resizeOutputLabel": {
     "placeholders": {
@@ -550,6 +553,9 @@
   "pngIntro": "Giảm dung lượng PNG, giữ nguyên kích thước và độ trong suốt. Tệp không giảm dung lượng sẽ được sao chép nguyên bản.",
   "pngChooseFiles": "Chọn tệp",
   "pngChooseFolder": "Chọn thư mục",
+  "pngDropFilesHint": "Thả ảnh PNG vào đây",
+  "pngDroppedFilesTitle": "Tệp không được hỗ trợ",
+  "pngDroppedFilesMessage": "Đã bỏ qua một số tệp vì chỉ hỗ trợ tệp PNG.",
   "pngFolderSelection": "Thư mục: {count} tệp PNG",
   "pngFileSelection": "Tệp đã chọn: {count}",
   "pngIncludeSubfolders": "Bao gồm thư mục con",

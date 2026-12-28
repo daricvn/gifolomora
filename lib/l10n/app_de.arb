@@ -70,6 +70,9 @@
   "homeDragDropHint": "Datei an eine beliebige Stelle ziehen, um zu beginnen",
   "homeRecentsOverline": "Verlauf",
   "homeRecentsTitle": "Letzte Exporte",
+  "homeRemoveRecentTitle": "Letzten Export entfernen?",
+  "homeRemoveRecentMessage": "Diesen Export aus dem Verlauf entfernen?",
+  "homeRemoveRecentAction": "Entfernen",
   "homeTimeJustNow": "gerade eben",
   "homeTimeMinutesAgo": "vor {minutes} Min.",
   "@homeTimeMinutesAgo": {
@@ -139,7 +142,7 @@
   "resizeAppBarTitle": "GIF-Größe ändern",
   "resizeStepOutputSize": "Ausgabegröße",
   "resizePresetsLabel": "Voreinstellungen",
-  "resizeCustomWidth": "Benutzerdefinierte Breite",
+  "resizeTargetWidth": "Zielbreite",
   "resizeOutputLabel": "Ausgabe: {width}×{height}px",
   "@resizeOutputLabel": {
     "placeholders": {
@@ -550,6 +553,9 @@
   "pngIntro": "PNG-Dateien verkleinern, Abmessungen und Transparenz erhalten. Dateien ohne Einsparung werden unverändert kopiert.",
   "pngChooseFiles": "Datei wählen",
   "pngChooseFolder": "Ordner wählen",
+  "pngDropFilesHint": "PNG-Bilder hier ablegen",
+  "pngDroppedFilesTitle": "Nicht unterstützte Dateien",
+  "pngDroppedFilesMessage": "Einige Dateien wurden übersprungen. Es werden nur PNG-Dateien unterstützt.",
   "pngFolderSelection": "Ordner: {count} PNG-Dateien",
   "pngFileSelection": "Ausgewählte Dateien: {count}",
   "pngIncludeSubfolders": "Unterordner einbeziehen",

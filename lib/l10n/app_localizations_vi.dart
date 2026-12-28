@@ -135,6 +135,15 @@ class AppLocalizationsVi extends AppLocalizations {
   String get homeRecentsTitle => 'Xuất gần đây';
 
   @override
+  String get homeRemoveRecentTitle => 'Xóa mục xuất gần đây?';
+
+  @override
+  String get homeRemoveRecentMessage => 'Xóa mục xuất này khỏi lịch sử?';
+
+  @override
+  String get homeRemoveRecentAction => 'Xóa';
+
+  @override
   String get homeTimeJustNow => 'vừa xong';
 
   @override
@@ -265,7 +274,7 @@ class AppLocalizationsVi extends AppLocalizations {
   String get resizePresetsLabel => 'Mẫu có sẵn';
 
   @override
-  String get resizeCustomWidth => 'Chiều rộng tùy chỉnh';
+  String get resizeTargetWidth => 'Chiều rộng mục tiêu';
 
   @override
   String resizeOutputLabel(int width, int height) {
@@ -1043,6 +1052,16 @@ class AppLocalizationsVi extends AppLocalizations {
 
   @override
   String get pngChooseFolder => 'Chọn thư mục';
+
+  @override
+  String get pngDropFilesHint => 'Thả ảnh PNG vào đây';
+
+  @override
+  String get pngDroppedFilesTitle => 'Tệp không được hỗ trợ';
+
+  @override
+  String get pngDroppedFilesMessage =>
+      'Đã bỏ qua một số tệp vì chỉ hỗ trợ tệp PNG.';
 
   @override
   String pngFolderSelection(Object count) {

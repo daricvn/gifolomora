@@ -70,6 +70,9 @@
   "homeDragDropHint": "Glissez-déposez un fichier n'importe où pour commencer",
   "homeRecentsOverline": "Historique",
   "homeRecentsTitle": "Exportations récentes",
+  "homeRemoveRecentTitle": "Supprimer l’export récent ?",
+  "homeRemoveRecentMessage": "Supprimer cet export de l’historique ?",
+  "homeRemoveRecentAction": "Supprimer",
   "homeTimeJustNow": "à l'instant",
   "homeTimeMinutesAgo": "il y a {minutes} min",
   "@homeTimeMinutesAgo": {
@@ -139,7 +142,7 @@
   "resizeAppBarTitle": "Redimensionner le GIF",
   "resizeStepOutputSize": "Taille de sortie",
   "resizePresetsLabel": "Préréglages",
-  "resizeCustomWidth": "Largeur personnalisée",
+  "resizeTargetWidth": "Largeur cible",
   "resizeOutputLabel": "Sortie : {width}×{height}px",
   "@resizeOutputLabel": {
     "placeholders": {
@@ -550,6 +553,9 @@
   "pngIntro": "Réduisez la taille des PNG en conservant leurs dimensions et leur transparence. Les fichiers qui ne diminuent pas sont copiés sans modification.",
   "pngChooseFiles": "Choisir un fichier",
   "pngChooseFolder": "Choisir un dossier",
+  "pngDropFilesHint": "Déposez les images PNG ici",
+  "pngDroppedFilesTitle": "Fichiers non pris en charge",
+  "pngDroppedFilesMessage": "Certains fichiers ont été ignorés. Seuls les fichiers PNG sont pris en charge.",
   "pngFolderSelection": "Dossier : {count} fichiers PNG",
   "pngFileSelection": "Fichiers sélectionnés : {count}",
   "pngIncludeSubfolders": "Inclure sous-dossiers",

@@ -136,6 +136,15 @@ class AppLocalizationsEn extends AppLocalizations {
   String get homeRecentsTitle => 'Recent exports';
 
   @override
+  String get homeRemoveRecentTitle => 'Remove recent export?';
+
+  @override
+  String get homeRemoveRecentMessage => 'Remove this export from history?';
+
+  @override
+  String get homeRemoveRecentAction => 'Remove';
+
+  @override
   String get homeTimeJustNow => 'just now';
 
   @override
@@ -264,7 +273,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get resizePresetsLabel => 'Presets';
 
   @override
-  String get resizeCustomWidth => 'Custom width';
+  String get resizeTargetWidth => 'Target width';
 
   @override
   String resizeOutputLabel(int width, int height) {
@@ -1040,6 +1049,16 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get pngChooseFolder => 'Select Folder';
+
+  @override
+  String get pngDropFilesHint => 'Drop PNG images here';
+
+  @override
+  String get pngDroppedFilesTitle => 'Unsupported files';
+
+  @override
+  String get pngDroppedFilesMessage =>
+      'Some files were skipped because only PNG files are supported.';
 
   @override
   String pngFolderSelection(Object count) {

@@ -340,6 +340,24 @@ abstract class AppLocalizations {
   /// **'Recent exports'**
   String get homeRecentsTitle;
 
+  /// No description provided for @homeRemoveRecentTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove recent export?'**
+  String get homeRemoveRecentTitle;
+
+  /// No description provided for @homeRemoveRecentMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove this export from history?'**
+  String get homeRemoveRecentMessage;
+
+  /// No description provided for @homeRemoveRecentAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove'**
+  String get homeRemoveRecentAction;
+
   /// No description provided for @homeTimeJustNow.
   ///
   /// In en, this message translates to:
@@ -568,11 +586,11 @@ abstract class AppLocalizations {
   /// **'Presets'**
   String get resizePresetsLabel;
 
-  /// No description provided for @resizeCustomWidth.
+  /// No description provided for @resizeTargetWidth.
   ///
   /// In en, this message translates to:
-  /// **'Custom width'**
-  String get resizeCustomWidth;
+  /// **'Target width'**
+  String get resizeTargetWidth;
 
   /// No description provided for @resizeOutputLabel.
   ///
@@ -1989,6 +2007,24 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Select Folder'**
   String get pngChooseFolder;
+
+  /// No description provided for @pngDropFilesHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Drop PNG images here'**
+  String get pngDropFilesHint;
+
+  /// No description provided for @pngDroppedFilesTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Unsupported files'**
+  String get pngDroppedFilesTitle;
+
+  /// No description provided for @pngDroppedFilesMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'Some files were skipped because only PNG files are supported.'**
+  String get pngDroppedFilesMessage;
 
   /// No description provided for @pngFolderSelection.
   ///

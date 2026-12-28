@@ -33,14 +33,26 @@ class ToolCard extends StatelessWidget {
         children: [
           _IconChip(icon: entry.icon, color: entry.accentColor),
           const SizedBox(height: 14),
-          Text(
-            entry.label(context),
-            style: const TextStyle(
-              color: AppColors.textHi,
-              fontSize: 14.5,
-              fontWeight: FontWeight.w700,
-              letterSpacing: -0.2,
-            ),
+          Row(
+            children: [
+              Flexible(
+                child: Text(
+                  entry.label(context),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: AppColors.textHi,
+                    fontSize: 14.5,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: -0.2,
+                  ),
+                ),
+              ),
+              if (entry.gifOnly) ...[
+                const SizedBox(width: 6),
+                const _GifBadge(),
+              ],
+            ],
           ),
           const SizedBox(height: 5),
           Text(
@@ -127,16 +139,26 @@ class _WideToolCardState extends State<WideToolCard> {
                     mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
-                        entry.label(context),
-                        maxLines: showDescription || compact ? 1 : 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          color: AppColors.textHi,
-                          fontSize: 15,
-                          fontWeight: FontWeight.w700,
-                          letterSpacing: -0.2,
-                        ),
+                      Row(
+                        children: [
+                          Flexible(
+                            child: Text(
+                              entry.label(context),
+                              maxLines: showDescription || compact ? 1 : 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                color: AppColors.textHi,
+                                fontSize: 15,
+                                fontWeight: FontWeight.w700,
+                                letterSpacing: -0.2,
+                              ),
+                            ),
+                          ),
+                          if (entry.gifOnly) ...[
+                            const SizedBox(width: 6),
+                            const _GifBadge(),
+                          ],
+                        ],
                       ),
                       if (showDescription && description.isNotEmpty) ...[
                         const SizedBox(height: 4),
@@ -247,6 +269,32 @@ class _IconChip extends StatelessWidget {
         border: Border.all(color: color.withValues(alpha: 0.35), width: 1),
       ),
       child: Icon(icon, color: color, size: 21),
+    );
+  }
+}
+
+class _GifBadge extends StatelessWidget {
+  const _GifBadge();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
+      decoration: BoxDecoration(
+        color: const Color(0x33FF3B5C),
+        borderRadius: BorderRadius.circular(4),
+        border: Border.all(color: const Color(0x99FF3B5C)),
+      ),
+      child: const Text(
+        'GIF',
+        style: TextStyle(
+          color: Color(0xFFFF6B7F),
+          fontSize: 9,
+          fontWeight: FontWeight.w800,
+          letterSpacing: 0.35,
+          height: 1.1,
+        ),
+      ),
     );
   }
 }

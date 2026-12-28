@@ -59,6 +59,21 @@ class PngFileService {
     return PngSelection.files(_unique(items.toList()));
   }
 
+  PngSelection fromDroppedPaths(Iterable<String> paths) {
+    final items = paths
+        .where(_isPng)
+        .map((path) {
+          final normalized = p.normalize(path);
+          return PngItem(
+            id: p.normalize(p.absolute(normalized)),
+            handle: normalized,
+            segments: [p.basename(normalized)],
+          );
+        })
+        .toList();
+    return PngSelection.files(_unique(items));
+  }
+
   Future<PngSelection?> pickFolder() async {
     final root = _isAndroid
         ? await _android.invokeMethod<String>('pickFolder')

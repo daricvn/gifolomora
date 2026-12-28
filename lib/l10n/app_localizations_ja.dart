@@ -134,6 +134,15 @@ class AppLocalizationsJa extends AppLocalizations {
   String get homeRecentsTitle => '最近の書き出し';
 
   @override
+  String get homeRemoveRecentTitle => '最近のエクスポートを削除しますか？';
+
+  @override
+  String get homeRemoveRecentMessage => 'このエクスポートを履歴から削除しますか？';
+
+  @override
+  String get homeRemoveRecentAction => '削除';
+
+  @override
   String get homeTimeJustNow => 'たった今';
 
   @override
@@ -257,7 +266,7 @@ class AppLocalizationsJa extends AppLocalizations {
   String get resizePresetsLabel => 'プリセット';
 
   @override
-  String get resizeCustomWidth => 'カスタム幅';
+  String get resizeTargetWidth => '目標幅';
 
   @override
   String resizeOutputLabel(int width, int height) {
@@ -1021,6 +1030,15 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get pngChooseFolder => 'フォルダーを選択';
+
+  @override
+  String get pngDropFilesHint => 'PNG画像をここにドロップ';
+
+  @override
+  String get pngDroppedFilesTitle => '未対応のファイル';
+
+  @override
+  String get pngDroppedFilesMessage => 'PNGファイルのみ対応のため、一部のファイルをスキップしました。';
 
   @override
   String pngFolderSelection(Object count) {

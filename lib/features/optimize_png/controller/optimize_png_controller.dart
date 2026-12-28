@@ -89,6 +89,12 @@ class OptimizePngController extends AutoDisposeNotifier<PngState> {
   Future<void> pickFiles() =>
       _pick(() => ref.read(pngFileServiceProvider).pickFiles());
 
+  void selectDroppedFiles(List<String> paths) {
+    if (state.busy || paths.isEmpty) return;
+    final selection = ref.read(pngFileServiceProvider).fromDroppedPaths(paths);
+    state = state._idle(selection: selection);
+  }
+
   Future<void> pickFolder() =>
       _pick(() => ref.read(pngFileServiceProvider).pickFolder());
 

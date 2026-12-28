@@ -2,7 +2,7 @@
 
 ## Glass UI
 
-`lib/core/widgets/glass/glass_container.dart` is sole `BackdropFilter` primitive. `GlassCard`, `GlassButton`, and `GlassAppBar` compose it. Keep blur surfaces sparse (roughly 3–6 per screen); avoid blur inside scrolling lists. `GradientScaffold` supplies dark gradient and animated color blobs.
+`GlassContainer` is the shared surface for cards, controls, and dialogs; `GlassAppBar` implements its own blur. Keep blur surfaces sparse (roughly 3–6 per screen) and avoid blur inside scrolling lists. See [design language](design-language.md) for visual guidance. `GradientScaffold` supplies the dark gradient, animated color blobs, and noise texture.
 
 Theme tokens and typography live in `lib/core/theme/`. App uses dark theme only. `GlassAppBar` provides Windows drag and window controls.
 

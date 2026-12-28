@@ -1,9 +1,13 @@
+import 'package:desktop_drop/desktop_drop.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:path/path.dart' as p;
 
 import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/app_gradients.dart';
 import '../../../core/widgets/common/gradient_scaffold.dart';
 import '../../../core/widgets/glass/glass_app_bar.dart';
+import '../../../core/widgets/glass/glass_confirm_dialog.dart';
 import '../../../core/widgets/glass/glass_container.dart';
 import '../../../l10n/app_localizations.dart';
 import '../controller/optimize_png_controller.dart';
@@ -20,12 +24,15 @@ class OptimizePngScreen extends ConsumerStatefulWidget {
 
 class _OptimizePngScreenState extends ConsumerState<OptimizePngScreen> {
   PngReport? _shownReport;
+  bool _isDragHovering = false;
 
   @override
   Widget build(BuildContext context) {
     final state = ref.watch(optimizePngControllerProvider);
     final ctrl = ref.read(optimizePngControllerProvider.notifier);
     final l10n = AppLocalizations.of(context)!;
+    final canRun =
+        state.selection != null && state.selection!.items.isNotEmpty && !state.busy;
     if (state.report != null && state.report != _shownReport) {
       _shownReport = state.report;
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -33,7 +40,30 @@ class _OptimizePngScreenState extends ConsumerState<OptimizePngScreen> {
       });
     }
 
-    return GradientScaffold(
+    return DropTarget(
+      onDragEntered: (_) => setState(() => _isDragHovering = true),
+      onDragExited: (_) => setState(() => _isDragHovering = false),
+      onDragDone: (details) async {
+        setState(() => _isDragHovering = false);
+        if (state.busy) return;
+        final paths = details.files.map((file) => file.path).toList();
+        final pngPaths = paths
+            .where((path) => p.extension(path).toLowerCase() == '.png')
+            .toList();
+        final hasUnsupported = pngPaths.length != paths.length;
+        if (pngPaths.isNotEmpty) ctrl.selectDroppedFiles(pngPaths);
+        if (hasUnsupported && mounted) {
+          await GlassConfirmDialog.showMessage(
+            context,
+            title: l10n.pngDroppedFilesTitle,
+            message: l10n.pngDroppedFilesMessage,
+            closeLabel: l10n.commonClose,
+          );
+        }
+      },
+      child: Stack(
+        children: [
+          GradientScaffold(
       appBar: GlassAppBar(
         title: l10n.toolOptimizePng,
         leading: Padding(
@@ -239,23 +269,85 @@ class _OptimizePngScreenState extends ConsumerState<OptimizePngScreen> {
               ),
             ),
           ] else
-            SizedBox(
-              width: double.infinity,
-              child: FilledButton.icon(
-                onPressed:
-                    state.selection == null ||
-                        state.selection!.items.isEmpty ||
-                        state.busy
-                    ? null
-                    : ctrl.run,
-                icon: const Icon(Icons.compress_rounded),
-                label: Text(
-                  state.selection?.saveAs == true
-                      ? l10n.pngSaveOptimized
-                      : l10n.pngChooseOutputFolder,
+            GestureDetector(
+              onTap: canRun ? ctrl.run : null,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: canRun ? AppGradients.primaryButton : null,
+                  color: canRun ? null : AppColors.glassTint,
+                  borderRadius: BorderRadius.circular(16),
+                  border: canRun
+                      ? null
+                      : Border.all(color: AppColors.glassStroke),
                 ),
-                style: FilledButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(vertical: 15),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 18),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(
+                        Icons.compress_rounded,
+                        color: canRun ? Colors.white : AppColors.textLo,
+                        size: 20,
+                      ),
+                      const SizedBox(width: 8),
+                      Text(
+                        state.selection?.saveAs == true
+                            ? l10n.pngSaveOptimized
+                            : l10n.pngChooseOutputFolder,
+                        style: TextStyle(
+                          color: canRun ? Colors.white : AppColors.textLo,
+                          fontSize: 15,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+          ),
+          if (_isDragHovering && !state.busy)
+            Positioned.fill(
+              child: IgnorePointer(
+                child: Container(
+                  color: AppColors.bg0.withValues(alpha: 0.6),
+                  padding: const EdgeInsets.all(16),
+                  child: Center(
+                    child: Container(
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(16),
+                        color: AppColors.accentB.withValues(alpha: 0.08),
+                        border: Border.all(
+                          color: AppColors.accentB.withValues(alpha: 0.6),
+                          width: 2,
+                        ),
+                      ),
+                      padding: const EdgeInsets.all(32),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(
+                            Icons.add_photo_alternate_outlined,
+                            color: AppColors.accentB,
+                            size: 42,
+                          ),
+                          const SizedBox(height: 12),
+                          Text(
+                            l10n.pngDropFilesHint,
+                            textAlign: TextAlign.center,
+                            style: const TextStyle(
+                              color: AppColors.textHi,
+                              fontSize: 16,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
                 ),
               ),
             ),

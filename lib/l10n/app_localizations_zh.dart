@@ -134,6 +134,15 @@ class AppLocalizationsZh extends AppLocalizations {
   String get homeRecentsTitle => '最近导出';
 
   @override
+  String get homeRemoveRecentTitle => '移除此导出记录？';
+
+  @override
+  String get homeRemoveRecentMessage => '从历史记录中移除此导出？';
+
+  @override
+  String get homeRemoveRecentAction => '移除';
+
+  @override
   String get homeTimeJustNow => '刚刚';
 
   @override
@@ -257,7 +266,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get resizePresetsLabel => '预设';
 
   @override
-  String get resizeCustomWidth => '自定义宽度';
+  String get resizeTargetWidth => '目标宽度';
 
   @override
   String resizeOutputLabel(int width, int height) {
@@ -1015,6 +1024,15 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get pngChooseFolder => '选择文件夹';
+
+  @override
+  String get pngDropFilesHint => '将 PNG 图片拖放到此处';
+
+  @override
+  String get pngDroppedFilesTitle => '不支持的文件';
+
+  @override
+  String get pngDroppedFilesMessage => '部分文件已跳过，因为这里只支持 PNG 文件。';
 
   @override
   String pngFolderSelection(Object count) {

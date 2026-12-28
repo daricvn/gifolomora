@@ -23,17 +23,62 @@ class PngContainer {
   int get bitDepth => chunks.first.data[8];
   int get colorType => chunks.first.data[9];
   bool get animated => chunks.any((c) => c.type == 'acTL');
-  bool get hasColorProfile => chunks.any(
-    (c) =>
-        c.type == 'iCCP' ||
-        c.type == 'sRGB' ||
-        c.type == 'gAMA' ||
-        c.type == 'cHRM' ||
-        c.type == 'cICP' ||
-        c.type == 'mDCV' ||
-        c.type == 'cLLI',
-  );
   bool get hasOrientation => chunks.any((c) => c.type == 'eXIf');
+
+  /// Color and physical metadata safe to copy to a newly indexed PNG.
+  /// Returns null when metadata requires lossless encoding.
+  List<PngChunk>? get paletteMetadata {
+    final result = <PngChunk>[];
+    var seenSrgb = false, seenGamma = false, seenPhys = false;
+    var seenPlte = false, seenIdat = false;
+    for (final chunk in chunks) {
+      switch (chunk.type) {
+        case 'PLTE':
+          seenPlte = true;
+          break;
+        case 'IDAT':
+          seenIdat = true;
+          break;
+        case 'sRGB':
+          if (seenSrgb ||
+              seenPlte ||
+              seenIdat ||
+              (colorType != 2 && colorType != 6) ||
+              chunk.data.length != 1 ||
+              chunk.data[0] > 3) {
+            return null;
+          }
+          seenSrgb = true;
+          result.add(chunk);
+          break;
+        case 'gAMA':
+          if (seenGamma ||
+              seenPlte ||
+              seenIdat ||
+              chunk.data.length != 4 ||
+              _u32(chunk.data, 0) != 45455) {
+            return null;
+          }
+          seenGamma = true;
+          result.add(chunk);
+          break;
+        case 'pHYs':
+          if (seenPhys ||
+              seenIdat ||
+              chunk.data.length != 9 ||
+              chunk.data[8] > 1) {
+            return null;
+          }
+          seenPhys = true;
+          result.add(chunk);
+          break;
+        case 'iCCP' || 'cHRM' || 'cICP' || 'mDCV' || 'cLLI':
+          return null;
+      }
+    }
+    if (seenGamma && !seenSrgb) return null;
+    return result;
+  }
 
   static PngContainer parse(Uint8List bytes) {
     if (bytes.length > maxBytes) throw const PngContainerException.tooLarge();
@@ -75,9 +120,11 @@ class PngContainer {
         offset + 8 + length,
       );
       final expected = _u32(bytes, offset + 8 + length);
-      final crcInput = Uint8List(4 + length)
-        ..setRange(0, 4, typeBytes)
-        ..setRange(4, 4 + length, data);
+      final crcInput = Uint8List.sublistView(
+        bytes,
+        offset + 4,
+        offset + 8 + length,
+      );
       if (getCrc32(crcInput) != expected) {
         throw const PngContainerException.invalid();
       }
@@ -176,13 +223,13 @@ class PngContainer {
   }
 
   Uint8List joinedIdat() {
-    final length = chunks
-        .where((c) => c.type == 'IDAT')
-        .fold<int>(0, (n, c) => n + c.data.length);
+    final idatChunks = chunks.where((c) => c.type == 'IDAT').toList();
+    if (idatChunks.length == 1) return idatChunks.single.data;
+    final length = idatChunks.fold<int>(0, (n, c) => n + c.data.length);
     if (length > maxBytes) throw const PngContainerException.tooLarge();
     final out = Uint8List(length);
     var offset = 0;
-    for (final chunk in chunks.where((c) => c.type == 'IDAT')) {
+    for (final chunk in idatChunks) {
       out.setRange(offset, offset + chunk.data.length, chunk.data);
       offset += chunk.data.length;
     }
@@ -215,19 +262,37 @@ class PngContainer {
     return out.toBytes();
   }
 
+  /// Returns the exact output length of [rebuild] without allocating chunks.
+  int rebuiltLength(Uint8List compressed) {
+    var length = signature.length;
+    var inserted = false;
+    for (final chunk in chunks) {
+      if (chunk.type == 'IDAT') {
+        if (!inserted) {
+          length += 12 + compressed.length;
+          inserted = true;
+        }
+      } else if (_keepAfterIdatChange(chunk.type)) {
+        length += 12 + chunk.data.length;
+      }
+    }
+    return length;
+  }
+
   static Uint8List writeChunk(String type, Uint8List data) =>
       _writeChunk(type, data);
 
   static Uint8List _writeChunk(String type, Uint8List data) {
     final typeBytes = Uint8List.fromList(type.codeUnits);
-    final crcInput = Uint8List(4 + data.length)
-      ..setRange(0, 4, typeBytes)
-      ..setRange(4, 4 + data.length, data);
     final out = Uint8List(12 + data.length);
     put32(out, 0, data.length);
     out.setRange(4, 8, typeBytes);
     out.setRange(8, 8 + data.length, data);
-    put32(out, 8 + data.length, getCrc32(crcInput));
+    put32(
+      out,
+      8 + data.length,
+      getCrc32(Uint8List.sublistView(out, 4, 8 + data.length)),
+    );
     return out;
   }
 

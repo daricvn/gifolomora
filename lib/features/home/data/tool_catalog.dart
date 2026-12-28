@@ -21,6 +21,7 @@ class ToolEntry {
     required this.route,
     required this.accentColor,
     required this.category,
+    this.gifOnly = false,
     this.windowsOnly = false,
   });
 
@@ -29,6 +30,7 @@ class ToolEntry {
   final String route;
   final Color accentColor;
   final ToolCategory category;
+  final bool gifOnly;
 
   /// Hidden from the home grid (and its route guarded) off-Windows —
   /// Screen Record depends on gdigrab + WASAPI loopback + global hotkeys,
@@ -106,6 +108,7 @@ const List<ToolEntry> toolCatalog = [
     route: '/resize',
     accentColor: Color(0xFF00E5CC),
     category: ToolCategory.refine,
+    gifOnly: true,
   ),
   ToolEntry(
     id: 'crop',
@@ -113,6 +116,7 @@ const List<ToolEntry> toolCatalog = [
     route: '/crop',
     accentColor: Color(0xFFFF5CAA),
     category: ToolCategory.refine,
+    gifOnly: true,
   ),
   ToolEntry(
     id: 'text_overlay',
@@ -120,6 +124,7 @@ const List<ToolEntry> toolCatalog = [
     route: '/text-overlay',
     accentColor: Color(0xFF4CAF50),
     category: ToolCategory.refine,
+    gifOnly: true,
   ),
   ToolEntry(
     id: 'optimize',
@@ -127,6 +132,7 @@ const List<ToolEntry> toolCatalog = [
     route: '/optimize',
     accentColor: Color(0xFFFFB800),
     category: ToolCategory.refine,
+    gifOnly: true,
   ),
   ToolEntry(
     id: 'optimize_png',
@@ -141,6 +147,7 @@ const List<ToolEntry> toolCatalog = [
     route: '/effects',
     accentColor: Color(0xFF9C27B0),
     category: ToolCategory.refine,
+    gifOnly: true,
   ),
   ToolEntry(
     id: 'to_webm',

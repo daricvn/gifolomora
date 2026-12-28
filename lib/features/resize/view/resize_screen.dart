@@ -121,58 +121,58 @@ class ResizeScreen extends ConsumerWidget {
                       );
                     }).toList(),
                   ),
-                  if (!_kPresetWidths.contains(state.width)) ...[
-                    const SizedBox(height: 16),
-                    Divider(
-                        color: AppColors.glassStroke.withValues(alpha: 0.5),
-                        height: 1),
-                    const SizedBox(height: 16),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Text(l10n.resizeCustomWidth,
-                            style: const TextStyle(
-                                color: AppColors.textHi, fontSize: 14)),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 10, vertical: 3),
-                          decoration: BoxDecoration(
-                            color: AppColors.accentA.withValues(alpha: 0.2),
-                            borderRadius: BorderRadius.circular(8),
-                            border: Border.all(
-                                color: AppColors.accentA.withValues(alpha: 0.4),
-                                width: 1),
-                          ),
-                          child: Text(
-                            state.width != null ? '${state.width}px' : l10n.commonOriginal,
-                            style: const TextStyle(
-                                color: AppColors.accentB,
-                                fontSize: 13,
-                                fontWeight: FontWeight.w600),
-                          ),
+                  const SizedBox(height: 16),
+                  Divider(
+                      color: AppColors.glassStroke.withValues(alpha: 0.5),
+                      height: 1),
+                  const SizedBox(height: 16),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(l10n.resizeTargetWidth,
+                          style: const TextStyle(
+                              color: AppColors.textHi, fontSize: 14)),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 10, vertical: 3),
+                        decoration: BoxDecoration(
+                          color: AppColors.accentA.withValues(alpha: 0.2),
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(
+                              color: AppColors.accentA.withValues(alpha: 0.4),
+                              width: 1),
                         ),
-                      ],
-                    ),
-                    SliderTheme(
-                      data: SliderTheme.of(context).copyWith(
-                        activeTrackColor: AppColors.accentA,
-                        inactiveTrackColor: AppColors.glassStroke,
-                        thumbColor: AppColors.accentB,
-                        overlayColor:
-                            AppColors.accentA.withValues(alpha: 0.15),
-                        trackHeight: 3,
-                        thumbShape:
-                            const RoundSliderThumbShape(enabledThumbRadius: 8),
+                        child: Text(
+                          state.width != null
+                              ? '${state.width}px'
+                              : l10n.commonOriginal,
+                          style: const TextStyle(
+                              color: AppColors.accentB,
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600),
+                        ),
                       ),
-                      child: Slider(
-                        value: (state.width ?? 64).toDouble().clamp(64, 1920),
-                        min: 64,
-                        max: 1920,
-                        divisions: 116,
-                        onChanged: (v) => ctrl.setWidth(v.round()),
-                      ),
+                    ],
+                  ),
+                  SliderTheme(
+                    data: SliderTheme.of(context).copyWith(
+                      activeTrackColor: AppColors.accentA,
+                      inactiveTrackColor: AppColors.glassStroke,
+                      thumbColor: AppColors.accentB,
+                      overlayColor:
+                          AppColors.accentA.withValues(alpha: 0.15),
+                      trackHeight: 3,
+                      thumbShape:
+                          const RoundSliderThumbShape(enabledThumbRadius: 8),
                     ),
-                  ],
+                    child: Slider(
+                      value: (state.width ?? 64).toDouble().clamp(64, 1920),
+                      min: 64,
+                      max: 1920,
+                      divisions: 116,
+                      onChanged: (v) => ctrl.setWidth(v.round()),
+                    ),
+                  ),
                   if (state.width != null &&
                       state.mediaInfo != null &&
                       state.originalHeight > 0) ...[
