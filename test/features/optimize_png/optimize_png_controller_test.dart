@@ -78,6 +78,8 @@ class _Codec extends Fake implements PngOptimizer {
   final calls = <(String, PngQuality, PngSpeed)>[];
   final started = Completer<void>();
   Completer<void>? gate;
+  int active = 0;
+  int maxActive = 0;
 
   @override
   Future<PngCandidate> optimize(
@@ -87,10 +89,16 @@ class _Codec extends Fake implements PngOptimizer {
     PngSpeed speed,
   ) async {
     calls.add((snapshot, quality, speed));
+    active++;
+    if (active > maxActive) maxActive = active;
     if (!started.isCompleted) started.complete();
-    await gate?.future;
-    if (failures.containsKey(snapshot)) throw failures[snapshot]!;
-    return PngCandidate('$snapshot-out', 100, 75);
+    try {
+      await gate?.future;
+      if (failures.containsKey(snapshot)) throw failures[snapshot]!;
+      return PngCandidate('$snapshot-out', 100, 75);
+    } finally {
+      active--;
+    }
   }
 }
 
@@ -152,6 +160,34 @@ void main() {
     },
   );
 
+  test(
+    'switching preserves recursion, cancelled changes and inactive target',
+    () async {
+      await controller.selectSource(PngSource.files);
+      final picked = state().selection;
+      await controller.selectSource(PngSource.folder);
+      await controller.setRecursive(true);
+      final scanned = state().selection;
+      await controller.selectSource(PngSource.files);
+      expect(state().selection, same(picked));
+      await controller.run();
+      expect(state().report, isNotNull);
+      await controller.selectSource(PngSource.folder);
+      expect(state().selection, same(scanned));
+      expect(state().selection!.recursive, isTrue);
+      expect(state().report, isNull);
+      files.next = null;
+      await controller.pickFiles();
+      expect(state().selection, same(scanned));
+      expect(state().files, same(picked));
+      controller.clear();
+      expect(state().folder, isNull);
+      expect(state().selection, isNull);
+      await controller.selectSource(PngSource.files);
+      expect(state().selection, same(picked));
+    },
+  );
+
   test('empty folder rescans, one match still needs a folder', () async {
     await controller.pickFolder();
     await controller.run();
@@ -205,7 +241,7 @@ void main() {
       codec.gate = Completer();
       final running = controller.run();
       await codec.started.future;
-      expect(state().current!.id, '0');
+      expect(['0', '1'], contains(state().current!.id));
       await controller.run();
       await controller.pickFolder();
       controller.setQuality(PngQuality.smallest);
@@ -215,12 +251,31 @@ void main() {
       await running;
       expect(files.folders, 1);
       expect(state().quality, PngQuality.balanced);
-      expect(state().report!.count(PngStatus.cancelled), 22);
-      expect(files.writes, ['0-out']);
-      expect(jobs.cleaned, ['job0']);
+      expect(state().report!.count(PngStatus.cancelled), 21);
+      expect(files.writes, containsAll(['0-out', '1-out']));
+      expect(jobs.cleaned, ['job0', 'job1']);
       await controller.run();
       expect(state().report!.count(PngStatus.saved), 23);
-      expect(jobs.cleaned.length, 24);
+      expect(jobs.cleaned.length, 25);
+    },
+  );
+
+  test(
+    'batches over two encode two files concurrently and cap at two',
+    () async {
+      files.next = PngSelection.files(List.generate(5, _item));
+      await controller.pickFiles();
+      codec.gate = Completer();
+      final running = controller.run();
+      await codec.started.future;
+      await Future<void>.delayed(Duration.zero);
+      expect(codec.active, 2);
+      expect(codec.maxActive, 2);
+      codec.gate!.complete();
+      await running;
+      expect(codec.maxActive, 2);
+      expect(state().report!.count(PngStatus.saved), 5);
+      expect(jobs.cleaned, ['job0', 'job1', 'job2', 'job3', 'job4']);
     },
   );
 

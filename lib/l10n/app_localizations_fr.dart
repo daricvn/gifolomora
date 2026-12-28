@@ -1053,10 +1053,10 @@ class AppLocalizationsFr extends AppLocalizations {
       'Réduisez la taille des PNG en conservant leurs dimensions et leur transparence. Les fichiers qui ne diminuent pas sont copiés sans modification.';
 
   @override
-  String get pngChooseFiles => 'Choisir fichiers';
+  String get pngChooseFiles => 'Choisir un fichier';
 
   @override
-  String get pngChooseFolder => 'Choisir dossier';
+  String get pngChooseFolder => 'Choisir un dossier';
 
   @override
   String pngFolderSelection(Object count) {

@@ -548,7 +548,7 @@
   "toolOptimizePng": "PNG optimieren",
   "toolOptimizePngDesc": "PNG-Dateien verkleinern und Transparenz erhalten.",
   "pngIntro": "PNG-Dateien verkleinern, Abmessungen und Transparenz erhalten. Dateien ohne Einsparung werden unverändert kopiert.",
-  "pngChooseFiles": "Dateien wählen",
+  "pngChooseFiles": "Datei wählen",
   "pngChooseFolder": "Ordner wählen",
   "pngFolderSelection": "Ordner: {count} PNG-Dateien",
   "pngFileSelection": "Ausgewählte Dateien: {count}",

@@ -15,6 +15,7 @@ class PngFileService {
       _androidOverride = android;
 
   static const int maxInputBytes = 32 * 1024 * 1024;
+  static int _replaceSequence = 0;
   final MethodChannel _android;
   final bool? _androidOverride;
   bool get _isAndroid => _androidOverride ?? (!kIsWeb && Platform.isAndroid);
@@ -168,9 +169,25 @@ class PngFileService {
     );
     if (target == null) return null;
     try {
-      await _copyExclusive(File(path), File(target));
-    } on _PngDestinationExists {
-      throw PngProblem.access;
+      var sameAsSource = p.equals(
+        p.normalize(p.absolute(target)),
+        p.normalize(p.absolute(item.handle)),
+      );
+      if (!sameAsSource) {
+        try {
+          sameAsSource = await FileSystemEntity.identical(target, item.handle);
+        } on FileSystemException {
+          sameAsSource = false;
+        }
+      }
+      if (sameAsSource) {
+        throw PngProblem.access;
+      }
+      // The native Save As dialog owns overwrite confirmation. Once it
+      // returns a path, honour the user's choice by replacing that file.
+      await _copyReplacing(File(path), File(target));
+    } on PngProblem {
+      rethrow;
     } on FileSystemException {
       throw PngProblem.access;
     }
@@ -248,6 +265,30 @@ class PngFileService {
         await output?.close();
       } catch (_) {}
       await destination.delete().catchError((_) => destination);
+      rethrow;
+    }
+  }
+
+  static Future<void> _copyReplacing(File source, File destination) async {
+    await destination.parent.create(recursive: true);
+    final suffix =
+        '${DateTime.now().microsecondsSinceEpoch}_${_replaceSequence++}';
+    final temporary = File('${destination.path}.$suffix.tmp');
+    final backup = File('${destination.path}.$suffix.bak');
+    var backedUp = false;
+    try {
+      await _copyExclusive(source, temporary);
+      if (await destination.exists()) {
+        await destination.rename(backup.path);
+        backedUp = true;
+      }
+      await temporary.rename(destination.path);
+      if (backedUp) await backup.delete();
+    } catch (_) {
+      if (backedUp && !await destination.exists() && await backup.exists()) {
+        await backup.rename(destination.path);
+      }
+      if (await temporary.exists()) await temporary.delete();
       rethrow;
     }
   }

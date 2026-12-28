@@ -9,6 +9,7 @@ import '../../../l10n/app_localizations.dart';
 import '../controller/optimize_png_controller.dart';
 import '../model/png_models.dart';
 import '../widgets/png_results_dialog.dart';
+import '../widgets/png_source_card.dart';
 
 class OptimizePngScreen extends ConsumerStatefulWidget {
   const OptimizePngScreen({super.key});
@@ -63,21 +64,29 @@ class _OptimizePngScreenState extends ConsumerState<OptimizePngScreen> {
             style: const TextStyle(color: AppColors.textLo, height: 1.45),
           ),
           const SizedBox(height: 16),
-          Wrap(
-            spacing: 10,
-            runSpacing: 10,
-            children: [
-              OutlinedButton.icon(
-                onPressed: state.busy ? null : ctrl.pickFiles,
-                icon: const Icon(Icons.add_photo_alternate_outlined),
-                label: Text(l10n.pngChooseFiles),
-              ),
-              OutlinedButton.icon(
-                onPressed: state.busy ? null : ctrl.pickFolder,
-                icon: const Icon(Icons.folder_open_outlined),
-                label: Text(l10n.pngChooseFolder),
-              ),
-            ],
+          IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: 12,
+              children: [
+                for (final source in PngSource.values)
+                  Expanded(
+                    child: PngSourceCard(
+                      source: source,
+                      target: state.target(source),
+                      selected: state.source == source,
+                      onSelect: state.busy
+                          ? null
+                          : () => ctrl.selectSource(source),
+                      onChange: state.busy
+                          ? null
+                          : source == PngSource.files
+                          ? ctrl.pickFiles
+                          : ctrl.pickFolder,
+                    ),
+                  ),
+              ],
+            ),
           ),
           if (state.selection != null) ...[
             const SizedBox(height: 14),
@@ -103,7 +112,7 @@ class _OptimizePngScreenState extends ConsumerState<OptimizePngScreen> {
                           ),
                         ),
                       ),
-                      if (!state.processing)
+                      if (!state.busy)
                         IconButton(
                           tooltip: l10n.commonClear,
                           onPressed: ctrl.clear,
@@ -131,23 +140,23 @@ class _OptimizePngScreenState extends ConsumerState<OptimizePngScreen> {
                         activeThumbColor: AppColors.accentB,
                       ),
                     ),
-                  const SizedBox(height: 4),
-                  ...state.selection!.items
-                      .take(5)
-                      .map(
-                        (item) => Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 3),
-                          child: Text(
-                            item.relativePath,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              color: AppColors.textLo,
-                              fontSize: 12,
+                  if (!state.selection!.saveAs)
+                    ...state.selection!.items
+                        .take(5)
+                        .map(
+                          (item) => Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 3),
+                            child: Text(
+                              item.relativePath,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                color: AppColors.textLo,
+                                fontSize: 12,
+                              ),
                             ),
                           ),
                         ),
-                      ),
                   if (state.selection!.items.length > 5)
                     Text(
                       l10n.pngMoreFiles(state.selection!.items.length - 5),

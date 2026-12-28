@@ -106,21 +106,33 @@ class PngResult {
 }
 
 class PngReport {
-  PngReport(List<PngResult> results) : results = List.unmodifiable(results);
+  PngReport(List<PngResult> source)
+    : results = List.unmodifiable(source),
+      _totals = _PngReportTotals(source);
 
   final List<PngResult> results;
-  int count(PngStatus status) =>
-      results.where((r) => r.status == status).length;
+  final _PngReportTotals _totals;
+  int count(PngStatus status) => _totals.counts[status] ?? 0;
   bool get cancelled => results.any((r) => r.status == PngStatus.cancelled);
-  late final int inputBytes = results.fold<int>(
-    0,
-    (sum, r) => sum + (r.writtenBytes == null ? 0 : r.inputBytes!),
-  );
-  late final int writtenBytes = results.fold<int>(
-    0,
-    (sum, r) => sum + (r.writtenBytes ?? 0),
-  );
+  int get inputBytes => _totals.inputBytes;
+  int get writtenBytes => _totals.writtenBytes;
   int get savedBytes => inputBytes - writtenBytes;
   double? get savedPercent =>
       inputBytes == 0 ? null : 100 * savedBytes / inputBytes;
+}
+
+class _PngReportTotals {
+  _PngReportTotals(List<PngResult> results) {
+    for (final result in results) {
+      counts.update(result.status, (value) => value + 1, ifAbsent: () => 1);
+      if (result.writtenBytes != null) {
+        inputBytes += result.inputBytes!;
+        writtenBytes += result.writtenBytes!;
+      }
+    }
+  }
+
+  final counts = <PngStatus, int>{};
+  int inputBytes = 0;
+  int writtenBytes = 0;
 }

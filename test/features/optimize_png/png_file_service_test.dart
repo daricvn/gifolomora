@@ -238,7 +238,7 @@ void main() {
   );
 
   test(
-    'desktop Save As suggests name, protects existing file, and cancels',
+    'desktop Save As honors overwrite confirmation, writes and cancels',
     () async {
       final source = await put('input.png', [1, 2]);
       final candidate = await put('candidate.png', [3]);
@@ -252,12 +252,17 @@ void main() {
       final target = await put('already.png', [8]);
       fake.savePath = target.path;
 
+      final replaced = await PngFileService().saveAs(item, candidate.path);
+      expect(replaced, target.path);
+      expect(fake.suggestedName, 'input-optimised.png');
+      expect(await target.readAsBytes(), [3]);
+
+      fake.savePath = source.path;
       await expectLater(
         PngFileService().saveAs(item, candidate.path),
         throwsA(PngProblem.access),
       );
-      expect(fake.suggestedName, 'input-optimised.png');
-      expect(await target.readAsBytes(), [8]);
+      expect(await source.readAsBytes(), [1, 2]);
 
       fake.savePath = '${temp.path}/new-output.png';
       final destination = await PngFileService().saveAs(item, candidate.path);

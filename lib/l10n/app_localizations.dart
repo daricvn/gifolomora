@@ -1981,13 +1981,13 @@ abstract class AppLocalizations {
   /// No description provided for @pngChooseFiles.
   ///
   /// In en, this message translates to:
-  /// **'Choose files'**
+  /// **'Select File'**
   String get pngChooseFiles;
 
   /// No description provided for @pngChooseFolder.
   ///
   /// In en, this message translates to:
-  /// **'Choose folder'**
+  /// **'Select Folder'**
   String get pngChooseFolder;
 
   /// No description provided for @pngFolderSelection.

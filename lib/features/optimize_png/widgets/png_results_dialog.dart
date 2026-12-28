@@ -23,6 +23,8 @@ class PngResultsDialog extends StatelessWidget {
     final percent = report.savedPercent;
     return AlertDialog(
       backgroundColor: AppColors.bg1,
+      insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
+      contentPadding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
       title: Text(
         report.cancelled ? l10n.pngCancelledResultsTitle : l10n.pngResultsTitle,
         style: const TextStyle(color: AppColors.textHi),
@@ -153,26 +155,32 @@ class PngResultsDialog extends StatelessWidget {
       borderRadius: 12,
       padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 9),
       child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Icon(Icons.image_outlined, color: color, size: 18),
           const SizedBox(width: 8),
           Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  result.item.relativePath,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: AppColors.textHi,
-                    fontWeight: FontWeight.w600,
-                  ),
+            child: Tooltip(
+              message: result.item.relativePath,
+              child: Text(
+                result.item.relativePath,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  color: AppColors.textHi,
+                  fontWeight: FontWeight.w600,
                 ),
+              ),
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
                 if (sizes != null)
                   Text(
                     sizes,
+                    textAlign: TextAlign.end,
                     style: const TextStyle(
                       color: AppColors.textLo,
                       fontSize: 12,
@@ -180,9 +188,8 @@ class PngResultsDialog extends StatelessWidget {
                   ),
                 Text(
                   label,
+                  textAlign: TextAlign.end,
                   style: TextStyle(color: color, fontSize: 12),
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
                 ),
               ],
             ),

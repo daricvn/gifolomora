@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -313,6 +314,45 @@ void main() {
     expect(decoded.getPixel(0, 0).a.toInt(), 128);
     expect(PngContainer.parse(output).colorType, 3);
   });
+
+  for (final channels in [3, 4]) {
+    for (final filter in img.PngFilter.values) {
+      test(
+        'indexed conversion reverses ${filter.name} for $channels channels',
+        () async {
+          final image = img.Image(
+            width: 127,
+            height: 83,
+            numChannels: channels,
+          );
+          final random = Random(37);
+          for (var y = 0; y < image.height; y++) {
+            for (var x = 0; x < image.width; x++) {
+              final color = random.nextInt(32);
+              image.setPixelRgba(
+                x,
+                y,
+                (color * 31) & 255,
+                (color * 79) & 255,
+                (color * 167) & 255,
+                color % 4 * 85,
+              );
+            }
+          }
+          final candidate = await run(
+            img.encodePng(image, filter: filter),
+            quality: PngQuality.smallest,
+          );
+          final output = await File(candidate.path).readAsBytes();
+          expect(PngContainer.parse(output).colorType, 3);
+          expect(
+            img.decodePng(output)!.convert(numChannels: 4).toUint8List(),
+            image.convert(numChannels: 4).toUint8List(),
+          );
+        },
+      );
+    }
+  }
 
   test('indexed alpha ramp keeps exact alpha values and dimensions', () async {
     final candidate = await run(

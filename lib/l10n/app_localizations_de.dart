@@ -1053,7 +1053,7 @@ class AppLocalizationsDe extends AppLocalizations {
       'PNG-Dateien verkleinern, Abmessungen und Transparenz erhalten. Dateien ohne Einsparung werden unverändert kopiert.';
 
   @override
-  String get pngChooseFiles => 'Dateien wählen';
+  String get pngChooseFiles => 'Datei wählen';
 
   @override
   String get pngChooseFolder => 'Ordner wählen';

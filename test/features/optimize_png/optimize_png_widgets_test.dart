@@ -1,10 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:gifolomora/core/services/files/png_file_service.dart';
+import 'package:gifolomora/core/services/providers.dart';
 import 'package:gifolomora/features/optimize_png/controller/optimize_png_controller.dart';
 import 'package:gifolomora/features/optimize_png/model/png_models.dart';
 import 'package:gifolomora/features/optimize_png/view/optimize_png_screen.dart';
 import 'package:gifolomora/features/optimize_png/widgets/png_results_dialog.dart';
+import 'package:gifolomora/features/optimize_png/widgets/png_source_card.dart';
 import 'package:gifolomora/l10n/app_localizations.dart';
 
 class _PngController extends OptimizePngController {
@@ -28,11 +31,80 @@ Widget _app(Widget child) => ProviderScope(
 PngItem _item(String path, {String? id}) =>
     PngItem(id: id ?? path, handle: path, segments: path.split('/'));
 
+class _Picker extends Fake implements PngFileService {
+  int files = 0;
+  int folders = 0;
+
+  @override
+  Future<PngSelection?> pickFiles() async =>
+      PngSelection.files([_item('image-${++files}.png')]);
+
+  @override
+  Future<PngSelection?> pickFolder() async => PngSelection.folder(
+    'content://docs/tree/primary%3AArt%2Fset-${++folders}',
+    [],
+  );
+}
+
 void main() {
+  testWidgets('source cards switch remembered targets and Change repicks', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(360, 720);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final picker = _Picker();
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [pngFileServiceProvider.overrideWithValue(picker)],
+        child: MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: const OptimizePngScreen(),
+        ),
+      ),
+    );
+    final files = find.widgetWithText(PngSourceCard, 'Select File');
+    final folder = find.widgetWithText(PngSourceCard, 'Select Folder');
+    final checked = find.byIcon(Icons.radio_button_checked_rounded);
+    expect(tester.getRect(files).right, lessThan(tester.getRect(folder).left));
+    expect(tester.getRect(files).top, tester.getRect(folder).top);
+    expect(find.descendant(of: files, matching: checked), findsOneWidget);
+    await tester.tap(find.text('Select File'));
+    await tester.pump();
+    await tester.tap(find.text('Select Folder'));
+    await tester.pump();
+    expect(find.text('set-1'), findsOneWidget);
+    expect(find.text('Include subfolders'), findsOneWidget);
+    expect(find.descendant(of: folder, matching: checked), findsOneWidget);
+    expect(checked, findsOneWidget);
+
+    await tester.tap(find.text('Select File'));
+    await tester.pump();
+    expect(find.text('Include subfolders'), findsNothing);
+    expect(find.text('image-1.png'), findsOneWidget);
+    expect((picker.files, picker.folders), (1, 1));
+    await tester.tap(find.descendant(of: files, matching: find.text('Change')));
+    await tester.pump();
+    expect(find.text('image-2.png'), findsOneWidget);
+    await tester.tap(
+      find.descendant(of: folder, matching: find.text('Change')),
+    );
+    await tester.pump();
+    expect(find.text('set-2'), findsOneWidget);
+    expect((picker.files, picker.folders), (2, 2));
+    expect(find.descendant(of: folder, matching: checked), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('screen shows folder recursion and disables run for empty scan', (
     tester,
   ) async {
-    final state = PngState(selection: PngSelection.folder('root', const []));
+    final state = PngState(
+      source: PngSource.folder,
+      folder: PngSelection.folder('root', const []),
+    );
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
@@ -54,6 +126,11 @@ void main() {
       scrollable: find.byType(Scrollable).first,
     );
     expect(find.text('No PNG files found in this folder.'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('Optimise · choose output folder'),
+      120,
+      scrollable: find.byType(Scrollable).first,
+    );
     expect(find.text('Optimise · choose output folder'), findsOneWidget);
     final run = tester.widget<FilledButton>(
       find.widgetWithText(FilledButton, 'Optimise · choose output folder'),
@@ -84,6 +161,12 @@ void main() {
       expect(find.text('Total: 1.1 KB → 850 B'), findsOneWidget);
       expect(find.text('Saved 250 B (22.7%)'), findsOneWidget);
       expect(find.text('25% smaller'), findsOneWidget);
+      final file = tester.getRect(find.text('one.png'));
+      final sizes = tester.getRect(find.text('1000 B → 750 B'));
+      final change = tester.getRect(find.text('25% smaller'));
+      expect(sizes.left, greaterThan(file.right));
+      expect(sizes.right, closeTo(change.right, 1));
+      expect(file.center.dy, closeTo((sizes.top + change.bottom) / 2, 1));
       expect(find.text('8% larger · Original copied'), findsOneWidget);
       expect(find.text('Invalid or damaged PNG file.'), findsOneWidget);
       expect(
@@ -178,11 +261,11 @@ void main() {
         ),
       ),
     );
-    expect(find.text('Choose files'), findsOneWidget);
+    expect(find.text('Select File'), findsOneWidget);
 
     (container.read(optimizePngControllerProvider.notifier) as _PngController)
         .update(
-          PngState(selection: PngSelection.files([_item('folder/image.png')])),
+          PngState(files: PngSelection.files([_item('folder/image.png')])),
         );
     await tester.pump();
     expect(find.text('Selected files: 1'), findsOneWidget);
