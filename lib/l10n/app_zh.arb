@@ -10,6 +10,7 @@
   "commonClear": "清除",
   "commonClearAll": "全部清除",
   "commonDone": "完成",
+  "commonRetry": "重试",
   "commonReadingFile": "正在读取文件…",
   "commonProcessing": "正在处理…",
   "commonProcessingPercent": "{percent}% 正在处理…",
@@ -318,6 +319,8 @@
     }
   },
   "webmExportSingle": "导出 WebM",
+  "webmCheckAv1Again": "重新检查 AV1",
+  "webmCheckingAv1": "正在检查 AV1…",
   "recordAppBarTitle": "屏幕录制",
   "recordFailedToLoad": "加载屏幕录制失败: {error}",
   "@recordFailedToLoad": {

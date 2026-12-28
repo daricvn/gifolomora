@@ -41,6 +41,10 @@ void WriteU64(uint8_t* bytes, uint64_t value) {
   WriteU32(bytes + 4, static_cast<uint32_t>(value >> 32));
 }
 
+void MarkReady(uint8_t* view) {
+  InterlockedExchange(reinterpret_cast<volatile LONG*>(view + 8), 1);
+}
+
 void WriteI32(uint8_t* bytes, int32_t value) {
   WriteU32(bytes, static_cast<uint32_t>(value));
 }
@@ -287,6 +291,7 @@ std::optional<int> RunFfmpegWorker(
       }
     });
 
+    MarkReady(view);
     const int rc = execute(session, static_cast<int>(argv.size() - 1),
                            argv.data());
     if (rc == GM_ERR_CRASH) {
@@ -309,6 +314,7 @@ std::optional<int> RunFfmpegWorker(
             safe_log_size);
   } else if (operation == 2) {
     GmMediaInfoV2 info{};
+    MarkReady(view);
     const int rc = probe_v2 != nullptr
         ? probe_v2(strings[1].c_str(), &info)
         : probe(strings[1].c_str(), &info.media_info);
@@ -327,6 +333,7 @@ std::optional<int> RunFfmpegWorker(
     }
     Publish(view, capacity, rc, payload, payload_size);
   } else {
+    MarkReady(view);
     const int32_t supported = supports(strings[1].c_str()) ? 1 : 0;
     uint8_t payload[4];
     WriteI32(payload, supported);

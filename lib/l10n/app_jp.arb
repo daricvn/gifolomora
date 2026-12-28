@@ -10,6 +10,7 @@
   "commonClear": "クリア",
   "commonClearAll": "すべてクリア",
   "commonDone": "完了",
+  "commonRetry": "再試行",
   "commonReadingFile": "ファイルを読み込み中…",
   "commonProcessing": "処理中…",
   "commonProcessingPercent": "{percent}% 処理中…",
@@ -318,6 +319,8 @@
     }
   },
   "webmExportSingle": "WebMを書き出す",
+  "webmCheckAv1Again": "AV1を再確認",
+  "webmCheckingAv1": "AV1を確認中…",
   "recordAppBarTitle": "画面録画",
   "recordFailedToLoad": "画面録画の読み込みに失敗しました: {error}",
   "@recordFailedToLoad": {

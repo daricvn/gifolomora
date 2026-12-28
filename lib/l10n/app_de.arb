@@ -10,6 +10,7 @@
   "commonClear": "Löschen",
   "commonClearAll": "Alles löschen",
   "commonDone": "Fertig",
+  "commonRetry": "Erneut versuchen",
   "commonReadingFile": "Datei wird gelesen…",
   "commonProcessing": "Wird verarbeitet…",
   "commonProcessingPercent": "{percent}% verarbeitet…",
@@ -318,6 +319,8 @@
     }
   },
   "webmExportSingle": "WebM exportieren",
+  "webmCheckAv1Again": "AV1 erneut prüfen",
+  "webmCheckingAv1": "AV1 wird geprüft…",
   "recordAppBarTitle": "Bildschirmaufnahme",
   "recordFailedToLoad": "Bildschirmaufnahme konnte nicht geladen werden: {error}",
   "@recordFailedToLoad": {

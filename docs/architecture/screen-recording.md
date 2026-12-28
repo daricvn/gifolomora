@@ -6,6 +6,8 @@ Screen Record runs only on Windows. Dart orchestration lives in `lib/features/sc
 
 `FfmpegCommand.screenCapture` uses FFmpeg `gdigrab` through `gm_shim.dll`; recorder has dedicated workers outside conversion pool. Pause/resume records separate MKV segments because FFmpeg has no pause operation. Stop cancels cleanly; concat-demuxer stream-copy joins segments. FFmpeg and controller enforce 10-minute cap.
 
+If a recording worker exits unexpectedly, the recorder stops audio capture and attempts to recover usable footage. Gifolomora explains the interruption and opens recovered footage in Video Studio when available.
+
 Optional microphone capture uses `dshow`. FFmpeg has no WASAPI input on Windows, so `windows/runner/audio_loopback.cpp` captures system audio to WAV per segment; finalization muxes it with video and optional microphone audio.
 
 ## Control and native UI

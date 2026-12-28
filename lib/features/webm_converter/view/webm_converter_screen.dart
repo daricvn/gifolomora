@@ -121,7 +121,11 @@ class WebmConverterScreen extends ConsumerWidget {
             const SizedBox(height: 12),
             ...state.items.map((item) => Padding(
                   padding: const EdgeInsets.only(bottom: 8),
-                  child: _FileRow(item: item, onRemove: () => ctrl.removeItem(item.id)),
+                  child: _FileRow(
+                    item: item,
+                    onRemove: () => ctrl.removeItem(item.id),
+                    onRetry: state.isProcessing ? null : () => ctrl.retryItem(item.id),
+                  ),
                 )),
             const SizedBox(height: 12),
             _ConvertButton(
@@ -194,11 +198,11 @@ class _OptionsCard extends StatelessWidget {
                 child: _Chip(
                   label: l10n.webmVp9,
                   subtitle: l10n.webmVp9Sub,
-                  selected: !state.av1,
+                  selected: !state.av1 || state.av1Supported != true,
                   onTap: () => ctrl.setAv1(false),
                 ),
               ),
-              if (state.av1Supported) ...[
+              if (state.av1Supported == true) ...[
                 const SizedBox(width: 10),
                 Expanded(
                   child: _Chip(
@@ -212,6 +216,22 @@ class _OptionsCard extends StatelessWidget {
               ],
             ],
           ),
+          if (state.av1Supported == null) ...[
+            const SizedBox(height: 6),
+            TextButton.icon(
+              onPressed: state.av1CheckRunning ? null : ctrl.retryAv1Check,
+              icon: state.av1CheckRunning
+                  ? const SizedBox(
+                      width: 14,
+                      height: 14,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Icon(Icons.refresh_rounded, size: 16),
+              label: Text(state.av1CheckRunning
+                  ? l10n.webmCheckingAv1
+                  : l10n.webmCheckAv1Again),
+            ),
+          ],
           const Divider(color: AppColors.glassStroke, height: 24),
           OptionSlider(
             label: l10n.webmQualityLabel,
@@ -403,9 +423,10 @@ class _OverallProgressCard extends StatelessWidget {
 }
 
 class _FileRow extends StatelessWidget {
-  const _FileRow({required this.item, required this.onRemove});
+  const _FileRow({required this.item, required this.onRemove, required this.onRetry});
   final WebmItem item;
   final VoidCallback onRemove;
+  final VoidCallback? onRetry;
 
   @override
   Widget build(BuildContext context) {
@@ -491,6 +512,10 @@ class _FileRow extends StatelessWidget {
             const SizedBox(height: 6),
             Text(item.error ?? l10n.webmConversionFailed,
                 style: const TextStyle(color: Colors.redAccent, fontSize: 11)),
+            TextButton(
+              onPressed: onRetry,
+              child: Text(l10n.commonRetry),
+            ),
           ],
         ],
       ),

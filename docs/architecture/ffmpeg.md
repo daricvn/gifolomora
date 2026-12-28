@@ -8,6 +8,8 @@ Backend contract covers execute, probe, encoder capability checks, cancel, and d
 
 `FfmpegDllBackend` launches hidden worker mode through `GmWorker`; each operation gets isolated process. Windows Job Object ties worker lifetime to parent. Cancellation signals worker; worker crash cannot corrupt app process. Progress comes from temp file because `-progress pipe:1` is redirected there.
 
+Worker marks readiness just before entering FFmpeg. Transient launch errors and crashes before readiness get one silent retry. A crash after readiness fails the current operation, and export controls retain the input and settings for a manual retry. App messages describe the interruption. Windows exit codes and FFmpeg diagnostics stay in logs. A failed AV1 capability check is left uncached so users can retry it in WebM Converter without resetting the batch.
+
 `scripts/build_ffmpeg_shim.ps1` builds shim and FFmpeg libraries; runtime DLLs sit beside executable and stay uncommitted. FFmpeg uses explicit feature set; missing codec or filter can return normal FFmpeg error. Diagnose failures from full FFmpeg `-report` log; shim log buffer is limited. Enable `drawtext`, codecs, and muxers used by app commands in native build.
 
 ## Commands and models

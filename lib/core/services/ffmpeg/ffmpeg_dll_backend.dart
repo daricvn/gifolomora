@@ -173,7 +173,9 @@ class FfmpegDllBackend implements FfmpegBackend {
         );
       }
 
-      if (result.rc == crashExitCode && result.isolated) {
+      if ((result.rc == crashExitCode ||
+              result.rc == gmWorkerStartupCrashExitCode) &&
+          result.isolated) {
         Log.e(
           _tag,
           'session $sessionId: isolated FFmpeg worker failed\n${result.logs}',
@@ -188,13 +190,13 @@ class FfmpegDllBackend implements FfmpegBackend {
         }
         return const Err(FfmpegError.cancelled());
       }
-      if (result.rc == crashExitCode && result.isolated) {
+      if ((result.rc == crashExitCode ||
+              result.rc == gmWorkerStartupCrashExitCode) &&
+          result.isolated) {
         if (canDeleteOutput) await _deletePartialOutput(outputFile);
         return Err(
           FfmpegError(
-            message: result.logs.isEmpty
-                ? 'FFmpeg worker crashed'
-                : result.logs,
+            message: gmWorkerFailureMessage(result.rc)!,
             exitCode: result.rc,
             stderr: result.logs,
           ),
@@ -206,9 +208,7 @@ class FfmpegDllBackend implements FfmpegBackend {
         Log.e(_tag, 'session $sessionId: ${result.logs}');
         return Err(
           FfmpegError(
-            message: result.logs.isEmpty
-                ? 'FFmpeg worker could not load the native engine'
-                : result.logs,
+            message: gmWorkerFailureMessage(result.rc)!,
             exitCode: result.rc,
             stderr: result.logs,
           ),
@@ -232,7 +232,12 @@ class FfmpegDllBackend implements FfmpegBackend {
       if (_cancelRequested.contains(sessionId)) {
         return const Err(FfmpegError.cancelled());
       }
-      return Err(FfmpegError(message: 'FFmpeg worker unavailable: $e'));
+      return Err(
+        FfmpegError(
+          message: gmWorkerFailureMessage(gmWorkerErrorExitCode)!,
+          exitCode: gmWorkerErrorExitCode,
+        ),
+      );
     } finally {
       tailTimer?.cancel();
       await tailInFlight; // don't delete under an open handle (Windows)
@@ -304,7 +309,7 @@ class FfmpegDllBackend implements FfmpegBackend {
           _shim!.supportsEncoder(encoderName));
     } catch (e) {
       Log.e(_tag, 'supportsEncoder($encoderName) failed', e);
-      return false;
+      rethrow;
     }
   }
 

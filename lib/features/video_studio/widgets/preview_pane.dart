@@ -43,9 +43,12 @@ class PreviewPane extends ConsumerStatefulWidget {
 }
 
 class _PreviewPaneState extends ConsumerState<PreviewPane> {
-  // Preview zoom: null = Fit to window; otherwise a video-px scale. Defaults
-  // to 100% (not Fit) so the initial preview shows true pixel size.
-  double? _zoom = 1.0;
+  static const _initialZoomInset = 8.0;
+
+  // Preview zoom: null = Fit to window; otherwise a video-px scale.
+  double? _zoom;
+  bool _zoomInitialized = false;
+  bool _dockLaidOut = false;
   // Hold-to-peek: true while the compare button is pressed.
   bool _comparing = false;
   // Pan offset for the preview when zoomed past the pane. Owned so it can be
@@ -59,6 +62,23 @@ class _PreviewPaneState extends ConsumerState<PreviewPane> {
   final Map<int, Offset> _zoomPointers = {};
   double? _pinchStartDistance;
   double? _pinchStartZoom;
+
+  @override
+  void initState() {
+    super.initState();
+    // The dock reports its height after layout. Choose the initial zoom on
+    // the next build, with that height available.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) setState(() => _dockLaidOut = true);
+    });
+  }
+
+  void _setZoom(double? zoom) {
+    setState(() {
+      _zoom = zoom;
+      _zoomInitialized = true;
+    });
+  }
 
   @override
   void dispose() {
@@ -115,12 +135,20 @@ class _PreviewPaneState extends ConsumerState<PreviewPane> {
             1.0,
             constraints.maxHeight - dockH,
           );
+          final hasFrameSize = baseW > 0 && baseH > 0;
           double fitScale = 1.0;
-          if (baseW > 0 && baseH > 0) {
+          if (hasFrameSize) {
             fitScale = math.min(
               constraints.maxWidth / baseW,
               visibleH / baseH,
             );
+            if (!_zoomInitialized && _dockLaidOut) {
+              final fitsAtActualSize =
+                  baseW + 2 * _initialZoomInset <= constraints.maxWidth &&
+                  baseH + 2 * _initialZoomInset <= visibleH;
+              _zoom = fitsAtActualSize ? 1.0 : null;
+              _zoomInitialized = true;
+            }
           }
 
           // output-px -> logical-px scale for the rendered preview.
@@ -129,7 +157,7 @@ class _PreviewPaneState extends ConsumerState<PreviewPane> {
 
           double renderW = constraints.maxWidth;
           double renderH = constraints.maxHeight;
-          if (baseW > 0 && baseH > 0) {
+          if (hasFrameSize) {
             renderW = baseW * renderScale;
             renderH = baseH * renderScale;
           }
@@ -405,7 +433,7 @@ class _PreviewPaneState extends ConsumerState<PreviewPane> {
               final next = snapZoom(
                 current - event.scrollDelta.dy * 0.0015,
               );
-              setState(() => _zoom = next);
+              _setZoom(next);
             },
             onPointerDown: (event) {
               _zoomPointers[event.pointer] = event.position;
@@ -431,7 +459,7 @@ class _PreviewPaneState extends ConsumerState<PreviewPane> {
                 final next = snapZoom(
                   startZoom * dist / startDist,
                 );
-                setState(() => _zoom = next);
+                _setZoom(next);
               }
             },
             onPointerUp: (event) {
@@ -467,7 +495,7 @@ class _PreviewPaneState extends ConsumerState<PreviewPane> {
                 right: 8,
                 child: ZoomControl(
                   zoom: _zoom,
-                  onChanged: (v) => setState(() => _zoom = v),
+                  onChanged: _setZoom,
                 ),
               ),
             ],

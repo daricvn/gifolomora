@@ -180,6 +180,7 @@ extern "C" __declspec(dllexport) void* gm_worker_start(
 
   *reinterpret_cast<uint32_t*>(worker->view) = length;
   *reinterpret_cast<uint32_t*>(worker->view + sizeof(uint32_t)) = 0;
+  *reinterpret_cast<uint32_t*>(worker->view + 2 * sizeof(uint32_t)) = 0;
   if (length != 0) memcpy(worker->view + kHeaderSize, request, length);
 
   worker->cancel_event = CreateEventW(&inheritable, TRUE, FALSE, nullptr);
@@ -212,12 +213,13 @@ fail: {
 
 extern "C" __declspec(dllexport) int32_t gm_worker_poll(
     void* opaque_worker, uint32_t* exit_code, const uint8_t** response,
-    uint32_t* response_length) {
+    uint32_t* response_length, uint32_t* ready) {
   if (exit_code != nullptr) *exit_code = ERROR_INVALID_PARAMETER;
   if (response != nullptr) *response = nullptr;
   if (response_length != nullptr) *response_length = 0;
+  if (ready != nullptr) *ready = 0;
   if (opaque_worker == nullptr || exit_code == nullptr || response == nullptr ||
-      response_length == nullptr) {
+      response_length == nullptr || ready == nullptr) {
     SetLastError(ERROR_INVALID_PARAMETER);
     return -1;
   }
@@ -239,6 +241,9 @@ extern "C" __declspec(dllexport) int32_t gm_worker_poll(
     return -1;
   }
   *exit_code = code;
+  *ready = static_cast<uint32_t>(InterlockedCompareExchange(
+      reinterpret_cast<volatile LONG*>(worker->view + 2 * sizeof(uint32_t)),
+      0, 0));
   uint32_t length = *reinterpret_cast<uint32_t*>(worker->view + sizeof(uint32_t));
   if (length > kResponseLimit || kHeaderSize + length > worker->view_size) {
     *exit_code = ERROR_INVALID_DATA;

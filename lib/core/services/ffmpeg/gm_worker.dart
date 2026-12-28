@@ -19,12 +19,14 @@ typedef _PollNative =
       Pointer<Uint32>,
       Pointer<Pointer<Uint8>>,
       Pointer<Uint32>,
+      Pointer<Uint32>,
     );
 typedef _PollDart =
     int Function(
       Pointer<Void>,
       Pointer<Uint32>,
       Pointer<Pointer<Uint8>>,
+      Pointer<Uint32>,
       Pointer<Uint32>,
     );
 typedef _SignalNative = Uint32 Function(Pointer<Void>);
@@ -44,13 +46,22 @@ class _Reply {
   _Reply.fromBytes(Uint8List bytes)
     : rc = ByteData.sublistView(bytes).getInt32(0, Endian.little),
       payload = Uint8List.sublistView(bytes, 4),
-      diagnostic = '';
+      diagnostic = '',
+      retryableStartupCrash = false;
 
-  const _Reply.failure(this.rc, [this.diagnostic = '']) : payload = null;
+  const _Reply.startupCrash(this.diagnostic)
+    : rc = gmWorkerStartupCrashExitCode,
+      payload = null,
+      retryableStartupCrash = true;
+
+  const _Reply.failure(this.rc, [this.diagnostic = ''])
+    : payload = null,
+      retryableStartupCrash = false;
 
   final int rc;
   final Uint8List? payload;
   final String diagnostic;
+  final bool retryableStartupCrash;
 
   String get text {
     final bytes = payload;
@@ -71,6 +82,8 @@ class GmWorker {
   static int _nextQueryId = -1;
   static final Set<GmWorker> _active = {};
   final Map<int, _WorkerProcess> _processes = {};
+  final Set<int> _pendingIds = {};
+  final Set<int> _cancelledIds = {};
 
   /// Returns false if Windows has not confirmed exit within the shutdown
   /// budget. App exit still closes job handles. Skip the temp wipe in that case.
@@ -139,20 +152,30 @@ class GmWorker {
     final bytes = reply.payload;
     if (reply.rc != 0 || bytes == null || bytes.length != 4) {
       _logQueryFailure('supportsEncoder($name)', reply);
-      return false;
+      final message = gmWorkerFailureMessage(reply.rc);
+      if (message != null) throw StateError(message);
+      if (reply.rc != 0) {
+        throw StateError('FFmpeg worker encoder check failed.');
+      }
+      throw StateError('FFmpeg worker returned an invalid encoder response.');
     }
     return ByteData.sublistView(bytes).getInt32(0, Endian.little) != 0;
   }
 
   void _logQueryFailure(String query, _Reply reply) {
-    if (reply.rc == gmWorkerErrorExitCode || reply.rc == gmCrashExitCode) {
+    if (gmWorkerFailureMessage(reply.rc) != null) {
       Log.e(_tag, '$query failed: ${reply.text}');
     }
   }
 
   void cancel(int id) {
     final process = _processes[id];
-    if (process == null || process.cancelTimer != null) return;
+    if (process == null) {
+      if (_pendingIds.contains(id)) _cancelledIds.add(id);
+      return;
+    }
+    _cancelledIds.add(id);
+    if (process.cancelTimer != null) return;
     final error = _cancel(process.handle);
     if (error != 0) Log.e(_tag, 'Could not cancel worker $id (Win32 $error)');
     process.cancelTimer = Timer(const Duration(milliseconds: 900), () {
@@ -171,35 +194,61 @@ class GmWorker {
     int sessionId = 0,
   }) async {
     if (_shuttingDown) return const _Reply.failure(gmForcedCancelExitCode);
+    _pendingIds.add(id);
     final bytes = _encodeRequest(operation, sessionId, [dllPath, ...args]);
     final request = calloc<Uint8>(bytes.length);
     final winError = calloc<Uint32>();
-    late final Pointer<Void> handle;
     try {
       request.asTypedList(bytes.length).setAll(0, bytes);
-      handle = _start(request, bytes.length, winError);
-      if (handle == nullptr) {
-        return _Reply.failure(
-          gmWorkerErrorExitCode,
-          'Could not start FFmpeg worker (Win32 ${winError.value}).',
-        );
+      var retried = false;
+      while (true) {
+        if (_shuttingDown || _cancelledIds.contains(id)) {
+          return const _Reply.failure(gmForcedCancelExitCode);
+        }
+        winError.value = 0;
+        final handle = _start(request, bytes.length, winError);
+        if (handle == nullptr) {
+          final error = winError.value;
+          if (!retried && !_shuttingDown && !_cancelledIds.contains(id) &&
+              _isTransientLaunchError(error)) {
+            Log.e(_tag, 'Transient worker launch failure (Win32 $error); retrying once.');
+            retried = true;
+            await Future<void>.delayed(const Duration(milliseconds: 60));
+            continue;
+          }
+          return _Reply.failure(
+            gmWorkerErrorExitCode,
+            'Could not start FFmpeg worker (Win32 $error).',
+          );
+        }
+        final reply = await _wait(id, _WorkerProcess(handle));
+        if (reply.retryableStartupCrash && !retried && !_shuttingDown &&
+            !_cancelledIds.contains(id)) {
+          Log.e(_tag, 'Worker startup failed; retrying once: ${reply.text}');
+          retried = true;
+          await Future<void>.delayed(const Duration(milliseconds: 60));
+          continue;
+        }
+        return reply;
       }
     } finally {
       calloc.free(request);
       calloc.free(winError);
+      _pendingIds.remove(id);
+      _cancelledIds.remove(id);
     }
-    return _wait(id, _WorkerProcess(handle));
   }
 
   Future<_Reply> _wait(int id, _WorkerProcess process) async {
     _active.add(this);
     _processes[id] = process;
     final code = calloc<Uint32>();
+    final ready = calloc<Uint32>();
     final response = calloc<Pointer<Uint8>>();
     final length = calloc<Uint32>();
     try {
       while (true) {
-        final status = _poll(process.handle, code, response, length);
+        final status = _poll(process.handle, code, response, length, ready);
         if (status == 0) {
           await Future<void>.delayed(const Duration(milliseconds: 20));
           continue;
@@ -215,6 +264,11 @@ class GmWorker {
             return const _Reply.failure(gmForcedCancelExitCode);
           }
           final hex = code.value.toRadixString(16).padLeft(8, '0');
+          if (ready.value == 0) {
+            return _Reply.startupCrash(
+              'FFmpeg worker exited during startup (Windows exit code 0x$hex).',
+            );
+          }
           return _Reply.failure(
             gmCrashExitCode,
             'FFmpeg worker exited without a response (Windows exit code 0x$hex).',
@@ -231,10 +285,21 @@ class GmWorker {
       if (_processes.isEmpty) _active.remove(this);
       _close(process.handle);
       calloc.free(code);
+      calloc.free(ready);
       calloc.free(response);
       calloc.free(length);
     }
   }
+
+  // Windows resource contention can briefly prevent CreateProcess/job setup.
+  // Keep this list narrow: path, image, and permission errors are permanent.
+  static bool _isTransientLaunchError(int error) => const {
+    8, // ERROR_NOT_ENOUGH_MEMORY
+    14, // ERROR_OUTOFMEMORY
+    170, // ERROR_BUSY
+    1237, // ERROR_RETRY
+    1455, // ERROR_COMMITMENT_LIMIT
+  }.contains(error);
 
   // Binary request consumed by RunFfmpegWorker. Strings are length-prefixed
   // UTF-8 so filter arguments and paths never pass through a command shell.

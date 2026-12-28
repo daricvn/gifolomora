@@ -84,6 +84,7 @@ class ActionBar extends StatelessWidget {
             tooltip: l10n.commonExportGif,
             onTap: () async {
               final ok = await ctrl.exportGif();
+              if (!ok && ctrl.canRetryExport) return;
               toast(ok ? l10n.studioGifSaved : l10n.commonExportCancelled);
             },
           ),
@@ -121,6 +122,7 @@ class ActionBar extends StatelessWidget {
             if (format == null) return;
             await ctrl.setLastExportFormat(format);
             final ok = await ctrl.exportVideo(format: format);
+            if (!ok && ctrl.canRetryExport) return;
             toast(
               ok
                   ? (format == ExportVideoFormat.webm

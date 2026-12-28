@@ -39,6 +39,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get commonDone => '完成';
 
   @override
+  String get commonRetry => '重试';
+
+  @override
   String get commonReadingFile => '正在读取文件…';
 
   @override
@@ -556,6 +559,12 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get webmExportSingle => '导出 WebM';
+
+  @override
+  String get webmCheckAv1Again => '重新检查 AV1';
+
+  @override
+  String get webmCheckingAv1 => '正在检查 AV1…';
 
   @override
   String get recordAppBarTitle => '屏幕录制';

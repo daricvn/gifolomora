@@ -40,6 +40,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get commonDone => 'Done';
 
   @override
+  String get commonRetry => 'Retry';
+
+  @override
   String get commonReadingFile => 'Reading file…';
 
   @override
@@ -567,6 +570,12 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get webmExportSingle => 'Export WebM';
+
+  @override
+  String get webmCheckAv1Again => 'Check AV1 again';
+
+  @override
+  String get webmCheckingAv1 => 'Checking AV1…';
 
   @override
   String get recordAppBarTitle => 'Screen Record';

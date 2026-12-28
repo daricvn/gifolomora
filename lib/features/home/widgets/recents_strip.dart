@@ -11,7 +11,14 @@ import '../../../core/widgets/glass/glass_container.dart';
 import '../../../l10n/app_localizations.dart';
 
 class RecentsStrip extends ConsumerWidget {
-  const RecentsStrip({super.key});
+  const RecentsStrip({
+    super.key,
+    this.horizontalPadding = 16,
+    this.topSpacing = 28,
+  });
+
+  final double horizontalPadding;
+  final double topSpacing;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -24,7 +31,7 @@ class RecentsStrip extends ConsumerWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 28, 4, 14),
+          padding: EdgeInsets.fromLTRB(horizontalPadding, topSpacing, 4, 14),
           child: SectionHeader(
             overline: l10n.homeRecentsOverline,
             title: l10n.homeRecentsTitle,
@@ -40,7 +47,7 @@ class RecentsStrip extends ConsumerWidget {
         SizedBox(
           height: 90,
           child: ListView.builder(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
+            padding: EdgeInsets.symmetric(horizontal: horizontalPadding),
             scrollDirection: Axis.horizontal,
             itemCount: recents.length,
             itemBuilder: (context, i) => Padding(

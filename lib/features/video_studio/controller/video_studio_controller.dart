@@ -1072,8 +1072,22 @@ class VideoStudioController extends AsyncNotifier<VideoStudioState> {
     );
   };
 
-  int _startJob(VideoStudioState s) {
+  Future<bool> Function()? _exportInProgress;
+  (VideoStudioState, Future<bool> Function())? _failedExport;
+
+  bool get canRetryExport =>
+      _failedExport != null && identical(state.valueOrNull, _failedExport!.$1);
+
+  Future<bool> retryExport() async {
+    final retry = _failedExport;
+    if (retry == null || !identical(state.valueOrNull, retry.$1)) return false;
+    return retry.$2();
+  }
+
+  int _startJob(VideoStudioState s, {Future<bool> Function()? retryExport}) {
     final job = ++_jobId;
+    _failedExport = null;
+    _exportInProgress = retryExport;
     state = AsyncData(
       s.copyWith(
         isProcessing: true,
@@ -1088,14 +1102,16 @@ class VideoStudioController extends AsyncNotifier<VideoStudioState> {
 
   void _finishJob({String? error}) {
     final s = state.valueOrNull!;
-    state = AsyncData(
-      s.copyWith(
-        isProcessing: false,
-        progress: null,
-        error: error,
-        editsApplied: s.editsApplied,
-      ),
+    final finished = s.copyWith(
+      isProcessing: false,
+      progress: null,
+      error: error,
+      editsApplied: s.editsApplied,
     );
+    final export = _exportInProgress;
+    _exportInProgress = null;
+    _failedExport = error != null && export != null ? (finished, export) : null;
+    state = AsyncData(finished);
   }
 
   Future<File?> _jobOutput(Result<File, FfmpegError> result, int job) =>
@@ -1106,7 +1122,9 @@ class VideoStudioController extends AsyncNotifier<VideoStudioState> {
           return null;
         },
         err: (error) async {
-          if (job == _jobId) _finishJob(error: error.message);
+          if (job == _jobId) {
+            _finishJob(error: error.cancelled ? null : error.message);
+          }
           return null;
         },
       );
@@ -1518,7 +1536,7 @@ class VideoStudioController extends AsyncNotifier<VideoStudioState> {
         if (saved != null) await _addRecent(saved);
         return saved != null;
       }
-      final job = _startJob(s);
+      final job = _startJob(s, retryExport: () => exportVideo(format: format));
       final result = await _ffmpeg.convertToWebm(
         input: s.sourceFile!,
         crf: 32,
@@ -1530,7 +1548,7 @@ class VideoStudioController extends AsyncNotifier<VideoStudioState> {
       return _saveVideoResult(result, job, webm: true);
     }
 
-    final job = _startJob(s);
+    final job = _startJob(s, retryExport: () => exportVideo(format: format));
 
     final c = _cropPixels(s);
     final t = _trimParams(s);
@@ -1604,7 +1622,7 @@ class VideoStudioController extends AsyncNotifier<VideoStudioState> {
       return saved != null;
     }
 
-    final job = _startJob(s);
+    final job = _startJob(s, retryExport: exportGif);
 
     final (workingFile, editDir) = await _runGifPipeline(s, job);
     if (workingFile == null) return false;

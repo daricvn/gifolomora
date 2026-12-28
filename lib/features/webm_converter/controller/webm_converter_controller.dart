@@ -105,7 +105,8 @@ class WebmConverterState {
     this.av1 = false,
     this.maxWidth,
     this.alpha = false,
-    this.av1Supported = false,
+    this.av1Supported,
+    this.av1CheckRunning = false,
     this.isProcessing = false,
     this.currentIndex = -1,
     this.error,
@@ -117,7 +118,8 @@ class WebmConverterState {
   final bool av1;
   final int? maxWidth; // null = Original
   final bool alpha; // gif transparency; forces vp9 when true
-  final bool av1Supported; // gated behind FfmpegService.supportsAv1()
+  final bool? av1Supported; // null while the availability check needs retry
+  final bool av1CheckRunning;
   final bool isProcessing;
   final int currentIndex;
   final String? error;
@@ -148,7 +150,8 @@ class WebmConverterState {
     bool? av1,
     Object? maxWidth = _s,
     bool? alpha,
-    bool? av1Supported,
+    Object? av1Supported = _s,
+    bool? av1CheckRunning,
     bool? isProcessing,
     int? currentIndex,
     Object? error = _s,
@@ -160,7 +163,10 @@ class WebmConverterState {
       av1: av1 ?? this.av1,
       maxWidth: identical(maxWidth, _s) ? this.maxWidth : maxWidth as int?,
       alpha: alpha ?? this.alpha,
-      av1Supported: av1Supported ?? this.av1Supported,
+      av1Supported: identical(av1Supported, _s)
+          ? this.av1Supported
+          : av1Supported as bool?,
+      av1CheckRunning: av1CheckRunning ?? this.av1CheckRunning,
       isProcessing: isProcessing ?? this.isProcessing,
       currentIndex: currentIndex ?? this.currentIndex,
       error: identical(error, _s) ? this.error : error as String?,
@@ -183,6 +189,7 @@ class WebmConverterController extends AsyncNotifier<WebmConverterState> {
   var _nextId = 0;
   bool _cancelRequested = false;
   String? _currentId;
+  var _av1CheckGeneration = 0;
 
   FfmpegService get ffmpegService => _ffmpeg;
 
@@ -191,6 +198,7 @@ class WebmConverterController extends AsyncNotifier<WebmConverterState> {
     _ffmpeg = ref.read(ffmpegServiceProvider);
     _export = ref.read(exportServiceProvider);
     ref.onDispose(() {
+      _av1CheckGeneration++;
       final s = state.valueOrNull;
       if (s == null) return;
       for (final i in s.items) {
@@ -200,16 +208,32 @@ class WebmConverterController extends AsyncNotifier<WebmConverterState> {
     });
     final prefs = await SharedPreferences.getInstance();
     final av1Supported = await _ffmpeg.supportsAv1();
+    final savedAv1 = prefs.getBool(_prefAv1) ?? false;
     return WebmConverterState(
       crf: prefs.getInt(_prefCrf) ?? 32,
       speed: WebmSpeed
           .values[(prefs.getInt(_prefSpeed) ?? WebmSpeed.balanced.index)
               .clamp(0, WebmSpeed.values.length - 1)],
-      av1: (prefs.getBool(_prefAv1) ?? false) && av1Supported,
+      av1: savedAv1 && av1Supported != false,
       maxWidth: prefs.getInt(_prefMaxWidth) == 0 ? null : prefs.getInt(_prefMaxWidth),
       alpha: prefs.getBool(_prefAlpha) ?? false,
       av1Supported: av1Supported,
     );
+  }
+
+  Future<void> retryAv1Check() async {
+    final s = state.valueOrNull;
+    if (s == null || s.av1Supported != null || s.av1CheckRunning) return;
+    final generation = ++_av1CheckGeneration;
+    state = AsyncData(s.copyWith(av1CheckRunning: true));
+    final supported = await _ffmpeg.supportsAv1();
+    if (generation != _av1CheckGeneration) return;
+    final latest = state.valueOrNull;
+    if (latest == null) return;
+    state = AsyncData(latest.copyWith(
+      av1Supported: supported,
+      av1CheckRunning: false,
+    ));
   }
 
   Future<void> _persist() async {
@@ -310,7 +334,7 @@ class WebmConverterController extends AsyncNotifier<WebmConverterState> {
 
   void setAv1(bool v) {
     final s = state.valueOrNull ?? const WebmConverterState();
-    if (v && (!s.av1Supported || s.alpha)) return;
+    if (v && (s.av1Supported != true || s.alpha)) return;
     state = AsyncData(s.copyWith(av1: v, items: _resetDoneOutputs(s.items)));
     _persist();
   }
@@ -333,12 +357,18 @@ class WebmConverterController extends AsyncNotifier<WebmConverterState> {
     _persist();
   }
 
-  Future<void> convertAll() async {
+  Future<void> convertAll() => _convert();
+
+  Future<void> retryItem(String id) => _convert(retryId: id);
+
+  Future<void> _convert({String? retryId}) async {
     final s0 = state.valueOrNull;
     if (s0 == null || s0.isProcessing) return;
     _cancelRequested = false;
     final ids = s0.items
-        .where((i) => i.status == WebmItemStatus.queued)
+        .where((i) => retryId == null
+            ? i.status == WebmItemStatus.queued
+            : i.id == retryId && i.status == WebmItemStatus.error)
         .map((i) => i.id)
         .toList();
     if (ids.isEmpty) return;
@@ -346,7 +376,7 @@ class WebmConverterController extends AsyncNotifier<WebmConverterState> {
     final crf = s0.crf;
     final maxWidth = s0.maxWidth;
     final alphaOn = s0.alpha;
-    final av1 = s0.av1 && s0.av1Supported && !alphaOn;
+    final av1 = s0.av1 && s0.av1Supported == true && !alphaOn;
     final speed = s0.speed;
 
     state = AsyncData(s0.copyWith(isProcessing: true, error: null));
@@ -362,7 +392,7 @@ class WebmConverterController extends AsyncNotifier<WebmConverterState> {
       state = AsyncData(s.copyWith(currentIndex: idx));
       _currentId = id;
       _updateItem(id,
-          (i) => i.copyWith(status: WebmItemStatus.converting, progressFraction: 0));
+          (i) => i.copyWith(status: WebmItemStatus.converting, progressFraction: 0, error: null));
 
       final itemAlpha = alphaOn && item.isGif;
       final result = await _ffmpeg.convertToWebm(
@@ -394,7 +424,9 @@ class WebmConverterController extends AsyncNotifier<WebmConverterState> {
           _updateItem(
               id,
               (i) => i.copyWith(
-                  status: WebmItemStatus.error, error: e.message, progressFraction: 0));
+                  status: e.cancelled ? WebmItemStatus.queued : WebmItemStatus.error,
+                  error: e.cancelled ? null : e.message,
+                  progressFraction: 0));
         },
       );
     }

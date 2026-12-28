@@ -39,6 +39,9 @@ class AppLocalizationsJa extends AppLocalizations {
   String get commonDone => '完了';
 
   @override
+  String get commonRetry => '再試行';
+
+  @override
   String get commonReadingFile => 'ファイルを読み込み中…';
 
   @override
@@ -557,6 +560,12 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get webmExportSingle => 'WebMを書き出す';
+
+  @override
+  String get webmCheckAv1Again => 'AV1を再確認';
+
+  @override
+  String get webmCheckingAv1 => 'AV1を確認中…';
 
   @override
   String get recordAppBarTitle => '画面録画';

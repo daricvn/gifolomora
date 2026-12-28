@@ -166,6 +166,12 @@ abstract class AppLocalizations {
   /// **'Done'**
   String get commonDone;
 
+  /// No description provided for @commonRetry.
+  ///
+  /// In en, this message translates to:
+  /// **'Retry'**
+  String get commonRetry;
+
   /// No description provided for @commonReadingFile.
   ///
   /// In en, this message translates to:
@@ -1125,6 +1131,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Export WebM'**
   String get webmExportSingle;
+
+  /// No description provided for @webmCheckAv1Again.
+  ///
+  /// In en, this message translates to:
+  /// **'Check AV1 again'**
+  String get webmCheckAv1Again;
+
+  /// No description provided for @webmCheckingAv1.
+  ///
+  /// In en, this message translates to:
+  /// **'Checking AV1…'**
+  String get webmCheckingAv1;
 
   /// No description provided for @recordAppBarTitle.
   ///

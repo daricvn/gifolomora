@@ -2,15 +2,22 @@ import 'package:flutter/material.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/widgets/glass/glass_card.dart';
 import '../data/tool_catalog.dart';
+import 'tool_card.dart' show WideToolCard;
 
 /// Large, horizontal hero card for primary "Create" tools. Carries an accent
 /// wash and a leading gradient icon tile so the entry points read as the
 /// headline actions, distinct from the compact refine grid.
 class FeaturedToolCard extends StatefulWidget {
-  const FeaturedToolCard({super.key, required this.entry, required this.onTap});
+  const FeaturedToolCard({
+    super.key,
+    required this.entry,
+    required this.onTap,
+    this.wide = false,
+  });
 
   final ToolEntry entry;
   final VoidCallback onTap;
+  final bool wide;
 
   @override
   State<FeaturedToolCard> createState() => _FeaturedToolCardState();
@@ -22,6 +29,9 @@ class _FeaturedToolCardState extends State<FeaturedToolCard> {
   @override
   Widget build(BuildContext context) {
     final entry = widget.entry;
+    if (widget.wide) {
+      return WideToolCard(entry: entry, onTap: widget.onTap, featured: true);
+    }
     return GlassCard(
       onTap: widget.onTap,
       padding: const EdgeInsets.all(18),
@@ -115,10 +125,7 @@ class _IconTile extends StatelessWidget {
         gradient: LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: [
-            color.withValues(alpha: 0.95),
-            color.withValues(alpha: 0.6),
-          ],
+          colors: [color.withValues(alpha: 0.95), color.withValues(alpha: 0.6)],
         ),
         boxShadow: [
           BoxShadow(

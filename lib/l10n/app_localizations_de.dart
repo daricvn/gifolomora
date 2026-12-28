@@ -40,6 +40,9 @@ class AppLocalizationsDe extends AppLocalizations {
   String get commonDone => 'Fertig';
 
   @override
+  String get commonRetry => 'Erneut versuchen';
+
+  @override
   String get commonReadingFile => 'Datei wird gelesen…';
 
   @override
@@ -574,6 +577,12 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get webmExportSingle => 'WebM exportieren';
+
+  @override
+  String get webmCheckAv1Again => 'AV1 erneut prüfen';
+
+  @override
+  String get webmCheckingAv1 => 'AV1 wird geprüft…';
 
   @override
   String get recordAppBarTitle => 'Bildschirmaufnahme';

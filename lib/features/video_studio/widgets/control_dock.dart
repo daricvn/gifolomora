@@ -76,7 +76,10 @@ class ControlDock extends StatelessWidget {
                 ),
                 if (state.error != null) ...[
                   const SizedBox(height: 10),
-                  ErrorCard(message: state.error!),
+                  ErrorCard(
+                    message: state.error!,
+                    onRetry: ctrl.canRetryExport ? ctrl.retryExport : null,
+                  ),
                 ],
                 const SizedBox(height: 12),
                 ActionBar(state: state, ctrl: ctrl, toast: toast),

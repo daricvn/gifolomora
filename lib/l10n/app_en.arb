@@ -12,6 +12,7 @@
   "commonClear": "Clear",
   "commonClearAll": "Clear all",
   "commonDone": "Done",
+  "commonRetry": "Retry",
   "commonReadingFile": "Reading file…",
   "commonProcessing": "Processing…",
   "commonProcessingPercent": "{percent}%  processing…",
@@ -201,6 +202,8 @@
   "webmExportAll": "Export all ({count})",
   "@webmExportAll": {"placeholders": {"count": {"type": "int"}}},
   "webmExportSingle": "Export WebM",
+  "webmCheckAv1Again": "Check AV1 again",
+  "webmCheckingAv1": "Checking AV1…",
 
   "recordAppBarTitle": "Screen Record",
   "recordFailedToLoad": "Failed to load Screen Record: {error}",

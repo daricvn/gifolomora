@@ -296,6 +296,8 @@ class _VideoStudioScreenState extends ConsumerState<VideoStudioScreen> {
         ),
         Expanded(
           child: Stack(
+            // Opening a file starts a fresh preview and dock measurement.
+            key: ObjectKey(state.originalFile ?? state.inputFile),
             children: [
               Positioned.fill(
                 child: Padding(

@@ -6,13 +6,22 @@ import '../data/tool_catalog.dart';
 /// Compact card for the "refine" grid. Lighter weight than [FeaturedToolCard]:
 /// a soft accent-tinted icon chip keeps these secondary to the hero row.
 class ToolCard extends StatelessWidget {
-  const ToolCard({super.key, required this.entry, required this.onTap});
+  const ToolCard({
+    super.key,
+    required this.entry,
+    required this.onTap,
+    this.wide = false,
+  });
 
   final ToolEntry entry;
   final VoidCallback onTap;
+  final bool wide;
 
   @override
   Widget build(BuildContext context) {
+    if (wide) {
+      return WideToolCard(entry: entry, onTap: onTap, featured: false);
+    }
     return GlassCard(
       onTap: onTap,
       padding: const EdgeInsets.all(16),
@@ -45,6 +54,169 @@ class ToolCard extends StatelessWidget {
             overflow: TextOverflow.ellipsis,
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// Shared horizontal treatment for wide home cards. Adapts to narrow grid
+/// columns and short rows while retaining full copy in a tooltip.
+class WideToolCard extends StatefulWidget {
+  const WideToolCard({
+    super.key,
+    required this.entry,
+    required this.onTap,
+    required this.featured,
+  });
+
+  final ToolEntry entry;
+  final VoidCallback onTap;
+  final bool featured;
+
+  @override
+  State<WideToolCard> createState() => _WideToolCardState();
+}
+
+class _WideToolCardState extends State<WideToolCard> {
+  bool _hovered = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final entry = widget.entry;
+    final description = entry.description(context);
+    return Tooltip(
+      message: description.isEmpty
+          ? entry.label(context)
+          : '${entry.label(context)}\n$description',
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final viewportWidth = MediaQuery.sizeOf(context).width;
+          final roomy = viewportWidth >= 1000 && constraints.maxHeight >= 88;
+          final showDescription =
+              viewportWidth >= 900 && constraints.maxHeight >= 92;
+          final iconSize = constraints.maxHeight < 96 ? 42.0 : 48.0;
+          return GlassCard(
+            onTap: widget.onTap,
+            padding: EdgeInsets.symmetric(
+              horizontal: constraints.maxWidth < 260 ? 12 : 16,
+              vertical: constraints.maxHeight < 96 ? 10 : 14,
+            ),
+            flat: true,
+            hoverAccent: entry.accentColor,
+            onHoverChanged: (hovered) => setState(() => _hovered = hovered),
+            child: Row(
+              children: [
+                _WideIconTile(
+                  icon: entry.icon,
+                  color: entry.accentColor,
+                  featured: widget.featured,
+                  size: iconSize,
+                ),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        entry.label(context),
+                        maxLines: showDescription ? 1 : 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: AppColors.textHi,
+                          fontSize: 15,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: -0.2,
+                        ),
+                      ),
+                      if (showDescription && description.isNotEmpty) ...[
+                        const SizedBox(height: 4),
+                        Text(
+                          description,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            color: AppColors.textLo,
+                            fontSize: 11.5,
+                            height: 1.3,
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+                if (roomy) ...[
+                  const SizedBox(width: 8),
+                  AnimatedSlide(
+                    duration: const Duration(milliseconds: 150),
+                    curve: Curves.easeOut,
+                    offset: _hovered ? const Offset(0.2, 0) : Offset.zero,
+                    child: Icon(
+                      Icons.chevron_right_rounded,
+                      size: 21,
+                      color: _hovered
+                          ? entry.accentColor
+                          : AppColors.textLo.withValues(alpha: 0.75),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _WideIconTile extends StatelessWidget {
+  const _WideIconTile({
+    required this.icon,
+    required this.color,
+    required this.featured,
+    required this.size,
+  });
+
+  final IconData icon;
+  final Color color;
+  final bool featured;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(12),
+        gradient: featured
+            ? LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [
+                  color.withValues(alpha: 0.95),
+                  color.withValues(alpha: 0.62),
+                ],
+              )
+            : null,
+        color: featured ? null : color.withValues(alpha: 0.14),
+        border: featured
+            ? null
+            : Border.all(color: color.withValues(alpha: 0.28)),
+        boxShadow: featured
+            ? [
+                BoxShadow(
+                  color: color.withValues(alpha: 0.24),
+                  blurRadius: 14,
+                  offset: const Offset(0, 4),
+                ),
+              ]
+            : null,
+      ),
+      child: Icon(
+        icon,
+        color: featured ? Colors.white : color,
+        size: size * 0.48,
       ),
     );
   }

@@ -40,6 +40,9 @@ class AppLocalizationsVi extends AppLocalizations {
   String get commonDone => 'Xong';
 
   @override
+  String get commonRetry => 'Thử lại';
+
+  @override
   String get commonReadingFile => 'Đang đọc tệp…';
 
   @override
@@ -569,6 +572,12 @@ class AppLocalizationsVi extends AppLocalizations {
 
   @override
   String get webmExportSingle => 'Xuất WebM';
+
+  @override
+  String get webmCheckAv1Again => 'Kiểm tra lại AV1';
+
+  @override
+  String get webmCheckingAv1 => 'Đang kiểm tra AV1…';
 
   @override
   String get recordAppBarTitle => 'Ghi màn hình';

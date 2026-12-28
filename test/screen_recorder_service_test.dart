@@ -191,7 +191,7 @@ void main() {
 
       expect(service.status, RecordStatus.idle);
       expect(errors, hasLength(1));
-      expect(errors.single, contains('gm_shim.dll'));
+      expect(errors.single, contains('Screen recording is unavailable'));
       service.dispose();
     });
   });
@@ -265,7 +265,7 @@ void main() {
 
       expect(service.status, RecordStatus.idle);
       expect(errors, hasLength(1));
-      expect(errors.single, contains('ffmpeg exit'));
+      expect(errors.single, contains('Screen recording engine crashed'));
       service.dispose();
     });
 

@@ -25,6 +25,7 @@ class RecordState {
     this.elapsed = Duration.zero,
     required this.settings,
     this.error,
+    this.errorIsInfo = false,
   });
 
   final List<RecordTarget> monitors;
@@ -34,6 +35,7 @@ class RecordState {
   final Duration elapsed;
   final RecordSettings settings;
   final String? error;
+  final bool errorIsInfo;
 
   bool get isRecording => status != RecordStatus.idle;
 
@@ -45,6 +47,7 @@ class RecordState {
     Duration? elapsed,
     RecordSettings? settings,
     Object? error = _s,
+    bool? errorIsInfo,
   }) =>
       RecordState(
         monitors: identical(monitors, _s)
@@ -59,6 +62,7 @@ class RecordState {
         elapsed: elapsed ?? this.elapsed,
         settings: settings ?? this.settings,
         error: identical(error, _s) ? this.error : error as String?,
+        errorIsInfo: errorIsInfo ?? this.errorIsInfo,
       );
 
   static const _s = Object();
@@ -169,8 +173,14 @@ class RecordController extends AsyncNotifier<RecordState> {
       }
       await _hideIndicator();
       final s = state.valueOrNull;
+      final userMessage = recovered != null
+          ? '$msg Recovered footage is opening in Video Studio.'
+          : '$msg No footage recovered. Try again.';
       if (s != null) {
-        state = AsyncData(s.copyWith(error: msg, status: RecordStatus.idle));
+        state = AsyncData(s.copyWith(
+            error: userMessage,
+            errorIsInfo: recovered != null,
+            status: RecordStatus.idle));
       }
       await _syncHotkeyRegistration();
       if (recovered != null) appRouter.go('/video-studio', extra: recovered);
@@ -380,6 +390,7 @@ class RecordController extends AsyncNotifier<RecordState> {
     }
     final monitor = s.selected!;
     _capStopIssued = false;
+    state = AsyncData(s.copyWith(error: null, errorIsInfo: false));
     try {
       await ref
           .read(recordSettingsServiceProvider)
@@ -415,7 +426,9 @@ class RecordController extends AsyncNotifier<RecordState> {
       // Record button appeared to do nothing at all.
       Log.e(_tag, 'startRecording failed', e, st);
       final cur = state.valueOrNull ?? s;
-      state = AsyncData(cur.copyWith(error: 'Could not start recording: $e'));
+      state = AsyncData(cur.copyWith(
+          error: 'Could not start recording. Check capture settings and try again.',
+          errorIsInfo: false));
     }
   }
 
@@ -431,7 +444,9 @@ class RecordController extends AsyncNotifier<RecordState> {
     } catch (e, st) {
       Log.e(_tag, 'togglePauseResume failed', e, st);
       final cur = state.valueOrNull ?? s;
-      state = AsyncData(cur.copyWith(error: 'Pause/resume failed: $e'));
+      state = AsyncData(cur.copyWith(
+          error: 'Could not change recording state. Try again or stop recording.',
+          errorIsInfo: false));
     }
   }
 
@@ -450,12 +465,21 @@ class RecordController extends AsyncNotifier<RecordState> {
     } catch (e, st) {
       Log.e(_tag, 'stopRecording failed', e, st);
       final cur = state.valueOrNull ?? s;
-      state = AsyncData(cur.copyWith(error: 'Could not finalize recording: $e'));
+      state = AsyncData(cur.copyWith(
+          error: 'Could not save the recording. Try recording again.',
+          errorIsInfo: false));
     } finally {
       // Crash-safe: the indicator is always hidden and hotkeys resynced
       // even if finalize (concat/mux) throws.
       await _hideIndicator();
       await _syncHotkeyRegistration();
+    }
+    final stopNotice = _recorder.takeStopNotice();
+    if (output != null && stopNotice != null) {
+      final cur = state.valueOrNull;
+      if (cur != null) {
+        state = AsyncData(cur.copyWith(error: stopNotice, errorIsInfo: true));
+      }
     }
     if (output != null) appRouter.go('/video-studio', extra: output);
   }

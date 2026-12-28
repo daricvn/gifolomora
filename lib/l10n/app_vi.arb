@@ -10,6 +10,7 @@
   "commonClear": "Xóa",
   "commonClearAll": "Xóa tất cả",
   "commonDone": "Xong",
+  "commonRetry": "Thử lại",
   "commonReadingFile": "Đang đọc tệp…",
   "commonProcessing": "Đang xử lý…",
   "commonProcessingPercent": "{percent}% đang xử lý…",
@@ -318,6 +319,8 @@
     }
   },
   "webmExportSingle": "Xuất WebM",
+  "webmCheckAv1Again": "Kiểm tra lại AV1",
+  "webmCheckingAv1": "Đang kiểm tra AV1…",
   "recordAppBarTitle": "Ghi màn hình",
   "recordFailedToLoad": "Không thể tải Ghi màn hình: {error}",
   "@recordFailedToLoad": {

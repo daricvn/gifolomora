@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../../core/services/record/screen_recorder_service.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_gradients.dart';
+import '../../../core/widgets/common/app_toast.dart';
 import '../../../core/widgets/common/gradient_scaffold.dart';
 import '../../../core/widgets/glass/glass_app_bar.dart';
 import '../../../core/widgets/glass/glass_container.dart';
@@ -48,6 +49,18 @@ class _ScreenRecordScreenState extends ConsumerState<ScreenRecordScreen> {
 
   @override
   Widget build(BuildContext context) {
+    ref.listen(recordControllerProvider, (previous, next) {
+      final oldState = previous?.valueOrNull;
+      final newState = next.valueOrNull;
+      final oldError = oldState?.error;
+      final newError = newState?.error;
+      if (!mounted || newError == null || newError == oldError) return;
+      if (newState?.errorIsInfo ?? false) {
+        AppToast.info(context, newError);
+      } else {
+        AppToast.error(context, newError);
+      }
+    });
     final asyncState = ref.watch(recordControllerProvider);
     final ctrl = ref.read(recordControllerProvider.notifier);
     final l10n = AppLocalizations.of(context)!;

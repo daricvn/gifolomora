@@ -90,6 +90,18 @@ const int gmForcedCancelExitCode = -1002;
 /// Worker startup, DLL loading, or request decoding failed.
 const int gmWorkerErrorExitCode = -1001;
 
+/// Worker process exited before validating its request and becoming ready.
+const int gmWorkerStartupCrashExitCode = -1003;
+
+/// Short user-facing transport/engine failure text. Raw details belong in logs.
+String? gmWorkerFailureMessage(int rc) => switch (rc) {
+  gmWorkerErrorExitCode => 'Media processing couldn’t start. Try again.',
+  gmWorkerStartupCrashExitCode =>
+    'Media processing stopped before it could start. Try again.',
+  gmCrashExitCode => 'Media processing stopped unexpectedly. Try again.',
+  _ => null,
+};
+
 /// Single counter shared by every gm_shim.dll consumer in the app
 /// (FfmpegDllBackend jobs and ScreenRecorderService segments alike) --
 /// session ids are a lookup key into gm_shim's fixed-size session table, so

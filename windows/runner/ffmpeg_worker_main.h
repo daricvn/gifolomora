@@ -7,9 +7,9 @@
 #include <vector>
 
 namespace ffmpeg_worker {
-// The mapping starts with two little-endian uint32_t values: request size and
-// response size. The shared payload begins immediately after those values.
-constexpr std::size_t kHeaderSize = 8;
+// Mapping starts with request size, response size, then a readiness marker.
+// The shared payload begins immediately after those three uint32_t values.
+constexpr std::size_t kHeaderSize = 12;
 constexpr std::size_t kResponseLimit = 65536;
 }  // namespace ffmpeg_worker
 

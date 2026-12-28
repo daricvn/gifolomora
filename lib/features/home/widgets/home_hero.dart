@@ -9,8 +9,7 @@ import '../../../l10n/app_localizations.dart';
 /// rectangular boundary disappears so it reads as part of the page, not a
 /// pasted-on image.
 class HomeHero extends StatelessWidget {
-  const HomeHero({super.key, required this.isWide});
-  final bool isWide;
+  const HomeHero({super.key});
 
   // Native banner aspect ratio (1023 x 415).
   static const double _bannerAspect = 1023 / 415;
@@ -20,34 +19,99 @@ class HomeHero extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.center,
       children: [
-        AspectRatio(
-          aspectRatio: _bannerAspect,
-          child: _DissolvedBanner(),
-        ),
-        if (Platform.isWindows) ...[
-          SizedBox(height: isWide ? 8 : 4),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(8),
-              color: Colors.white.withValues(alpha: 0.05),
-              border: Border.all(color: AppColors.glassStroke, width: 1),
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const Icon(Icons.file_upload_outlined,
-                    size: 16, color: AppColors.textLo),
-                const SizedBox(width: 8),
-                Text(
-                  AppLocalizations.of(context)!.homeDragDropHint,
-                  style: const TextStyle(color: AppColors.textLo, fontSize: 12.5),
-                ),
-              ],
+        LayoutBuilder(
+          builder: (context, constraints) => Align(
+            alignment: Alignment.center,
+            child: SizedBox(
+              width: constraints.maxWidth.clamp(0.0, 520.0),
+              child: AspectRatio(
+                aspectRatio: _bannerAspect,
+                child: _DissolvedBanner(),
+              ),
             ),
           ),
+        ),
+        if (Platform.isWindows) ...[
+          const SizedBox(height: 4),
+          const _DragDropHint(),
         ],
       ],
+    );
+  }
+}
+
+class HomeDropHint extends StatelessWidget {
+  const HomeDropHint({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 520),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(
+              Icons.file_upload_outlined,
+              size: 16,
+              color: AppColors.textLo,
+            ),
+            const SizedBox(width: 8),
+            Flexible(
+              child: Text(
+                AppLocalizations.of(context)!.homeDragDropHint,
+                textAlign: TextAlign.center,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(color: AppColors.textLo, fontSize: 12.5),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _DragDropHint extends StatelessWidget {
+  const _DragDropHint();
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, constraints) => ConstrainedBox(
+        constraints: BoxConstraints(maxWidth: constraints.maxWidth),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(8),
+            color: Colors.white.withValues(alpha: 0.05),
+            border: Border.all(color: AppColors.glassStroke, width: 1),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(
+                Icons.file_upload_outlined,
+                size: 16,
+                color: AppColors.textLo,
+              ),
+              const SizedBox(width: 8),
+              Flexible(
+                child: Text(
+                  AppLocalizations.of(context)!.homeDragDropHint,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: AppColors.textLo,
+                    fontSize: 12.5,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

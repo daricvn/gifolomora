@@ -152,6 +152,15 @@ class ScreenRecorderService {
 
   double? _syncOffsetSeconds;
   String? _cachedMicDeviceName;
+  String? _stopNotice;
+
+  /// Friendly note for UI after an ordinary Stop. Detailed worker output
+  /// stays in logs; callers consume this once after stop() completes.
+  String? takeStopNotice() {
+    final notice = _stopNotice;
+    _stopNotice = null;
+    return notice;
+  }
 
   Duration get elapsed =>
       _finishedElapsed +
@@ -190,8 +199,10 @@ class ScreenRecorderService {
     String? saveDirectory,
   }) async {
     if (_status != RecordStatus.idle) return;
+    _stopNotice = null;
     if (_engine == null) {
-      _errorController.add('FFmpeg engine unavailable (gm_shim.dll not found)');
+      _errorController.add(
+          'Screen recording is unavailable. Restart the app and try again.');
       return;
     }
     _monitor = monitor;
@@ -282,11 +293,15 @@ class ScreenRecorderService {
     if (_currentSessionId != sessionId) return; // a stale future, already superseded
     Log.e(_tag,
         'ffmpeg segment exited unexpectedly (rc=${result.rc})\n${result.logs}');
-    _handleSegmentDeath(
-      videoPath,
-      'Recording stopped unexpectedly (ffmpeg exit ${result.rc})',
-      requireFile: result.isolated,
-    );
+    final reason = switch (result.rc) {
+      gmWorkerErrorExitCode => 'Screen recording could not launch.',
+      gmWorkerStartupCrashExitCode =>
+        'Screen recording worker crashed during startup.',
+      gmCrashExitCode => 'Screen recording engine crashed.',
+      _ => gmWorkerFailureMessage(result.rc) ??
+          'The video capture process stopped unexpectedly.',
+    };
+    _handleSegmentDeath(videoPath, reason, requireFile: result.isolated);
   }
 
   // Both _onSegmentExit (via future.then) and _stopCurrentSegment (via await)
@@ -319,7 +334,8 @@ class ScreenRecorderService {
     if (_expectingExit) return;
     if (_currentSessionId != sessionId) return;
     Log.e(_tag, 'ffmpeg segment future threw', e, st);
-    _handleSegmentDeath(videoPath, 'Recording stopped unexpectedly ($e)',
+    _handleSegmentDeath(videoPath,
+        'Screen recording stopped unexpectedly. Try recording again.',
         requireFile: true);
   }
 
@@ -369,9 +385,15 @@ class ScreenRecorderService {
         _reportIfNativeFault(sessionId, result);
         if (result.rc == gmForcedCancelExitCode) {
           Log.e(_tag, 'FFmpeg recording worker $sessionId was forced to stop.');
+          _stopNotice =
+              'Recording stopped with some footage potentially incomplete.';
+        } else if (result.rc != 0 && result.rc != gmCancelledExitCode) {
+          _stopNotice = gmWorkerFailureMessage(result.rc) ??
+              'The video capture stopped before finishing.';
         }
       } catch (e, st) {
         Log.e(_tag, 'FFmpeg recording worker failed while stopping', e, st);
+        _stopNotice = 'The video capture stopped before finishing.';
       }
     }
     _currentSessionId = null;
@@ -500,14 +522,16 @@ class ScreenRecorderService {
   Future<void> _runFfmpeg(List<String> args) async {
     final engine = _engine;
     if (engine == null) {
-      throw StateError('FFmpeg engine unavailable (gm_shim.dll not found)');
+      throw StateError(
+          'Screen recording is unavailable. Restart the app and try again.');
     }
     final sessionId = GmSessionIds.allocate();
     final result = await engine.execute(sessionId, ['ffmpeg', ...args]);
     _reportIfNativeFault(sessionId, result);
     if (result.rc != 0) {
       Log.e(_tag, 'ffmpeg finalize step failed (rc=${result.rc}): ${result.logs}');
-      throw Exception('FFmpeg exited with code ${result.rc}: ${result.logs}');
+      throw Exception(gmWorkerFailureMessage(result.rc) ??
+          'Could not finish saving the recording. Try again.');
     }
   }
 

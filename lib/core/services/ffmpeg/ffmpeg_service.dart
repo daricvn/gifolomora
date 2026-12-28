@@ -12,6 +12,7 @@ import '../../../features/text_overlay/model/text_item.dart';
 import 'ffmpeg_backend.dart';
 import 'ffmpeg_command.dart';
 import 'ffmpeg_progress.dart';
+import 'gm_shim_ffi.dart' show gmWorkerFailureMessage;
 import 'video_encoder.dart';
 
 class FfmpegService {
@@ -108,8 +109,14 @@ class FfmpegService {
   /// One-time cached probe: does this platform's ffmpeg build carry
   /// libaom-av1? Upstream ffmpeg-kit Android builds never bundled it (dav1d
   /// is decode-only), so the AV1 chip stays hidden there.
-  Future<bool> supportsAv1() async =>
-      _supportsAv1 ??= await _backend.supportsEncoder('libaom-av1');
+  Future<bool?> supportsAv1() async {
+    try {
+      return _supportsAv1 ??= await _backend.supportsEncoder('libaom-av1');
+    } catch (error, stack) {
+      Log.e(_tag, 'Could not check AV1 encoder availability', error, stack);
+      return null;
+    }
+  }
 
   Future<Result<File, FfmpegError>> resizeGif({
     required File input,
@@ -488,6 +495,7 @@ class FfmpegService {
         );
         if (result.isOk ||
             result.error.cancelled ||
+            gmWorkerFailureMessage(result.error.exitCode ?? 0) != null ||
             i == candidates.length - 1) {
           return result;
         }

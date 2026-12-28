@@ -49,7 +49,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       // other tools. Lets the Start hotkey work without first opening
       // Screen Record.
       _recordController = ref.read(recordControllerProvider.notifier);
-      Future.microtask(() => _recordController?.enterHotkeyScope(_kHotkeyScope));
+      Future.microtask(
+        () => _recordController?.enterHotkeyScope(_kHotkeyScope),
+      );
     }
   }
 
@@ -82,12 +84,32 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     final width = MediaQuery.sizeOf(context).width;
-    final isWide = width > 700;
+    final height = MediaQuery.sizeOf(context).height;
+    final isWide = width >= 700;
+    final isDesktop = width >= 1100;
+    final isShortLandscape = isWide && height < 500;
     final topPad = MediaQuery.of(context).padding.top + 64 + 12;
 
-    final maxContentWidth = isWide ? 880.0 : double.infinity;
-    final featuredCols = isWide ? 2 : 1;
-    final refineCols = isWide ? 4 : 2;
+    final maxContentWidth = isWide ? 1520.0 : 960.0;
+    final gutter = isDesktop ? 32.0 : 16.0;
+    final createEntries = createTools;
+    const refineColumns = 2;
+    final gridSpacing = isShortLandscape ? 10.0 : 16.0;
+    final cardExtent = isShortLandscape
+        ? ((height - topPad - 72 - 2 * gridSpacing) / 3).clamp(72.0, 94.0)
+        : 120.0;
+    final createCardExtent = createEntries.length == 2
+        ? (cardExtent * 3 + gridSpacing) / 2
+        : cardExtent;
+    final recentsSliver = SliverToBoxAdapter(
+      child: Entrance(
+        delay: const Duration(milliseconds: 60),
+        child: RecentsStrip(
+          horizontalPadding: gutter,
+          topSpacing: isWide ? 20 : 28,
+        ),
+      ),
+    );
 
     return DropTarget(
       onDragEntered: (_) => setState(() => _isDragHovering = true),
@@ -103,14 +125,20 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           actions: [
             IconButton(
               onPressed: () => context.push('/settings'),
-              icon: const Icon(Icons.settings_outlined,
-                  color: AppColors.textLo, size: 22),
+              icon: const Icon(
+                Icons.settings_outlined,
+                color: AppColors.textLo,
+                size: 22,
+              ),
               tooltip: l10n.settingsTooltip,
             ),
             IconButton(
               onPressed: () => context.push('/about'),
-              icon: const Icon(Icons.info_outline_rounded,
-                  color: AppColors.textLo, size: 22),
+              icon: const Icon(
+                Icons.info_outline_rounded,
+                color: AppColors.textLo,
+                size: 22,
+              ),
               tooltip: l10n.aboutTooltip,
             ),
           ],
@@ -122,98 +150,99 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                 constraints: BoxConstraints(maxWidth: maxContentWidth),
                 child: CustomScrollView(
                   slivers: [
-                    SliverPadding(
-                      padding: EdgeInsets.fromLTRB(16, topPad, 16, 0),
-                      sliver: SliverToBoxAdapter(
-                        child: Entrance(child: HomeHero(isWide: isWide)),
+                    if (isWide)
+                      SliverPadding(
+                        padding: EdgeInsets.fromLTRB(gutter, topPad, gutter, 0),
+                        sliver: SliverToBoxAdapter(
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Expanded(
+                                flex: 1,
+                                child: _ToolSection(
+                                  key: const ValueKey('home-create-section'),
+                                  entries: createEntries,
+                                  columns: 1,
+                                  cardExtent: createCardExtent,
+                                  gridSpacing: gridSpacing,
+                                  title: l10n.homeSectionCreateTitle,
+                                  overline: l10n.homeSectionCreateOverline,
+                                  featured: true,
+                                  wideCards: true,
+                                  onToolTap: (entry) =>
+                                      context.push(entry.route),
+                                ),
+                              ),
+                              const SizedBox(width: 32),
+                              Expanded(
+                                flex: 2,
+                                child: _ToolSection(
+                                  key: const ValueKey('home-refine-section'),
+                                  entries: refineTools,
+                                  columns: refineColumns,
+                                  cardExtent: cardExtent,
+                                  gridSpacing: gridSpacing,
+                                  title: l10n.homeSectionRefineTitle,
+                                  overline: l10n.homeSectionRefineOverline,
+                                  featured: false,
+                                  wideCards: true,
+                                  onToolTap: (entry) =>
+                                      context.push(entry.route),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      )
+                    else
+                      SliverPadding(
+                        padding: EdgeInsets.fromLTRB(gutter, topPad, gutter, 0),
+                        sliver: SliverToBoxAdapter(
+                          child: const Entrance(child: HomeHero()),
+                        ),
                       ),
-                    ),
 
-                    // ── Recents ────────────────────────────────────────────
-                    const SliverToBoxAdapter(
-                      child: Entrance(
-                        delay: Duration(milliseconds: 60),
-                        child: RecentsStrip(),
+                    if (isWide && Platform.isWindows)
+                      SliverPadding(
+                        padding: EdgeInsets.fromLTRB(gutter, 18, gutter, 0),
+                        sliver: SliverToBoxAdapter(child: const HomeDropHint()),
                       ),
-                    ),
 
-                    // ── Create ─────────────────────────────────────────────
-                    SliverPadding(
-                      padding: const EdgeInsets.fromLTRB(16, 28, 16, 14),
-                      sliver: SliverToBoxAdapter(
-                        child: Entrance(
-                          delay: const Duration(milliseconds: 100),
-                          child: SectionHeader(
-                            overline: l10n.homeSectionCreateOverline,
-                            title: l10n.homeSectionCreateTitle,
+                    if (!isWide) recentsSliver,
+
+                    if (!isWide)
+                      SliverPadding(
+                        padding: EdgeInsets.fromLTRB(gutter, 24, gutter, 0),
+                        sliver: SliverToBoxAdapter(
+                          child: Column(
+                            children: [
+                              _ToolSection(
+                                key: const ValueKey('home-create-section'),
+                                entries: createEntries,
+                                columns: 1,
+                                cardExtent: 176,
+                                title: l10n.homeSectionCreateTitle,
+                                overline: l10n.homeSectionCreateOverline,
+                                featured: true,
+                                onToolTap: (entry) => context.push(entry.route),
+                              ),
+                              const SizedBox(height: 28),
+                              _ToolSection(
+                                key: const ValueKey('home-refine-section'),
+                                entries: refineTools,
+                                columns: 2,
+                                cardExtent: 176,
+                                title: l10n.homeSectionRefineTitle,
+                                overline: l10n.homeSectionRefineOverline,
+                                featured: false,
+                                onToolTap: (entry) => context.push(entry.route),
+                              ),
+                            ],
                           ),
                         ),
                       ),
-                    ),
-                    SliverPadding(
-                      padding: const EdgeInsets.symmetric(horizontal: 16),
-                      sliver: SliverGrid(
-                        gridDelegate:
-                            SliverGridDelegateWithFixedCrossAxisCount(
-                          crossAxisCount: featuredCols,
-                          mainAxisSpacing: 12,
-                          crossAxisSpacing: 12,
-                          mainAxisExtent: 118,
-                        ),
-                        delegate: SliverChildBuilderDelegate(
-                          (context, i) {
-                            final entry = createTools[i];
-                            return Entrance(
-                              delay: Duration(milliseconds: 140 + 50 * i),
-                              child: FeaturedToolCard(
-                                entry: entry,
-                                onTap: () => context.push(entry.route),
-                              ),
-                            );
-                          },
-                          childCount: createTools.length,
-                        ),
-                      ),
-                    ),
 
-                    // ── Refine ─────────────────────────────────────────────
-                    SliverPadding(
-                      padding: const EdgeInsets.fromLTRB(16, 28, 16, 14),
-                      sliver: SliverToBoxAdapter(
-                        child: Entrance(
-                          delay: const Duration(milliseconds: 200),
-                          child: SectionHeader(
-                            overline: l10n.homeSectionRefineOverline,
-                            title: l10n.homeSectionRefineTitle,
-                          ),
-                        ),
-                      ),
-                    ),
-                    SliverPadding(
-                      padding: const EdgeInsets.symmetric(horizontal: 16),
-                      sliver: SliverGrid(
-                        gridDelegate:
-                            SliverGridDelegateWithFixedCrossAxisCount(
-                          crossAxisCount: refineCols,
-                          mainAxisSpacing: 12,
-                          crossAxisSpacing: 12,
-                          childAspectRatio: isWide ? 1.05 : 0.92,
-                        ),
-                        delegate: SliverChildBuilderDelegate(
-                          (context, i) {
-                            final entry = refineTools[i];
-                            return Entrance(
-                              delay: Duration(milliseconds: 240 + 40 * i),
-                              child: ToolCard(
-                                entry: entry,
-                                onTap: () => context.push(entry.route),
-                              ),
-                            );
-                          },
-                          childCount: refineTools.length,
-                        ),
-                      ),
-                    ),
+                    if (isWide) recentsSliver,
 
                     const SliverPadding(padding: EdgeInsets.only(bottom: 28)),
                   ],
@@ -273,8 +302,11 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                         child: Column(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            const Icon(Icons.file_download_rounded,
-                                color: AppColors.accentB, size: 64),
+                            const Icon(
+                              Icons.file_download_rounded,
+                              color: AppColors.accentB,
+                              size: 64,
+                            ),
                             const SizedBox(height: 12),
                             Text(
                               l10n.homeDropVideoOrGif,
@@ -326,6 +358,69 @@ class _BrandLockup extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+class _ToolSection extends StatelessWidget {
+  const _ToolSection({
+    super.key,
+    required this.entries,
+    required this.columns,
+    required this.cardExtent,
+    required this.title,
+    required this.overline,
+    required this.featured,
+    required this.onToolTap,
+    this.gridSpacing = 16,
+    this.wideCards = false,
+  });
+
+  final List<ToolEntry> entries;
+  final int columns;
+  final double cardExtent;
+  final String title;
+  final String overline;
+  final bool featured;
+  final bool wideCards;
+  final ValueChanged<ToolEntry> onToolTap;
+  final double gridSpacing;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        SectionHeader(overline: overline, title: title),
+        const SizedBox(height: 14),
+        GridView.builder(
+          shrinkWrap: true,
+          primary: false,
+          physics: const NeverScrollableScrollPhysics(),
+          padding: EdgeInsets.zero,
+          itemCount: entries.length,
+          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+            crossAxisCount: columns,
+            mainAxisSpacing: gridSpacing,
+            crossAxisSpacing: gridSpacing,
+            mainAxisExtent: cardExtent,
+          ),
+          itemBuilder: (context, i) => Entrance(
+            delay: Duration(milliseconds: 180 + 35 * i),
+            child: featured
+                ? FeaturedToolCard(
+                    entry: entries[i],
+                    wide: wideCards,
+                    onTap: () => onToolTap(entries[i]),
+                  )
+                : ToolCard(
+                    entry: entries[i],
+                    wide: wideCards,
+                    onTap: () => onToolTap(entries[i]),
+                  ),
+          ),
+        ),
+      ],
     );
   }
 }

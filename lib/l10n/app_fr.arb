@@ -10,6 +10,7 @@
   "commonClear": "Effacer",
   "commonClearAll": "Tout effacer",
   "commonDone": "Terminé",
+  "commonRetry": "Réessayer",
   "commonReadingFile": "Lecture du fichier…",
   "commonProcessing": "Traitement…",
   "commonProcessingPercent": "{percent}% en cours…",
@@ -318,6 +319,8 @@
     }
   },
   "webmExportSingle": "Exporter en WebM",
+  "webmCheckAv1Again": "Vérifier AV1 à nouveau",
+  "webmCheckingAv1": "Vérification d’AV1…",
   "recordAppBarTitle": "Enregistrement d'écran",
   "recordFailedToLoad": "Impossible de charger l'enregistrement d'écran : {error}",
   "@recordFailedToLoad": {
