@@ -188,7 +188,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get toolTextOverlayDesc => '为任意 GIF 添加样式化字幕';
 
   @override
-  String get toolOptimizeLabel => '优化';
+  String get toolOptimizeLabel => '优化 GIF';
 
   @override
   String get toolOptimizeDesc => '压缩以获得最小文件大小';
@@ -1000,4 +1000,176 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get studioFormatWebmSubtitle => 'VP9 · 文件更小 · 适合网页';
+
+  @override
+  String get toolOptimizePng => '优化 PNG';
+
+  @override
+  String get toolOptimizePngDesc => '缩小 PNG 文件并保留透明度。';
+
+  @override
+  String get pngIntro => '缩小 PNG 文件，同时保留尺寸和透明度。未变小的文件会按原样复制。';
+
+  @override
+  String get pngChooseFiles => '选择文件';
+
+  @override
+  String get pngChooseFolder => '选择文件夹';
+
+  @override
+  String pngFolderSelection(Object count) {
+    return '文件夹：$count 个 PNG';
+  }
+
+  @override
+  String pngFileSelection(Object count) {
+    return '已选文件：$count';
+  }
+
+  @override
+  String get pngIncludeSubfolders => '包含子文件夹';
+
+  @override
+  String pngMoreFiles(Object count) {
+    return '还有 $count 个';
+  }
+
+  @override
+  String get pngVisualQuality => '画质';
+
+  @override
+  String get pngQualityHint => '均衡和最小可能略微改变颜色。无损模式保持像素不变。';
+
+  @override
+  String get pngLossless => '无损';
+
+  @override
+  String get pngBalanced => '均衡';
+
+  @override
+  String get pngSmallest => '最小';
+
+  @override
+  String get pngProcessingTime => '处理速度';
+
+  @override
+  String get pngFast => '快速';
+
+  @override
+  String get pngThorough => '精细';
+
+  @override
+  String get pngSaveOptimized => '优化并另存为';
+
+  @override
+  String get pngOptimizeFiles => '优化 PNG';
+
+  @override
+  String pngProgress(Object done, Object total) {
+    return '已完成 $done/$total';
+  }
+
+  @override
+  String pngProcessingFile(Object name) {
+    return '正在处理 $name';
+  }
+
+  @override
+  String get pngCancelling => '正在取消…';
+
+  @override
+  String get pngErrorAnimated => '不支持动态 PNG；动画未被修改。';
+
+  @override
+  String get pngErrorInvalid => 'PNG 文件无效或已损坏。';
+
+  @override
+  String get pngErrorTooLarge => '图像超过支持的大小限制。';
+
+  @override
+  String get pngErrorAccess => '无法访问此文件或文件夹。';
+
+  @override
+  String get pngResultsTitle => '优化结果';
+
+  @override
+  String pngTotals(Object input, Object written) {
+    return '总计：$input → $written';
+  }
+
+  @override
+  String pngSavedSummary(Object percent, Object saved) {
+    return '节省 $saved（$percent）';
+  }
+
+  @override
+  String pngSavedCount(Object count) {
+    return '已保存：$count';
+  }
+
+  @override
+  String pngFailedCount(Object count) {
+    return '失败：$count';
+  }
+
+  @override
+  String pngUnsupportedCount(Object count) {
+    return '不支持：$count';
+  }
+
+  @override
+  String pngCancelledCount(Object count) {
+    return '已取消：$count';
+  }
+
+  @override
+  String get pngOriginalCopied => '0% · 已复制原文件';
+
+  @override
+  String get pngOutcomeFailed => '写入文件失败';
+
+  @override
+  String get pngOutcomeUnsupported => '不支持的文件';
+
+  @override
+  String get pngOutcomeCancelled => '处理前已取消';
+
+  @override
+  String get pngTinySmaller => '缩小 <0.1%';
+
+  @override
+  String pngSmaller(Object percent) {
+    return '缩小 $percent%';
+  }
+
+  @override
+  String pngLarger(Object percent) {
+    return '增大 $percent% · 已复制原文件';
+  }
+
+  @override
+  String get commonClose => '关闭';
+
+  @override
+  String get pngEmptyFolder => '此文件夹中没有 PNG 文件。';
+
+  @override
+  String get pngCancelledResultsTitle => '已取消 · 结果';
+
+  @override
+  String get pngTinyLarger => '增大 <0.1% · 已复制原文件';
+
+  @override
+  String pngProgressFile(Object done, Object name, Object total) {
+    return '已完成 $done/$total · $name';
+  }
+
+  @override
+  String get pngChooseOutputFolder => '优化 · 选择输出文件夹';
+
+  @override
+  String get pngSpeedHint => '精细模式耗时较长，可能生成更小的文件。';
+
+  @override
+  String get pngNotWritten => '未写入';
 }

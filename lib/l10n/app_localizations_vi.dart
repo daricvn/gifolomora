@@ -194,7 +194,7 @@ class AppLocalizationsVi extends AppLocalizations {
       'Thêm chú thích được tạo kiểu vào bất kỳ GIF nào';
 
   @override
-  String get toolOptimizeLabel => 'Tối ưu hóa';
+  String get toolOptimizeLabel => 'Tối ưu GIF';
 
   @override
   String get toolOptimizeDesc => 'Nén để có kích thước tệp nhỏ nhất';
@@ -310,7 +310,7 @@ class AppLocalizationsVi extends AppLocalizations {
   }
 
   @override
-  String get optimizeAppBarTitle => 'Tối ưu hóa GIF';
+  String get optimizeAppBarTitle => 'Tối ưu GIF';
 
   @override
   String get optimizeStepCompression => 'Nén';
@@ -1027,4 +1027,179 @@ class AppLocalizationsVi extends AppLocalizations {
 
   @override
   String get studioFormatWebmSubtitle => 'VP9 · tệp nhỏ hơn · thân thiện web';
+
+  @override
+  String get toolOptimizePng => 'Tối ưu PNG';
+
+  @override
+  String get toolOptimizePngDesc => 'Giảm dung lượng PNG và giữ độ trong suốt.';
+
+  @override
+  String get pngIntro =>
+      'Giảm dung lượng PNG, giữ nguyên kích thước và độ trong suốt. Tệp không giảm dung lượng sẽ được sao chép nguyên bản.';
+
+  @override
+  String get pngChooseFiles => 'Chọn tệp';
+
+  @override
+  String get pngChooseFolder => 'Chọn thư mục';
+
+  @override
+  String pngFolderSelection(Object count) {
+    return 'Thư mục: $count tệp PNG';
+  }
+
+  @override
+  String pngFileSelection(Object count) {
+    return 'Tệp đã chọn: $count';
+  }
+
+  @override
+  String get pngIncludeSubfolders => 'Bao gồm thư mục con';
+
+  @override
+  String pngMoreFiles(Object count) {
+    return 'và $count tệp nữa';
+  }
+
+  @override
+  String get pngVisualQuality => 'Chất lượng hình ảnh';
+
+  @override
+  String get pngQualityHint =>
+      'Cân bằng và Nhỏ nhất có thể đổi màu nhẹ. Không mất dữ liệu giữ nguyên điểm ảnh.';
+
+  @override
+  String get pngLossless => 'Không mất dữ liệu';
+
+  @override
+  String get pngBalanced => 'Cân bằng';
+
+  @override
+  String get pngSmallest => 'Nhỏ nhất';
+
+  @override
+  String get pngProcessingTime => 'Thời gian xử lý';
+
+  @override
+  String get pngFast => 'Nhanh';
+
+  @override
+  String get pngThorough => 'Kỹ lưỡng';
+
+  @override
+  String get pngSaveOptimized => 'Tối ưu và lưu';
+
+  @override
+  String get pngOptimizeFiles => 'Tối ưu PNG';
+
+  @override
+  String pngProgress(Object done, Object total) {
+    return 'Đã xong $done/$total';
+  }
+
+  @override
+  String pngProcessingFile(Object name) {
+    return 'Đang xử lý $name';
+  }
+
+  @override
+  String get pngCancelling => 'Đang hủy…';
+
+  @override
+  String get pngErrorAnimated =>
+      'Không hỗ trợ PNG động; hoạt ảnh không bị thay đổi.';
+
+  @override
+  String get pngErrorInvalid => 'Tệp PNG không hợp lệ hoặc hỏng.';
+
+  @override
+  String get pngErrorTooLarge => 'Ảnh vượt giới hạn kích thước hỗ trợ.';
+
+  @override
+  String get pngErrorAccess => 'Không thể truy cập tệp hoặc thư mục.';
+
+  @override
+  String get pngResultsTitle => 'Kết quả tối ưu';
+
+  @override
+  String pngTotals(Object input, Object written) {
+    return 'Tổng: $input → $written';
+  }
+
+  @override
+  String pngSavedSummary(Object percent, Object saved) {
+    return 'Đã giảm $saved ($percent)';
+  }
+
+  @override
+  String pngSavedCount(Object count) {
+    return 'Đã lưu: $count';
+  }
+
+  @override
+  String pngFailedCount(Object count) {
+    return 'Lỗi: $count';
+  }
+
+  @override
+  String pngUnsupportedCount(Object count) {
+    return 'Không hỗ trợ: $count';
+  }
+
+  @override
+  String pngCancelledCount(Object count) {
+    return 'Đã hủy: $count';
+  }
+
+  @override
+  String get pngOriginalCopied => '0% · đã sao chép bản gốc';
+
+  @override
+  String get pngOutcomeFailed => 'Ghi tệp thất bại';
+
+  @override
+  String get pngOutcomeUnsupported => 'Tệp không được hỗ trợ';
+
+  @override
+  String get pngOutcomeCancelled => 'Đã hủy trước khi xử lý';
+
+  @override
+  String get pngTinySmaller => 'nhỏ hơn <0,1%';
+
+  @override
+  String pngSmaller(Object percent) {
+    return 'nhỏ hơn $percent%';
+  }
+
+  @override
+  String pngLarger(Object percent) {
+    return 'lớn hơn $percent% · đã sao chép bản gốc';
+  }
+
+  @override
+  String get commonClose => 'Đóng';
+
+  @override
+  String get pngEmptyFolder => 'Không tìm thấy PNG trong thư mục này.';
+
+  @override
+  String get pngCancelledResultsTitle => 'Đã hủy · kết quả';
+
+  @override
+  String get pngTinyLarger => 'lớn hơn <0,1% · đã sao chép bản gốc';
+
+  @override
+  String pngProgressFile(Object done, Object name, Object total) {
+    return 'Đã xong $done/$total · $name';
+  }
+
+  @override
+  String get pngChooseOutputFolder => 'Tối ưu · chọn thư mục lưu';
+
+  @override
+  String get pngSpeedHint => 'Kỹ lưỡng có thể lâu hơn và tạo tệp nhỏ hơn.';
+
+  @override
+  String get pngNotWritten => 'chưa ghi';
 }

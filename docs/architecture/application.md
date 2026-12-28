@@ -16,6 +16,8 @@ Tool-specific processing belongs in its feature controller; reusable infrastruct
 
 ## Routes and tools
 
-`lib/features/home/data/tool_catalog.dart` defines nine home tools: Video Studio, Images to GIF, Screen Record, Resize, Crop, Text Overlay, Optimize, Effects, and To WebM. Screen Record is Windows-only and router-guarded. Settings and About sit outside tool catalog.
+`lib/features/home/data/tool_catalog.dart` defines ten home tools including Optimise GIF at `/optimize` and Optimise PNG at `/optimize-png`. Screen Record is Windows-only and router-guarded. Settings and About sit outside tool catalog.
+
+`lib/features/optimize_png/` uses an auto-disposed Riverpod notifier. It freezes the selection and options for each run, processes one item at a time and shows a single savings report. Cancellation stops between batch items and keeps completed exports.
 
 Each standard tool follows `Pick → Options → Preview → Export`: `FileDropZone`, tool controls, reduced preview job (media_kit for video playback), then `ExportBottomSheet` and progress/cancel UI. Screen Record and Video Studio have specialized flows documented separately.

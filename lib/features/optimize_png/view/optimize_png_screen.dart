@@ -1,0 +1,363 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../../core/theme/app_colors.dart';
+import '../../../core/widgets/common/gradient_scaffold.dart';
+import '../../../core/widgets/glass/glass_app_bar.dart';
+import '../../../core/widgets/glass/glass_container.dart';
+import '../../../l10n/app_localizations.dart';
+import '../controller/optimize_png_controller.dart';
+import '../model/png_models.dart';
+import '../widgets/png_results_dialog.dart';
+
+class OptimizePngScreen extends ConsumerStatefulWidget {
+  const OptimizePngScreen({super.key});
+
+  @override
+  ConsumerState<OptimizePngScreen> createState() => _OptimizePngScreenState();
+}
+
+class _OptimizePngScreenState extends ConsumerState<OptimizePngScreen> {
+  PngReport? _shownReport;
+
+  @override
+  Widget build(BuildContext context) {
+    final state = ref.watch(optimizePngControllerProvider);
+    final ctrl = ref.read(optimizePngControllerProvider.notifier);
+    final l10n = AppLocalizations.of(context)!;
+    if (state.report != null && state.report != _shownReport) {
+      _shownReport = state.report;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) PngResultsDialog.show(context, state.report!);
+      });
+    }
+
+    return GradientScaffold(
+      appBar: GlassAppBar(
+        title: l10n.toolOptimizePng,
+        leading: Padding(
+          padding: const EdgeInsets.only(left: 16),
+          child: Align(
+            alignment: Alignment.centerLeft,
+            child: IconButton(
+              icon: const Icon(
+                Icons.arrow_back_ios_new_rounded,
+                color: AppColors.textHi,
+                size: 20,
+              ),
+              onPressed: () => Navigator.of(context).maybePop(),
+            ),
+          ),
+        ),
+      ),
+      body: ListView(
+        padding: EdgeInsets.fromLTRB(
+          16,
+          80 + MediaQuery.of(context).padding.top,
+          16,
+          32,
+        ),
+        children: [
+          Text(
+            l10n.pngIntro,
+            style: const TextStyle(color: AppColors.textLo, height: 1.45),
+          ),
+          const SizedBox(height: 16),
+          Wrap(
+            spacing: 10,
+            runSpacing: 10,
+            children: [
+              OutlinedButton.icon(
+                onPressed: state.busy ? null : ctrl.pickFiles,
+                icon: const Icon(Icons.add_photo_alternate_outlined),
+                label: Text(l10n.pngChooseFiles),
+              ),
+              OutlinedButton.icon(
+                onPressed: state.busy ? null : ctrl.pickFolder,
+                icon: const Icon(Icons.folder_open_outlined),
+                label: Text(l10n.pngChooseFolder),
+              ),
+            ],
+          ),
+          if (state.selection != null) ...[
+            const SizedBox(height: 14),
+            GlassContainer(
+              borderRadius: 18,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          state.selection!.source == PngSource.folder
+                              ? l10n.pngFolderSelection(
+                                  state.selection!.items.length,
+                                )
+                              : l10n.pngFileSelection(
+                                  state.selection!.items.length,
+                                ),
+                          style: const TextStyle(
+                            color: AppColors.textHi,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                      if (!state.processing)
+                        IconButton(
+                          tooltip: l10n.commonClear,
+                          onPressed: ctrl.clear,
+                          icon: const Icon(
+                            Icons.close,
+                            color: AppColors.textLo,
+                          ),
+                        ),
+                    ],
+                  ),
+                  if (state.selection!.source == PngSource.folder)
+                    Material(
+                      color: Colors.transparent,
+                      child: SwitchListTile.adaptive(
+                        contentPadding: EdgeInsets.zero,
+                        title: Text(
+                          l10n.pngIncludeSubfolders,
+                          style: const TextStyle(
+                            color: AppColors.textHi,
+                            fontSize: 14,
+                          ),
+                        ),
+                        value: state.selection!.recursive,
+                        onChanged: state.busy ? null : ctrl.setRecursive,
+                        activeThumbColor: AppColors.accentB,
+                      ),
+                    ),
+                  const SizedBox(height: 4),
+                  ...state.selection!.items
+                      .take(5)
+                      .map(
+                        (item) => Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 3),
+                          child: Text(
+                            item.relativePath,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              color: AppColors.textLo,
+                              fontSize: 12,
+                            ),
+                          ),
+                        ),
+                      ),
+                  if (state.selection!.items.length > 5)
+                    Text(
+                      l10n.pngMoreFiles(state.selection!.items.length - 5),
+                      style: const TextStyle(
+                        color: AppColors.textLo,
+                        fontSize: 12,
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ],
+          const SizedBox(height: 20),
+          _options(
+            context,
+            state.quality,
+            state.speed,
+            ctrl.setQuality,
+            ctrl.setSpeed,
+            enabled: !state.busy,
+          ),
+          if (state.selection != null && state.selection!.items.isEmpty) ...[
+            const SizedBox(height: 10),
+            Text(
+              l10n.pngEmptyFolder,
+              style: const TextStyle(color: Colors.orangeAccent),
+            ),
+          ],
+          if (state.error != null) ...[
+            const SizedBox(height: 12),
+            GlassContainer(
+              tint: Colors.red,
+              opacity: .12,
+              borderRadius: 14,
+              child: Text(
+                _problemText(l10n, state.error!),
+                style: const TextStyle(color: Colors.redAccent),
+              ),
+            ),
+          ],
+          const SizedBox(height: 20),
+          if (state.processing) ...[
+            GlassContainer(
+              borderRadius: 16,
+              child: Column(
+                children: [
+                  LinearProgressIndicator(
+                    value:
+                        state.selection == null ||
+                            state.selection!.items.isEmpty
+                        ? null
+                        : state.completed / state.selection!.items.length,
+                    color: AppColors.accentB,
+                    backgroundColor: AppColors.glassStroke,
+                  ),
+                  const SizedBox(height: 10),
+                  Text(
+                    state.current == null
+                        ? l10n.pngProgress(
+                            state.completed,
+                            state.selection?.items.length ?? 0,
+                          )
+                        : l10n.pngProgressFile(
+                            state.completed,
+                            state.selection?.items.length ?? 0,
+                            state.current!.relativePath,
+                          ),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(color: AppColors.textLo),
+                  ),
+                  TextButton.icon(
+                    onPressed: state.cancelling ? null : ctrl.cancel,
+                    icon: const Icon(Icons.stop_circle_outlined),
+                    label: Text(
+                      state.cancelling ? l10n.pngCancelling : l10n.commonCancel,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ] else
+            SizedBox(
+              width: double.infinity,
+              child: FilledButton.icon(
+                onPressed:
+                    state.selection == null ||
+                        state.selection!.items.isEmpty ||
+                        state.busy
+                    ? null
+                    : ctrl.run,
+                icon: const Icon(Icons.compress_rounded),
+                label: Text(
+                  state.selection?.saveAs == true
+                      ? l10n.pngSaveOptimized
+                      : l10n.pngChooseOutputFolder,
+                ),
+                style: FilledButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(vertical: 15),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _options(
+    BuildContext context,
+    PngQuality quality,
+    PngSpeed speed,
+    ValueChanged<PngQuality> onQuality,
+    ValueChanged<PngSpeed> onSpeed, {
+    required bool enabled,
+  }) {
+    final l10n = AppLocalizations.of(context)!;
+    return GlassContainer(
+      borderRadius: 18,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            l10n.pngVisualQuality,
+            style: const TextStyle(
+              color: AppColors.textHi,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          const SizedBox(height: 3),
+          Text(
+            l10n.pngQualityHint,
+            style: const TextStyle(color: AppColors.textLo, fontSize: 12),
+          ),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 6,
+            children: [
+              _chip(
+                l10n.pngLossless,
+                quality == PngQuality.lossless,
+                () => onQuality(PngQuality.lossless),
+                enabled,
+              ),
+              _chip(
+                l10n.pngBalanced,
+                quality == PngQuality.balanced,
+                () => onQuality(PngQuality.balanced),
+                enabled,
+              ),
+              _chip(
+                l10n.pngSmallest,
+                quality == PngQuality.smallest,
+                () => onQuality(PngQuality.smallest),
+                enabled,
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          Text(
+            l10n.pngProcessingTime,
+            style: const TextStyle(
+              color: AppColors.textHi,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          const SizedBox(height: 3),
+          Text(
+            l10n.pngSpeedHint,
+            style: const TextStyle(color: AppColors.textLo, fontSize: 12),
+          ),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 6,
+            children: [
+              _chip(
+                l10n.pngFast,
+                speed == PngSpeed.fast,
+                () => onSpeed(PngSpeed.fast),
+                enabled,
+              ),
+              _chip(
+                l10n.pngThorough,
+                speed == PngSpeed.thorough,
+                () => onSpeed(PngSpeed.thorough),
+                enabled,
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _chip(String label, bool selected, VoidCallback tap, bool enabled) =>
+      ChoiceChip(
+        label: Text(label),
+        selected: selected,
+        onSelected: enabled ? (_) => tap() : null,
+        selectedColor: AppColors.accentA.withValues(alpha: .3),
+        labelStyle: TextStyle(
+          color: selected ? AppColors.accentB : AppColors.textHi,
+        ),
+        side: const BorderSide(color: AppColors.glassStroke),
+      );
+
+  String _problemText(AppLocalizations l10n, PngProblem problem) =>
+      switch (problem) {
+        PngProblem.animated => l10n.pngErrorAnimated,
+        PngProblem.invalid => l10n.pngErrorInvalid,
+        PngProblem.tooLarge => l10n.pngErrorTooLarge,
+        PngProblem.access => l10n.pngErrorAccess,
+      };
+}

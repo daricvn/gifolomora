@@ -188,7 +188,7 @@ class AppLocalizationsJa extends AppLocalizations {
   String get toolTextOverlayDesc => 'GIFにスタイル付きのキャプションを追加';
 
   @override
-  String get toolOptimizeLabel => '最適化';
+  String get toolOptimizeLabel => 'GIFを最適化';
 
   @override
   String get toolOptimizeDesc => 'ファイルサイズを最小限に圧縮';
@@ -1006,4 +1006,176 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get studioFormatWebmSubtitle => 'VP9 ・ 小さなファイルサイズ ・ Webフレンドリー';
+
+  @override
+  String get toolOptimizePng => 'PNGを最適化';
+
+  @override
+  String get toolOptimizePngDesc => '透明度を保ったままPNGのサイズを縮小します。';
+
+  @override
+  String get pngIntro => 'サイズと透明度を保ってPNGを縮小します。小さくならないファイルは元のままコピーします。';
+
+  @override
+  String get pngChooseFiles => 'ファイルを選択';
+
+  @override
+  String get pngChooseFolder => 'フォルダーを選択';
+
+  @override
+  String pngFolderSelection(Object count) {
+    return 'フォルダー: PNG $count 件';
+  }
+
+  @override
+  String pngFileSelection(Object count) {
+    return '選択ファイル: $count 件';
+  }
+
+  @override
+  String get pngIncludeSubfolders => 'サブフォルダーを含める';
+
+  @override
+  String pngMoreFiles(Object count) {
+    return 'ほか $count 件';
+  }
+
+  @override
+  String get pngVisualQuality => '画質';
+
+  @override
+  String get pngQualityHint => 'バランスと最小は色が少し変わる場合があります。ロスレスはピクセルを保ちます。';
+
+  @override
+  String get pngLossless => 'ロスレス';
+
+  @override
+  String get pngBalanced => 'バランス';
+
+  @override
+  String get pngSmallest => '最小';
+
+  @override
+  String get pngProcessingTime => '処理時間';
+
+  @override
+  String get pngFast => '高速';
+
+  @override
+  String get pngThorough => '高品質';
+
+  @override
+  String get pngSaveOptimized => '最適化して保存';
+
+  @override
+  String get pngOptimizeFiles => 'PNGを最適化';
+
+  @override
+  String pngProgress(Object done, Object total) {
+    return '$total 件中 $done 件完了';
+  }
+
+  @override
+  String pngProcessingFile(Object name) {
+    return '処理中: $name';
+  }
+
+  @override
+  String get pngCancelling => 'キャンセル中…';
+
+  @override
+  String get pngErrorAnimated => 'アニメーションPNGには未対応です。アニメーションは変更されません。';
+
+  @override
+  String get pngErrorInvalid => 'PNGファイルが無効または破損しています。';
+
+  @override
+  String get pngErrorTooLarge => '画像が対応サイズを超えています。';
+
+  @override
+  String get pngErrorAccess => 'ファイルまたはフォルダーにアクセスできません。';
+
+  @override
+  String get pngResultsTitle => '最適化結果';
+
+  @override
+  String pngTotals(Object input, Object written) {
+    return '合計: $input → $written';
+  }
+
+  @override
+  String pngSavedSummary(Object percent, Object saved) {
+    return '削減: $saved ($percent)';
+  }
+
+  @override
+  String pngSavedCount(Object count) {
+    return '保存: $count';
+  }
+
+  @override
+  String pngFailedCount(Object count) {
+    return '失敗: $count';
+  }
+
+  @override
+  String pngUnsupportedCount(Object count) {
+    return '未対応: $count';
+  }
+
+  @override
+  String pngCancelledCount(Object count) {
+    return 'キャンセル: $count';
+  }
+
+  @override
+  String get pngOriginalCopied => '0% · 元ファイルをコピー';
+
+  @override
+  String get pngOutcomeFailed => 'ファイルを書き込めません';
+
+  @override
+  String get pngOutcomeUnsupported => '未対応ファイル';
+
+  @override
+  String get pngOutcomeCancelled => '処理前にキャンセル';
+
+  @override
+  String get pngTinySmaller => '<0.1% 縮小';
+
+  @override
+  String pngSmaller(Object percent) {
+    return '$percent% 縮小';
+  }
+
+  @override
+  String pngLarger(Object percent) {
+    return '$percent% 増加 · 元ファイルをコピー';
+  }
+
+  @override
+  String get commonClose => '閉じる';
+
+  @override
+  String get pngEmptyFolder => 'このフォルダーにPNGファイルがありません。';
+
+  @override
+  String get pngCancelledResultsTitle => 'キャンセル · 結果';
+
+  @override
+  String get pngTinyLarger => '<0.1% 増加 · 元ファイルをコピー';
+
+  @override
+  String pngProgressFile(Object done, Object name, Object total) {
+    return '$total 件中 $done 件完了 · $name';
+  }
+
+  @override
+  String get pngChooseOutputFolder => '最適化 · 保存先を選択';
+
+  @override
+  String get pngSpeedHint => '高品質は時間がかかりますが、ファイルが小さくなる場合があります。';
+
+  @override
+  String get pngNotWritten => '未書き込み';
 }

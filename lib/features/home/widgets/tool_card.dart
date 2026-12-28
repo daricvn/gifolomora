@@ -94,12 +94,21 @@ class _WideToolCardState extends State<WideToolCard> {
           final roomy = viewportWidth >= 1000 && constraints.maxHeight >= 88;
           final showDescription =
               viewportWidth >= 900 && constraints.maxHeight >= 92;
-          final iconSize = constraints.maxHeight < 96 ? 42.0 : 48.0;
+          final compact = constraints.maxHeight < 66;
+          final iconSize = switch (constraints.maxHeight) {
+            < 66 => 32.0,
+            < 96 => 42.0,
+            _ => 48.0,
+          };
           return GlassCard(
             onTap: widget.onTap,
             padding: EdgeInsets.symmetric(
               horizontal: constraints.maxWidth < 260 ? 12 : 16,
-              vertical: constraints.maxHeight < 96 ? 10 : 14,
+              vertical: switch (constraints.maxHeight) {
+                < 66 => 5,
+                < 96 => 10,
+                _ => 14,
+              },
             ),
             flat: true,
             hoverAccent: entry.accentColor,
@@ -120,7 +129,7 @@ class _WideToolCardState extends State<WideToolCard> {
                     children: [
                       Text(
                         entry.label(context),
-                        maxLines: showDescription ? 1 : 2,
+                        maxLines: showDescription || compact ? 1 : 2,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
                           color: AppColors.textHi,

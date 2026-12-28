@@ -10,7 +10,7 @@ enum ToolCategory {
   /// Source/creation entry points — given featured, large-card treatment.
   create,
 
-  /// Edit & optimize an existing GIF — compact grid treatment.
+  /// Edit or optimize existing media — compact grid treatment.
   refine,
 }
 
@@ -49,6 +49,7 @@ extension ToolEntryL10n on ToolEntry {
       'crop' => l10n.toolCropLabel,
       'text_overlay' => l10n.toolTextOverlayLabel,
       'optimize' => l10n.toolOptimizeLabel,
+      'optimize_png' => l10n.toolOptimizePng,
       'effects' => l10n.toolEffectsLabel,
       'to_webm' => l10n.toolToWebmLabel,
       _ => id,
@@ -65,6 +66,7 @@ extension ToolEntryL10n on ToolEntry {
       'crop' => l10n.toolCropDesc,
       'text_overlay' => l10n.toolTextOverlayDesc,
       'optimize' => l10n.toolOptimizeDesc,
+      'optimize_png' => l10n.toolOptimizePngDesc,
       'effects' => l10n.toolEffectsDesc,
       'to_webm' => l10n.toolToWebmDesc,
       _ => '',
@@ -124,6 +126,13 @@ const List<ToolEntry> toolCatalog = [
     icon: Icons.compress_rounded,
     route: '/optimize',
     accentColor: Color(0xFFFFB800),
+    category: ToolCategory.refine,
+  ),
+  ToolEntry(
+    id: 'optimize_png',
+    icon: Icons.image_outlined,
+    route: '/optimize-png',
+    accentColor: Color(0xFF3DD6B4),
     category: ToolCategory.refine,
   ),
   ToolEntry(

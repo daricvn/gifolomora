@@ -4,11 +4,13 @@ import 'ffmpeg/ffmpeg_backend.dart';
 import 'ffmpeg/ffmpeg_factory.dart';
 import 'ffmpeg/ffmpeg_service.dart';
 import 'files/export_service.dart';
+import 'files/png_file_service.dart';
 import 'files/temp_file_service.dart';
 import 'permissions/permission_service.dart';
 import 'recents/recents_service.dart';
 import 'record/native_window_channel.dart';
 import 'record/record_settings_service.dart';
+import 'png_optimizer.dart';
 
 // ── FFmpeg ─────────────────────────────────────────────────────────────────────
 
@@ -37,6 +39,16 @@ final ffmpegServiceProvider = Provider<FfmpegService>(
 final exportServiceProvider = Provider<ExportService>(
   (_) => ExportService(),
   name: 'exportServiceProvider',
+);
+
+final pngFileServiceProvider = Provider<PngFileService>(
+  (_) => PngFileService(),
+  name: 'pngFileServiceProvider',
+);
+
+final pngOptimizerProvider = Provider<PngOptimizer>(
+  (_) => PngOptimizer(),
+  name: 'pngOptimizerProvider',
 );
 
 final permissionServiceProvider = Provider<PermissionService>(

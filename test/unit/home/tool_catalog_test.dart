@@ -4,11 +4,24 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gifolomora/features/home/data/tool_catalog.dart';
 import 'package:gifolomora/l10n/app_localizations.dart';
+import 'package:gifolomora/router/app_router.dart';
+import 'package:go_router/go_router.dart';
 
 void main() {
   group('toolCatalog', () {
-    test('total of 9 tools', () {
-      expect(toolCatalog.length, equals(9));
+    test('total of 10 tools', () {
+      expect(toolCatalog.length, equals(10));
+    });
+
+    test('GIF and PNG have distinct registered routes', () {
+      final routes = appRouter.configuration.routes.whereType<GoRoute>();
+      for (final (id, path) in [
+        ('optimize', '/optimize'),
+        ('optimize_png', '/optimize-png'),
+      ]) {
+        expect(refineTools.singleWhere((tool) => tool.id == id).route, path);
+        expect(routes.where((route) => route.path == path), hasLength(1));
+      }
     });
 
     test('all tool routes are unique', () {
@@ -49,7 +62,8 @@ void main() {
     });
 
     test('createTools + refineTools = full catalog', () {
-      expect(createTools.length + refineTools.length, equals(toolCatalog.length));
+      final visible = toolCatalog.where((t) => !t.windowsOnly || Platform.isWindows);
+      expect([...createTools, ...refineTools], unorderedEquals(visible));
     });
 
     test('video-to-gif and images-to-gif are create tools', () {

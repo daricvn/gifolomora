@@ -48,6 +48,8 @@ void main() {
     tester,
   ) async {
     await setViewport(tester, const Size(844, 390));
+    expect(find.text('Optimise GIF'), findsOneWidget);
+    expect(find.text('Optimise PNG'), findsOneWidget);
     final create = tester.getRect(
       find.byKey(const ValueKey('home-create-section')),
     );

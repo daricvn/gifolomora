@@ -93,14 +93,18 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     final maxContentWidth = isWide ? 1520.0 : 960.0;
     final gutter = isDesktop ? 32.0 : 16.0;
     final createEntries = createTools;
+    final refineEntries = refineTools;
     const refineColumns = 2;
-    final gridSpacing = isShortLandscape ? 10.0 : 16.0;
+    final refineRows = (refineEntries.length / refineColumns).ceil();
+    final gridSpacing = isShortLandscape ? 8.0 : 16.0;
+    final gaps = (refineRows - 1) * gridSpacing;
     final cardExtent = isShortLandscape
-        ? ((height - topPad - 72 - 2 * gridSpacing) / 3).clamp(72.0, 94.0)
+        ? ((height - topPad - 72 - gaps) / refineRows).clamp(48.0, 94.0)
         : 120.0;
-    final createCardExtent = createEntries.length == 2
-        ? (cardExtent * 3 + gridSpacing) / 2
-        : cardExtent;
+    final gridHeight = cardExtent * refineRows + gaps;
+    final createCardExtent =
+        (gridHeight - (createEntries.length - 1) * gridSpacing) /
+        createEntries.length;
     final recentsSliver = SliverToBoxAdapter(
       child: Entrance(
         delay: const Duration(milliseconds: 60),
@@ -178,7 +182,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                 flex: 2,
                                 child: _ToolSection(
                                   key: const ValueKey('home-refine-section'),
-                                  entries: refineTools,
+                                  entries: refineEntries,
                                   columns: refineColumns,
                                   cardExtent: cardExtent,
                                   gridSpacing: gridSpacing,
@@ -229,7 +233,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                               const SizedBox(height: 28),
                               _ToolSection(
                                 key: const ValueKey('home-refine-section'),
-                                entries: refineTools,
+                                entries: refineEntries,
                                 columns: 2,
                                 cardExtent: 176,
                                 title: l10n.homeSectionRefineTitle,

@@ -439,7 +439,7 @@ abstract class AppLocalizations {
   /// No description provided for @toolOptimizeLabel.
   ///
   /// In en, this message translates to:
-  /// **'Optimize'**
+  /// **'Optimise GIF'**
   String get toolOptimizeLabel;
 
   /// No description provided for @toolOptimizeDesc.
@@ -649,7 +649,7 @@ abstract class AppLocalizations {
   /// No description provided for @optimizeAppBarTitle.
   ///
   /// In en, this message translates to:
-  /// **'Optimize GIF'**
+  /// **'Optimise GIF'**
   String get optimizeAppBarTitle;
 
   /// No description provided for @optimizeStepCompression.
@@ -1959,6 +1959,294 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'VP9 · smaller files · web-friendly'**
   String get studioFormatWebmSubtitle;
+
+  /// No description provided for @toolOptimizePng.
+  ///
+  /// In en, this message translates to:
+  /// **'Optimise PNG'**
+  String get toolOptimizePng;
+
+  /// No description provided for @toolOptimizePngDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'Reduce PNG file sizes while preserving transparency.'**
+  String get toolOptimizePngDesc;
+
+  /// No description provided for @pngIntro.
+  ///
+  /// In en, this message translates to:
+  /// **'Reduce PNG file sizes while keeping dimensions and transparency. Files that do not get smaller are copied unchanged.'**
+  String get pngIntro;
+
+  /// No description provided for @pngChooseFiles.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose files'**
+  String get pngChooseFiles;
+
+  /// No description provided for @pngChooseFolder.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose folder'**
+  String get pngChooseFolder;
+
+  /// No description provided for @pngFolderSelection.
+  ///
+  /// In en, this message translates to:
+  /// **'Folder scan: {count} PNG files'**
+  String pngFolderSelection(Object count);
+
+  /// No description provided for @pngFileSelection.
+  ///
+  /// In en, this message translates to:
+  /// **'Selected files: {count}'**
+  String pngFileSelection(Object count);
+
+  /// No description provided for @pngIncludeSubfolders.
+  ///
+  /// In en, this message translates to:
+  /// **'Include subfolders'**
+  String get pngIncludeSubfolders;
+
+  /// No description provided for @pngMoreFiles.
+  ///
+  /// In en, this message translates to:
+  /// **'and {count} more'**
+  String pngMoreFiles(Object count);
+
+  /// No description provided for @pngVisualQuality.
+  ///
+  /// In en, this message translates to:
+  /// **'Visual quality'**
+  String get pngVisualQuality;
+
+  /// No description provided for @pngQualityHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Balanced and Smallest may slightly change colours. Lossless keeps pixels exact.'**
+  String get pngQualityHint;
+
+  /// No description provided for @pngLossless.
+  ///
+  /// In en, this message translates to:
+  /// **'Lossless'**
+  String get pngLossless;
+
+  /// No description provided for @pngBalanced.
+  ///
+  /// In en, this message translates to:
+  /// **'Balanced'**
+  String get pngBalanced;
+
+  /// No description provided for @pngSmallest.
+  ///
+  /// In en, this message translates to:
+  /// **'Smallest'**
+  String get pngSmallest;
+
+  /// No description provided for @pngProcessingTime.
+  ///
+  /// In en, this message translates to:
+  /// **'Processing time'**
+  String get pngProcessingTime;
+
+  /// No description provided for @pngFast.
+  ///
+  /// In en, this message translates to:
+  /// **'Fast'**
+  String get pngFast;
+
+  /// No description provided for @pngThorough.
+  ///
+  /// In en, this message translates to:
+  /// **'Thorough'**
+  String get pngThorough;
+
+  /// No description provided for @pngSaveOptimized.
+  ///
+  /// In en, this message translates to:
+  /// **'Optimise and Save As'**
+  String get pngSaveOptimized;
+
+  /// No description provided for @pngOptimizeFiles.
+  ///
+  /// In en, this message translates to:
+  /// **'Optimise PNG files'**
+  String get pngOptimizeFiles;
+
+  /// No description provided for @pngProgress.
+  ///
+  /// In en, this message translates to:
+  /// **'Completed {done} of {total}'**
+  String pngProgress(Object done, Object total);
+
+  /// No description provided for @pngProcessingFile.
+  ///
+  /// In en, this message translates to:
+  /// **'Processing {name}'**
+  String pngProcessingFile(Object name);
+
+  /// No description provided for @pngCancelling.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancelling…'**
+  String get pngCancelling;
+
+  /// No description provided for @pngErrorAnimated.
+  ///
+  /// In en, this message translates to:
+  /// **'Animated PNG is unsupported. Animation was not changed.'**
+  String get pngErrorAnimated;
+
+  /// No description provided for @pngErrorInvalid.
+  ///
+  /// In en, this message translates to:
+  /// **'Invalid or damaged PNG file.'**
+  String get pngErrorInvalid;
+
+  /// No description provided for @pngErrorTooLarge.
+  ///
+  /// In en, this message translates to:
+  /// **'Image exceeds supported size limits.'**
+  String get pngErrorTooLarge;
+
+  /// No description provided for @pngErrorAccess.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not access this file or folder.'**
+  String get pngErrorAccess;
+
+  /// No description provided for @pngResultsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Optimisation results'**
+  String get pngResultsTitle;
+
+  /// No description provided for @pngTotals.
+  ///
+  /// In en, this message translates to:
+  /// **'Total: {input} → {written}'**
+  String pngTotals(Object input, Object written);
+
+  /// No description provided for @pngSavedSummary.
+  ///
+  /// In en, this message translates to:
+  /// **'Saved {saved} ({percent})'**
+  String pngSavedSummary(Object percent, Object saved);
+
+  /// No description provided for @pngSavedCount.
+  ///
+  /// In en, this message translates to:
+  /// **'Saved: {count}'**
+  String pngSavedCount(Object count);
+
+  /// No description provided for @pngFailedCount.
+  ///
+  /// In en, this message translates to:
+  /// **'Failed: {count}'**
+  String pngFailedCount(Object count);
+
+  /// No description provided for @pngUnsupportedCount.
+  ///
+  /// In en, this message translates to:
+  /// **'Unsupported: {count}'**
+  String pngUnsupportedCount(Object count);
+
+  /// No description provided for @pngCancelledCount.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancelled: {count}'**
+  String pngCancelledCount(Object count);
+
+  /// No description provided for @pngOriginalCopied.
+  ///
+  /// In en, this message translates to:
+  /// **'0% change · Original copied'**
+  String get pngOriginalCopied;
+
+  /// No description provided for @pngOutcomeFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Failed to write file'**
+  String get pngOutcomeFailed;
+
+  /// No description provided for @pngOutcomeUnsupported.
+  ///
+  /// In en, this message translates to:
+  /// **'Unsupported file'**
+  String get pngOutcomeUnsupported;
+
+  /// No description provided for @pngOutcomeCancelled.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancelled before processing'**
+  String get pngOutcomeCancelled;
+
+  /// No description provided for @pngTinySmaller.
+  ///
+  /// In en, this message translates to:
+  /// **'<0.1% smaller'**
+  String get pngTinySmaller;
+
+  /// No description provided for @pngSmaller.
+  ///
+  /// In en, this message translates to:
+  /// **'{percent}% smaller'**
+  String pngSmaller(Object percent);
+
+  /// No description provided for @pngLarger.
+  ///
+  /// In en, this message translates to:
+  /// **'{percent}% larger · Original copied'**
+  String pngLarger(Object percent);
+
+  /// No description provided for @commonClose.
+  ///
+  /// In en, this message translates to:
+  /// **'Close'**
+  String get commonClose;
+
+  /// No description provided for @pngEmptyFolder.
+  ///
+  /// In en, this message translates to:
+  /// **'No PNG files found in this folder.'**
+  String get pngEmptyFolder;
+
+  /// No description provided for @pngCancelledResultsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Run cancelled · results'**
+  String get pngCancelledResultsTitle;
+
+  /// No description provided for @pngTinyLarger.
+  ///
+  /// In en, this message translates to:
+  /// **'<0.1% larger · Original copied'**
+  String get pngTinyLarger;
+
+  /// No description provided for @pngProgressFile.
+  ///
+  /// In en, this message translates to:
+  /// **'Completed {done} of {total} · {name}'**
+  String pngProgressFile(Object done, Object name, Object total);
+
+  /// No description provided for @pngChooseOutputFolder.
+  ///
+  /// In en, this message translates to:
+  /// **'Optimise · choose output folder'**
+  String get pngChooseOutputFolder;
+
+  /// No description provided for @pngSpeedHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Thorough may take longer and can produce smaller files.'**
+  String get pngSpeedHint;
+
+  /// No description provided for @pngNotWritten.
+  ///
+  /// In en, this message translates to:
+  /// **'not written'**
+  String get pngNotWritten;
 }
 
 class _AppLocalizationsDelegate

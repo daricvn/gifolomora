@@ -196,7 +196,7 @@ class AppLocalizationsFr extends AppLocalizations {
       'Ajoutez des légendes stylisées à n\'importe quel GIF';
 
   @override
-  String get toolOptimizeLabel => 'Optimiser';
+  String get toolOptimizeLabel => 'Optimiser le GIF';
 
   @override
   String get toolOptimizeDesc =>
@@ -1040,4 +1040,181 @@ class AppLocalizationsFr extends AppLocalizations {
   @override
   String get studioFormatWebmSubtitle =>
       'VP9 · fichiers plus petits · adapté au web';
+
+  @override
+  String get toolOptimizePng => 'Optimiser PNG';
+
+  @override
+  String get toolOptimizePngDesc =>
+      'Réduisez la taille des PNG en conservant la transparence.';
+
+  @override
+  String get pngIntro =>
+      'Réduisez la taille des PNG en conservant leurs dimensions et leur transparence. Les fichiers qui ne diminuent pas sont copiés sans modification.';
+
+  @override
+  String get pngChooseFiles => 'Choisir fichiers';
+
+  @override
+  String get pngChooseFolder => 'Choisir dossier';
+
+  @override
+  String pngFolderSelection(Object count) {
+    return 'Dossier : $count fichiers PNG';
+  }
+
+  @override
+  String pngFileSelection(Object count) {
+    return 'Fichiers sélectionnés : $count';
+  }
+
+  @override
+  String get pngIncludeSubfolders => 'Inclure sous-dossiers';
+
+  @override
+  String pngMoreFiles(Object count) {
+    return 'et $count de plus';
+  }
+
+  @override
+  String get pngVisualQuality => 'Qualité visuelle';
+
+  @override
+  String get pngQualityHint =>
+      'Équilibré et Minimum peuvent modifier légèrement les couleurs. Sans perte conserve les pixels.';
+
+  @override
+  String get pngLossless => 'Sans perte';
+
+  @override
+  String get pngBalanced => 'Équilibré';
+
+  @override
+  String get pngSmallest => 'Minimum';
+
+  @override
+  String get pngProcessingTime => 'Temps de traitement';
+
+  @override
+  String get pngFast => 'Rapide';
+
+  @override
+  String get pngThorough => 'Complet';
+
+  @override
+  String get pngSaveOptimized => 'Optimiser et enregistrer';
+
+  @override
+  String get pngOptimizeFiles => 'Optimiser les PNG';
+
+  @override
+  String pngProgress(Object done, Object total) {
+    return '$done sur $total terminés';
+  }
+
+  @override
+  String pngProcessingFile(Object name) {
+    return 'Traitement de $name';
+  }
+
+  @override
+  String get pngCancelling => 'Annulation…';
+
+  @override
+  String get pngErrorAnimated =>
+      'PNG animé non pris en charge ; animation conservée.';
+
+  @override
+  String get pngErrorInvalid => 'Fichier PNG invalide ou endommagé.';
+
+  @override
+  String get pngErrorTooLarge => 'Image au-delà des limites prises en charge.';
+
+  @override
+  String get pngErrorAccess => 'Accès au fichier ou dossier impossible.';
+
+  @override
+  String get pngResultsTitle => 'Résultats d’optimisation';
+
+  @override
+  String pngTotals(Object input, Object written) {
+    return 'Total : $input → $written';
+  }
+
+  @override
+  String pngSavedSummary(Object percent, Object saved) {
+    return 'Économie : $saved ($percent)';
+  }
+
+  @override
+  String pngSavedCount(Object count) {
+    return 'Enregistrés : $count';
+  }
+
+  @override
+  String pngFailedCount(Object count) {
+    return 'Échecs : $count';
+  }
+
+  @override
+  String pngUnsupportedCount(Object count) {
+    return 'Non pris en charge : $count';
+  }
+
+  @override
+  String pngCancelledCount(Object count) {
+    return 'Annulés : $count';
+  }
+
+  @override
+  String get pngOriginalCopied => '0 % · original copié';
+
+  @override
+  String get pngOutcomeFailed => 'Échec de l’écriture';
+
+  @override
+  String get pngOutcomeUnsupported => 'Fichier non pris en charge';
+
+  @override
+  String get pngOutcomeCancelled => 'Annulé avant traitement';
+
+  @override
+  String get pngTinySmaller => '<0,1 % plus petit';
+
+  @override
+  String pngSmaller(Object percent) {
+    return '$percent % plus petit';
+  }
+
+  @override
+  String pngLarger(Object percent) {
+    return '$percent % plus grand · original copié';
+  }
+
+  @override
+  String get commonClose => 'Fermer';
+
+  @override
+  String get pngEmptyFolder => 'Aucun PNG dans ce dossier.';
+
+  @override
+  String get pngCancelledResultsTitle => 'Traitement annulé · résultats';
+
+  @override
+  String get pngTinyLarger => '<0,1 % plus grand · original copié';
+
+  @override
+  String pngProgressFile(Object done, Object name, Object total) {
+    return '$done sur $total · $name';
+  }
+
+  @override
+  String get pngChooseOutputFolder => 'Optimiser · choisir dossier de sortie';
+
+  @override
+  String get pngSpeedHint =>
+      'Le mode complet peut être plus lent et réduire davantage.';
+
+  @override
+  String get pngNotWritten => 'non écrit';
 }
