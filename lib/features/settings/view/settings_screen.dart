@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -7,8 +8,10 @@ import 'package:package_info_plus/package_info_plus.dart';
 
 import '../../../core/services/providers.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../core/utils/logger.dart';
 import '../../../core/widgets/common/gradient_scaffold.dart';
 import '../../../core/widgets/glass/glass_app_bar.dart';
+import '../../../core/widgets/glass/glass_confirm_dialog.dart';
 import '../../../core/widgets/glass/glass_container.dart';
 import '../../../l10n/app_localizations.dart';
 
@@ -65,7 +68,9 @@ class SettingsScreen extends ConsumerWidget {
                   GlassContainer(
                     borderRadius: 20,
                     padding: const EdgeInsets.symmetric(
-                        horizontal: 16, vertical: 6),
+                      horizontal: 16,
+                      vertical: 6,
+                    ),
                     child: Column(
                       children: [
                         _SettingsTile(
@@ -77,13 +82,14 @@ class SettingsScreen extends ConsumerWidget {
                             value: settings?.localeCode,
                             systemDefaultLabel:
                                 l10n.settingsLanguageSystemDefault,
-                            onChanged:
-                                settings == null ? null : ctrl.setLocale,
+                            onChanged: settings == null ? null : ctrl.setLocale,
                           ),
                         ),
                         if (Platform.isWindows) ...[
                           const Divider(
-                              color: AppColors.glassStroke, height: 1),
+                            color: AppColors.glassStroke,
+                            height: 1,
+                          ),
                           _SettingsTile(
                             icon: Icons.videocam_rounded,
                             iconColor: AppColors.accentA,
@@ -104,11 +110,51 @@ class SettingsScreen extends ConsumerWidget {
                     ),
                   ),
                   const SizedBox(height: 28),
+                  _SectionHeader(l10n.settingsLogsSection),
+                  GlassContainer(
+                    borderRadius: 20,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 6,
+                    ),
+                    child: Column(
+                      children: [
+                        _SettingsTile(
+                          icon: Icons.description_outlined,
+                          iconColor: AppColors.accentA,
+                          title: l10n.settingsLogsOpen,
+                          subtitle: l10n.settingsLogsDesc,
+                          trailing: const Icon(
+                            Icons.chevron_right_rounded,
+                            color: AppColors.textLo,
+                            size: 22,
+                          ),
+                          onTap: () => _showLogs(context),
+                        ),
+                        const Divider(color: AppColors.glassStroke, height: 1),
+                        _SettingsTile(
+                          icon: Icons.delete_outline_rounded,
+                          iconColor: AppColors.accentC,
+                          title: l10n.settingsLogsClear,
+                          subtitle: l10n.settingsLogsClearDesc,
+                          trailing: const Icon(
+                            Icons.chevron_right_rounded,
+                            color: AppColors.textLo,
+                            size: 22,
+                          ),
+                          onTap: () => _clearLogs(context),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 28),
                   _SectionHeader(l10n.aboutTooltip),
                   GlassContainer(
                     borderRadius: 20,
                     padding: const EdgeInsets.symmetric(
-                        horizontal: 16, vertical: 6),
+                      horizontal: 16,
+                      vertical: 6,
+                    ),
                     child: _SettingsTile(
                       icon: Icons.info_outline_rounded,
                       iconColor: AppColors.accentC,
@@ -137,6 +183,73 @@ class SettingsScreen extends ConsumerWidget {
       ),
     );
   }
+}
+
+Future<void> _clearLogs(BuildContext context) async {
+  final l10n = AppLocalizations.of(context)!;
+  final confirmed = await GlassConfirmDialog.show(
+    context,
+    title: l10n.settingsLogsClear,
+    message: l10n.settingsLogsClearConfirm,
+    confirmLabel: l10n.settingsLogsClear,
+    isDestructive: true,
+  );
+  if (confirmed != true || !context.mounted) return;
+  try {
+    await Log.clear();
+    if (context.mounted) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(l10n.settingsLogsCleared)));
+    }
+  } catch (_) {
+    if (context.mounted) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(l10n.settingsLogsClearError)));
+    }
+  }
+}
+
+void _showLogs(BuildContext context) {
+  final l10n = AppLocalizations.of(context)!;
+  final path = Log.logFilePath;
+  final contents = path == null
+      ? Future<String>.error(StateError('Log file unavailable'))
+      : File(path).readAsBytes().then(
+          (bytes) => const Utf8Decoder(allowMalformed: true).convert(bytes),
+        );
+  showDialog<void>(
+    context: context,
+    builder: (context) => AlertDialog(
+      title: Text(l10n.settingsLogsOpen),
+      content: SizedBox(
+        width: 700,
+        height: 450,
+        child: FutureBuilder<String>(
+          future: contents,
+          builder: (context, snapshot) {
+            if (snapshot.hasError) return Text(l10n.settingsLogsError);
+            if (!snapshot.hasData) {
+              return const Center(child: CircularProgressIndicator());
+            }
+            return SingleChildScrollView(
+              child: SelectableText(
+                snapshot.data!,
+                style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
+              ),
+            );
+          },
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: Text(MaterialLocalizations.of(context).closeButtonLabel),
+        ),
+      ],
+    ),
+  );
 }
 
 /// Small uppercase-style label above each settings card.
@@ -220,10 +333,7 @@ class _SettingsTile extends StatelessWidget {
               ],
             ),
           ),
-          if (trailing != null) ...[
-            const SizedBox(width: 12),
-            trailing!,
-          ],
+          if (trailing != null) ...[const SizedBox(width: 12), trailing!],
         ],
       ),
     );
@@ -271,10 +381,11 @@ class _VersionBadge extends StatelessWidget {
 }
 
 class _LanguageDropdown extends StatelessWidget {
-  const _LanguageDropdown(
-      {required this.value,
-      required this.systemDefaultLabel,
-      required this.onChanged});
+  const _LanguageDropdown({
+    required this.value,
+    required this.systemDefaultLabel,
+    required this.onChanged,
+  });
 
   /// Null = system default.
   final String? value;
@@ -299,8 +410,11 @@ class _LanguageDropdown extends StatelessWidget {
           padding: const EdgeInsets.symmetric(vertical: 10),
           dropdownColor: AppColors.bg1,
           borderRadius: BorderRadius.circular(14),
-          icon: const Icon(Icons.expand_more_rounded,
-              color: AppColors.textLo, size: 20),
+          icon: const Icon(
+            Icons.expand_more_rounded,
+            color: AppColors.textLo,
+            size: 20,
+          ),
           style: const TextStyle(
             color: AppColors.textHi,
             fontSize: 13.5,
@@ -317,7 +431,8 @@ class _LanguageDropdown extends StatelessWidget {
                 child: _LanguageRow(
                   flag: _kLanguages[locale.languageCode]?.$2 ?? '🏳️',
                   label:
-                      _kLanguages[locale.languageCode]?.$1 ?? locale.languageCode,
+                      _kLanguages[locale.languageCode]?.$1 ??
+                      locale.languageCode,
                 ),
               ),
           ],

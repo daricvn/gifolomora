@@ -244,6 +244,37 @@ class AppLocalizationsDe extends AppLocalizations {
   String get settingsLanguageSystemDefault => 'Systemstandard';
 
   @override
+  String get settingsLogsClear => 'Protokoll löschen';
+
+  @override
+  String get settingsLogsClearDesc =>
+      'Aktuelle App-Protokolleinträge entfernen';
+
+  @override
+  String get settingsLogsClearConfirm =>
+      'Aktuelles App-Protokoll löschen? Dies kann nicht rückgängig gemacht werden.';
+
+  @override
+  String get settingsLogsCleared => 'Protokoll gelöscht.';
+
+  @override
+  String get settingsLogsClearError =>
+      'Protokoll konnte nicht gelöscht werden.';
+
+  @override
+  String get settingsLogsSection => 'Protokolle';
+
+  @override
+  String get settingsLogsOpen => 'Protokolldatei öffnen';
+
+  @override
+  String get settingsLogsDesc => 'App-Protokoll anzeigen';
+
+  @override
+  String get settingsLogsError =>
+      'Protokolldatei konnte nicht geöffnet werden.';
+
+  @override
   String get settingsSectionGeneral => 'Allgemein';
 
   @override

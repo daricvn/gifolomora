@@ -526,6 +526,60 @@ abstract class AppLocalizations {
   /// **'System default'**
   String get settingsLanguageSystemDefault;
 
+  /// No description provided for @settingsLogsClear.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear log'**
+  String get settingsLogsClear;
+
+  /// No description provided for @settingsLogsClearDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove current app log entries'**
+  String get settingsLogsClearDesc;
+
+  /// No description provided for @settingsLogsClearConfirm.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear the current app log? This cannot be undone.'**
+  String get settingsLogsClearConfirm;
+
+  /// No description provided for @settingsLogsCleared.
+  ///
+  /// In en, this message translates to:
+  /// **'Log cleared.'**
+  String get settingsLogsCleared;
+
+  /// No description provided for @settingsLogsClearError.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not clear the log.'**
+  String get settingsLogsClearError;
+
+  /// No description provided for @settingsLogsSection.
+  ///
+  /// In en, this message translates to:
+  /// **'Logs'**
+  String get settingsLogsSection;
+
+  /// No description provided for @settingsLogsOpen.
+  ///
+  /// In en, this message translates to:
+  /// **'Open log file'**
+  String get settingsLogsOpen;
+
+  /// No description provided for @settingsLogsDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'View the app log'**
+  String get settingsLogsDesc;
+
+  /// No description provided for @settingsLogsError.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not open the log file.'**
+  String get settingsLogsError;
+
   /// No description provided for @settingsSectionGeneral.
   ///
   /// In en, this message translates to:

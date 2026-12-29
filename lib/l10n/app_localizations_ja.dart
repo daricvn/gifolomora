@@ -234,6 +234,33 @@ class AppLocalizationsJa extends AppLocalizations {
   String get settingsLanguageSystemDefault => 'システムのデフォルト';
 
   @override
+  String get settingsLogsClear => 'ログを消去';
+
+  @override
+  String get settingsLogsClearDesc => '現在のアプリログを削除';
+
+  @override
+  String get settingsLogsClearConfirm => '現在のアプリログを消去しますか？この操作は元に戻せません。';
+
+  @override
+  String get settingsLogsCleared => 'ログを消去しました。';
+
+  @override
+  String get settingsLogsClearError => 'ログを消去できませんでした。';
+
+  @override
+  String get settingsLogsSection => 'ログ';
+
+  @override
+  String get settingsLogsOpen => 'ログファイルを開く';
+
+  @override
+  String get settingsLogsDesc => 'アプリのログを表示';
+
+  @override
+  String get settingsLogsError => 'ログファイルを開けませんでした。';
+
+  @override
   String get settingsSectionGeneral => '一般';
 
   @override

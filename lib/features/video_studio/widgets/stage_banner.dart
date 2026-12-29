@@ -64,24 +64,18 @@ class StageBanner extends StatelessWidget {
               overflow: TextOverflow.ellipsis,
             ),
           ),
-          if (onChangeVideo != null)
-            TextButton.icon(
-              onPressed: onChangeVideo,
-              style: TextButton.styleFrom(
-                padding: const EdgeInsets.symmetric(horizontal: 8),
-                minimumSize: Size.zero,
-                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-              ),
-              icon: const Icon(
-                Icons.video_library_rounded,
-                size: 15,
-                color: AppColors.accentB,
-              ),
-              label: Text(
-                l10n.studioChangeButton,
-                style: const TextStyle(color: AppColors.accentB, fontSize: 12),
-              ),
+          TextButton.icon(
+            onPressed: onChangeVideo,
+            style: TextButton.styleFrom(
+              foregroundColor: AppColors.accentB,
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              minimumSize: Size.zero,
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              textStyle: const TextStyle(fontSize: 12),
             ),
+            icon: const Icon(Icons.video_library_rounded, size: 15),
+            label: Text(l10n.studioChangeButton),
+          ),
         ],
       ),
     );

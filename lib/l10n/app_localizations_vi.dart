@@ -240,6 +240,34 @@ class AppLocalizationsVi extends AppLocalizations {
   String get settingsLanguageSystemDefault => 'Theo hệ thống';
 
   @override
+  String get settingsLogsClear => 'Xóa nhật ký';
+
+  @override
+  String get settingsLogsClearDesc => 'Xóa các mục nhật ký ứng dụng hiện tại';
+
+  @override
+  String get settingsLogsClearConfirm =>
+      'Xóa nhật ký ứng dụng hiện tại? Không thể hoàn tác.';
+
+  @override
+  String get settingsLogsCleared => 'Đã xóa nhật ký.';
+
+  @override
+  String get settingsLogsClearError => 'Không thể xóa nhật ký.';
+
+  @override
+  String get settingsLogsSection => 'Nhật ký';
+
+  @override
+  String get settingsLogsOpen => 'Mở tệp nhật ký';
+
+  @override
+  String get settingsLogsDesc => 'Xem nhật ký ứng dụng';
+
+  @override
+  String get settingsLogsError => 'Không thể mở tệp nhật ký.';
+
+  @override
   String get settingsSectionGeneral => 'Chung';
 
   @override

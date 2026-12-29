@@ -107,10 +107,14 @@ class _PreviewPaneState extends ConsumerState<PreviewPane> {
       builder: (context, dockH, _) => LayoutBuilder(
         builder: (context, constraints) {
           final originalFile = state.originalFile ?? state.inputFile;
-          if (_comparing && (originalFile == null || !state.hasComparableEdit)) {
+          final canCompare = !state.isProcessing &&
+              originalFile != null &&
+              state.hasComparableEdit;
+          if (_comparing && !canCompare) {
             _comparing = false;
           }
-          final cropActive = state.activeTool == StudioTool.crop;
+          final cropActive =
+              !state.isProcessing && state.activeTool == StudioTool.crop;
           final srcW = state.sourceWidth;
           final srcH = state.sourceHeight;
           final quarterTurns = _comparing ? 0 : state.rotationQuarterTurns;
@@ -178,7 +182,8 @@ class _PreviewPaneState extends ConsumerState<PreviewPane> {
           final unrotatedRenderW = quarterTurns.isOdd ? renderH : renderW;
           final unrotatedRenderH = quarterTurns.isOdd ? renderW : renderH;
 
-          final textActive = state.activeTool == StudioTool.text;
+          final textActive =
+              !state.isProcessing && state.activeTool == StudioTool.text;
 
           final preview = SizedBox(
             width: renderW,
@@ -494,7 +499,7 @@ class _PreviewPaneState extends ConsumerState<PreviewPane> {
           return Stack(
             children: [
               Positioned.fill(child: zoomablePane),
-              if (originalFile != null && state.hasComparableEdit)
+              if (canCompare)
                 Positioned(
                   top: 8,
                   left: 8,

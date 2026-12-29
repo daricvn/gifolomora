@@ -245,6 +245,34 @@ class AppLocalizationsFr extends AppLocalizations {
   String get settingsLanguageSystemDefault => 'Par défaut du système';
 
   @override
+  String get settingsLogsClear => 'Effacer le journal';
+
+  @override
+  String get settingsLogsClearDesc => 'Supprimer les entrées du journal actuel';
+
+  @override
+  String get settingsLogsClearConfirm =>
+      'Effacer le journal actuel ? Cette action est irréversible.';
+
+  @override
+  String get settingsLogsCleared => 'Journal effacé.';
+
+  @override
+  String get settingsLogsClearError => 'Impossible d’effacer le journal.';
+
+  @override
+  String get settingsLogsSection => 'Journaux';
+
+  @override
+  String get settingsLogsOpen => 'Ouvrir le fichier journal';
+
+  @override
+  String get settingsLogsDesc => 'Afficher le journal de l’application';
+
+  @override
+  String get settingsLogsError => 'Impossible d’ouvrir le fichier journal.';
+
+  @override
   String get settingsSectionGeneral => 'Général';
 
   @override

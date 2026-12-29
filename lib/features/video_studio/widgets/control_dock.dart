@@ -12,6 +12,7 @@ import '../view/studio_format.dart';
 import 'action_bar.dart';
 import 'cut_panel.dart';
 import 'error_card.dart';
+import 'processing_overlay.dart';
 import 'studio_chips.dart';
 import 'studio_panels.dart';
 import 'studio_text_panel.dart';
@@ -39,6 +40,9 @@ class ControlDock extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final bottomInset = MediaQuery.of(context).padding.bottom;
+    final processing = state.isProcessing;
     // Glassy overlay (GlassAppBar-style blur): the dock floats over the
     // preview pane, so an oversized video's bottom edge stays visible,
     // blurred, behind it.
@@ -52,42 +56,68 @@ class ControlDock extends StatelessWidget {
               top: BorderSide(color: AppColors.glassStroke, width: 0.5),
             ),
           ),
-          child: Padding(
-            padding: EdgeInsets.fromLTRB(
-              16,
-              12,
-              16,
-              12 + MediaQuery.of(context).padding.bottom,
-            ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                ToolSelector(state: state, onSelect: ctrl.setActiveTool),
-                const SizedBox(height: 12),
-                AnimatedSize(
-                  duration: const Duration(milliseconds: 180),
-                  curve: Curves.easeOut,
-                  alignment: Alignment.topCenter,
-                  child: _ToolPanel(
-                    state: state,
-                    ctrl: ctrl,
-                    previewZoom: previewZoom,
-                    positionMs: positionMs,
-                    onSeekPreview: onSeekPreview,
-                    toast: toast,
+          child: Stack(
+            alignment: Alignment.center,
+            children: [
+              ExcludeFocus(
+                excluding: processing,
+                child: ExcludeSemantics(
+                  excluding: processing,
+                  child: Padding(
+                    padding: EdgeInsets.fromLTRB(16, 12, 16, 12 + bottomInset),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        ToolSelector(
+                          state: state,
+                          onSelect: ctrl.setActiveTool,
+                        ),
+                        if (!processing) ...[
+                          const SizedBox(height: 12),
+                          AnimatedSize(
+                            duration: const Duration(milliseconds: 180),
+                            curve: Curves.easeOut,
+                            alignment: Alignment.topCenter,
+                            child: _ToolPanel(
+                              state: state,
+                              ctrl: ctrl,
+                              previewZoom: previewZoom,
+                              positionMs: positionMs,
+                              onSeekPreview: onSeekPreview,
+                              toast: toast,
+                            ),
+                          ),
+                          if (state.error != null) ...[
+                            const SizedBox(height: 10),
+                            ErrorCard(
+                              message: state.error!,
+                              onRetry: ctrl.canRetryExport
+                                  ? ctrl.retryExport
+                                  : null,
+                            ),
+                          ],
+                        ],
+                        const SizedBox(height: 12),
+                        ActionBar(state: state, ctrl: ctrl, toast: toast),
+                      ],
+                    ),
                   ),
                 ),
-                if (state.error != null) ...[
-                  const SizedBox(height: 10),
-                  ErrorCard(
-                    message: state.error!,
-                    onRetry: ctrl.canRetryExport ? ctrl.retryExport : null,
+              ),
+              if (processing) ...[
+                const Positioned.fill(child: ColoredBox(color: Colors.black87)),
+                Padding(
+                  padding: EdgeInsets.fromLTRB(16, 8, 16, 8 + bottomInset),
+                  child: ProcessingOverlay(
+                    label: state.isGif
+                        ? l10n.studioRenderingGif
+                        : l10n.studioEncoding,
+                    progress: state.progress?.fraction,
+                    onCancel: ctrl.cancel,
                   ),
-                ],
-                const SizedBox(height: 12),
-                ActionBar(state: state, ctrl: ctrl, toast: toast),
+                ),
               ],
-            ),
+            ],
           ),
         ),
       ),

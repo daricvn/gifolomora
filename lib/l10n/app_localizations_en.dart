@@ -239,6 +239,34 @@ class AppLocalizationsEn extends AppLocalizations {
   String get settingsLanguageSystemDefault => 'System default';
 
   @override
+  String get settingsLogsClear => 'Clear log';
+
+  @override
+  String get settingsLogsClearDesc => 'Remove current app log entries';
+
+  @override
+  String get settingsLogsClearConfirm =>
+      'Clear the current app log? This cannot be undone.';
+
+  @override
+  String get settingsLogsCleared => 'Log cleared.';
+
+  @override
+  String get settingsLogsClearError => 'Could not clear the log.';
+
+  @override
+  String get settingsLogsSection => 'Logs';
+
+  @override
+  String get settingsLogsOpen => 'Open log file';
+
+  @override
+  String get settingsLogsDesc => 'View the app log';
+
+  @override
+  String get settingsLogsError => 'Could not open the log file.';
+
+  @override
   String get settingsSectionGeneral => 'General';
 
   @override

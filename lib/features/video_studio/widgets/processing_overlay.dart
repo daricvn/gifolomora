@@ -1,10 +1,9 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_colors.dart';
-import '../../../core/widgets/glass/glass_container.dart';
 import '../../../l10n/app_localizations.dart';
 
-/// Full-screen scrim + progress card shown while an export/encode is running.
+/// Progress and cancellation controls shown over the studio's dock.
 class ProcessingOverlay extends StatelessWidget {
   const ProcessingOverlay({
     super.key,
@@ -18,51 +17,29 @@ class ProcessingOverlay extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Positioned.fill(
-      child: ColoredBox(
-        color: Colors.black.withValues(alpha: 0.6),
-        child: Center(
-          child: Padding(
-            padding: const EdgeInsets.all(32),
-            child: GlassContainer(
-              borderRadius: 20,
-              padding: const EdgeInsets.all(24),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  SizedBox(
-                    width: 52,
-                    height: 52,
-                    child: CircularProgressIndicator(
-                      value: progress,
-                      color: AppColors.accentB,
-                      strokeWidth: 4,
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                  Text(
-                    progress != null
-                        ? '${(progress! * 100).round()}%  $label'
-                        : label,
-                    style: const TextStyle(
-                      color: AppColors.textHi,
-                      fontSize: 14,
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                  TextButton(
-                    onPressed: onCancel,
-                    child: Text(
-                      AppLocalizations.of(context)!.commonCancel,
-                      style: const TextStyle(color: AppColors.accentC),
-                    ),
-                  ),
-                ],
-              ),
-            ),
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        SizedBox.square(
+          dimension: 32,
+          child: CircularProgressIndicator(
+            value: progress,
+            color: AppColors.accentB,
+            strokeWidth: 3,
           ),
         ),
-      ),
+        const SizedBox(height: 6),
+        Text(
+          progress != null ? '${(progress! * 100).round()}%  $label' : label,
+          textAlign: TextAlign.center,
+          style: const TextStyle(color: AppColors.textHi, fontSize: 14),
+        ),
+        TextButton(
+          onPressed: onCancel,
+          style: TextButton.styleFrom(foregroundColor: AppColors.accentC),
+          child: Text(AppLocalizations.of(context)!.commonCancel),
+        ),
+      ],
     );
   }
 }

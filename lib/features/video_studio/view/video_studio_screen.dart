@@ -16,7 +16,6 @@ import '../../_shared/widgets/video_preview.dart';
 import '../../../l10n/app_localizations.dart';
 import '../widgets/control_dock.dart';
 import '../widgets/preview_pane.dart';
-import '../widgets/processing_overlay.dart';
 import '../widgets/stage_banner.dart';
 import '../widgets/studio_toast.dart';
 import '../controller/video_studio_controller.dart';
@@ -56,6 +55,9 @@ class _VideoStudioScreenState extends ConsumerState<VideoStudioScreen> {
   final ValueNotifier<double> _dockHeight = ValueNotifier(0);
   final ValueNotifier<double?> _previewZoom = ValueNotifier(null);
 
+  bool get _isProcessing =>
+      ref.read(videoStudioControllerProvider).valueOrNull?.isProcessing == true;
+
   Future<void> _handleDrop(
     DropDoneDetails details,
     VideoStudioController ctrl,
@@ -72,7 +74,7 @@ class _VideoStudioScreenState extends ConsumerState<VideoStudioScreen> {
   }
 
   Future<void> _pickFile(VideoStudioController ctrl) async {
-    if (_picking) return;
+    if (_picking || _isProcessing) return;
     setState(() => _picking = true);
     try {
       final result = await FilePicker.platform.pickFiles(
@@ -80,7 +82,9 @@ class _VideoStudioScreenState extends ConsumerState<VideoStudioScreen> {
         allowedExtensions: _kAllExtensions,
       );
       final path = result?.files.single.path;
-      if (path != null && mounted) await ctrl.setInput(File(path));
+      if (path != null && mounted && !_isProcessing) {
+        await ctrl.setInput(File(path));
+      }
     } finally {
       if (mounted) setState(() => _picking = false);
     }
@@ -130,14 +134,19 @@ class _VideoStudioScreenState extends ConsumerState<VideoStudioScreen> {
       StudioToast.show(context, msg);
     }
 
-    return DropTarget(
-      onDragEntered: (_) => setState(() => _isDragHovering = true),
-      onDragExited: (_) => setState(() => _isDragHovering = false),
-      onDragDone: (details) {
-        setState(() => _isDragHovering = false);
-        if (!state.isProcessing) _handleDrop(details, ctrl, toast);
-      },
-      child: _buildScaffold(context, state, ctrl, toast, topInset),
+    return PopScope(
+      canPop: !state.isProcessing,
+      child: DropTarget(
+        onDragEntered: (_) {
+          if (!_isProcessing) setState(() => _isDragHovering = true);
+        },
+        onDragExited: (_) => setState(() => _isDragHovering = false),
+        onDragDone: (details) {
+          setState(() => _isDragHovering = false);
+          if (!_isProcessing) _handleDrop(details, ctrl, toast);
+        },
+        child: _buildScaffold(context, state, ctrl, toast, topInset),
+      ),
     );
   }
 
@@ -152,40 +161,40 @@ class _VideoStudioScreenState extends ConsumerState<VideoStudioScreen> {
     return GradientScaffold(
       appBar: GlassAppBar(
         title: l10n.toolVideoStudioLabel,
+        windowControlsEnabled: !state.isProcessing,
         leading: Padding(
           padding: const EdgeInsets.only(left: 16),
           child: Align(
             alignment: Alignment.centerLeft,
             child: IconButton(
               iconSize: 20,
-              icon: const Icon(
-                Icons.arrow_back_ios_new_rounded,
-                color: AppColors.textHi,
-              ),
-              onPressed: () =>
-                  context.canPop() ? context.pop() : context.go('/'),
+              color: AppColors.textHi,
+              icon: const Icon(Icons.arrow_back_ios_new_rounded),
+              onPressed: state.isProcessing
+                  ? null
+                  : () => context.canPop() ? context.pop() : context.go('/'),
             ),
           ),
         ),
         actions: [
-          if (state.hasInput && !state.isProcessing)
+          if (state.hasInput)
             IconButton(
               tooltip: l10n.studioStartOverLabel,
-              icon: const Icon(
-                Icons.restart_alt_rounded,
-                color: AppColors.textLo,
-                size: 22,
-              ),
-              onPressed: () async {
-                final ok = await GlassConfirmDialog.show(
-                  context,
-                  title: l10n.studioStartOverDialogTitle,
-                  message: l10n.studioStartOverDialogMessage,
-                  confirmLabel: l10n.studioStartOverLabel,
-                  isDestructive: true,
-                );
-                if (ok == true) ctrl.clear();
-              },
+              color: AppColors.textLo,
+              iconSize: 22,
+              icon: const Icon(Icons.restart_alt_rounded),
+              onPressed: state.isProcessing
+                  ? null
+                  : () async {
+                      final ok = await GlassConfirmDialog.show(
+                        context,
+                        title: l10n.studioStartOverDialogTitle,
+                        message: l10n.studioStartOverDialogMessage,
+                        confirmLabel: l10n.studioStartOverLabel,
+                        isDestructive: true,
+                      );
+                      if (ok == true) ctrl.clear();
+                    },
             ),
         ],
       ),
@@ -195,12 +204,6 @@ class _VideoStudioScreenState extends ConsumerState<VideoStudioScreen> {
             padding: EdgeInsets.only(top: topInset + 64),
             child: _buildBody(context, state, ctrl, toast),
           ),
-          if (state.isProcessing)
-            ProcessingOverlay(
-              label: state.isGif ? l10n.studioRenderingGif : l10n.studioEncoding,
-              progress: state.progress?.fraction,
-              onCancel: ctrl.cancel,
-            ),
           if (_isDragHovering && !state.isProcessing)
             Positioned.fill(
               child: IgnorePointer(
@@ -341,4 +344,3 @@ class _VideoStudioScreenState extends ConsumerState<VideoStudioScreen> {
     );
   }
 }
-

@@ -234,6 +234,33 @@ class AppLocalizationsZh extends AppLocalizations {
   String get settingsLanguageSystemDefault => '跟随系统';
 
   @override
+  String get settingsLogsClear => '清除日志';
+
+  @override
+  String get settingsLogsClearDesc => '删除当前应用日志条目';
+
+  @override
+  String get settingsLogsClearConfirm => '清除当前应用日志？此操作无法撤销。';
+
+  @override
+  String get settingsLogsCleared => '日志已清除。';
+
+  @override
+  String get settingsLogsClearError => '无法清除日志。';
+
+  @override
+  String get settingsLogsSection => '日志';
+
+  @override
+  String get settingsLogsOpen => '打开日志文件';
+
+  @override
+  String get settingsLogsDesc => '查看应用日志';
+
+  @override
+  String get settingsLogsError => '无法打开日志文件。';
+
+  @override
   String get settingsSectionGeneral => '通用';
 
   @override

@@ -11,12 +11,14 @@ class GlassAppBar extends StatelessWidget implements PreferredSizeWidget {
     this.actions,
     this.leading,
     this.centerTitle = false,
+    this.windowControlsEnabled = true,
   });
 
   final String title;
   final List<Widget>? actions;
   final Widget? leading;
   final bool centerTitle;
+  final bool windowControlsEnabled;
 
   @override
   Size get preferredSize => const Size.fromHeight(64);
@@ -25,7 +27,14 @@ class GlassAppBar extends StatelessWidget implements PreferredSizeWidget {
   Widget build(BuildContext context) {
     final allActions = [
       ...?actions,
-      if (Platform.isWindows || Platform.isLinux) const _WindowControls(),
+      if (Platform.isWindows || Platform.isLinux)
+        IgnorePointer(
+          ignoring: !windowControlsEnabled,
+          child: Opacity(
+            opacity: windowControlsEnabled ? 1 : 0.45,
+            child: const _WindowControls(),
+          ),
+        ),
     ];
 
     final toolbar = NavigationToolbar(
@@ -58,9 +67,10 @@ class GlassAppBar extends StatelessWidget implements PreferredSizeWidget {
           child: Platform.isWindows
               ? Stack(
                   children: [
-                    const Positioned.fill(
-                      child: DragToMoveArea(child: SizedBox.expand()),
-                    ),
+                    if (windowControlsEnabled)
+                      const Positioned.fill(
+                        child: DragToMoveArea(child: SizedBox.expand()),
+                      ),
                     toolbar,
                   ],
                 )
