@@ -1190,4 +1190,234 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get pngNotWritten => '未写入';
+
+  @override
+  String get toolUpscaleImage => '图片放大';
+
+  @override
+  String get toolUpscaleImageDesc => '离线放大或锐化静态图片';
+
+  @override
+  String get upscaleIntro => '仅支持 JPEG、PNG、WebP 或 BMP 静态图片。每张图片均另存为副本。';
+
+  @override
+  String get upscaleKeep => '保留原始尺寸';
+
+  @override
+  String get upscaleEnlarge => '放大';
+
+  @override
+  String get upscaleFit => '适应边界';
+
+  @override
+  String get upscaleMaxHeight => '最大高度';
+
+  @override
+  String upscaleLimit(int limit) {
+    return '输出最长边为 $limit 像素';
+  }
+
+  @override
+  String upscaleBounds(int limit) {
+    return '宽高均须为 1 到 $limit 像素。';
+  }
+
+  @override
+  String get upscaleMethod => '方法';
+
+  @override
+  String get upscaleSharpen => '锐化';
+
+  @override
+  String get upscaleSharpenHint => '锐化可增强边缘对比度。';
+
+  @override
+  String get upscaleModel => '放大模型';
+
+  @override
+  String get upscaleModelPhotoHint =>
+      '最适合照片。Hermes Reisner 的 LocalSR 模型，采用 CC BY 4.0 许可。';
+
+  @override
+  String get upscaleModelIllustrationHint =>
+      '最适合绘画和插画。Hermes Reisner 的 LocalSR 模型，采用 CC BY 4.0 许可。';
+
+  @override
+  String get upscaleModelHint => '模型可能会改变细节。超过 4 倍的部分通过插值生成。';
+
+  @override
+  String get upscaleExample => '示例';
+
+  @override
+  String get upscaleEnhance => '增强';
+
+  @override
+  String get upscaleAction => '放大图片';
+
+  @override
+  String get upscaleSkipped => '已跳过';
+
+  @override
+  String get upscaleSkipHint => '已达到或超过目标尺寸的图片将跳过。';
+
+  @override
+  String get upscaleFailed => '失败';
+
+  @override
+  String get upscaleCancelled => '已取消';
+
+  @override
+  String get upscaleResults => '处理结果';
+
+  @override
+  String get upscaleEmpty => '未找到支持的图片。';
+
+  @override
+  String get upscaleInvalid => '图片无效或已损坏。';
+
+  @override
+  String get upscaleAnimated => '不支持动画图片。';
+
+  @override
+  String get upscaleProcessingError => '图片处理失败。';
+
+  @override
+  String get upscaleModelError => '无法离线加载或运行此模型。请选择其他方法或重试。';
+
+  @override
+  String get upscaleProbeError => '无法检查可用编码器。';
+
+  @override
+  String get upscaleVerificationError => '无法验证输出图片。';
+
+  @override
+  String get upscaleSpace => '临时存储空间不足。';
+
+  @override
+  String get upscaleEncoderFallback => '原格式编码器不可用，改用 PNG。';
+
+  @override
+  String get upscaleAlphaFallback => '使用 PNG 保留透明度。';
+
+  @override
+  String get upscaleJpeg => '重新编码 JPEG 可能会降低画质。';
+
+  @override
+  String get upscaleDepth => '色深已降至每通道 8 位。';
+
+  @override
+  String get upscaleSaveAs => '另存为';
+
+  @override
+  String get upscalePreview => '预览';
+
+  @override
+  String get upscaleBefore => '处理前';
+
+  @override
+  String get upscaleAfter => '处理后';
+
+  @override
+  String get upscaleStrength => '模型强度';
+
+  @override
+  String get upscaleStrengthHint => '0% 时跳过模型推理，使用所选缩放方式和后续调整。';
+
+  @override
+  String get upscaleFinishingSharpen => '最终锐化';
+
+  @override
+  String get upscaleSharpenAmount => '锐化程度';
+
+  @override
+  String get upscaleFineAdjustments => '微调';
+
+  @override
+  String get upscaleOutputSettings => '输出设置';
+
+  @override
+  String get upscaleOutputFormat => '输出格式';
+
+  @override
+  String get upscaleFormatOriginal => '原始格式';
+
+  @override
+  String get upscaleFormatPng => 'PNG';
+
+  @override
+  String get upscaleFormatJpeg => 'JPEG';
+
+  @override
+  String get upscaleFormatWebp => 'WebP';
+
+  @override
+  String get upscaleJpegQuality => 'JPEG 质量';
+
+  @override
+  String get upscaleJpegQualityHint => '近似质量值。数值越高，保留的细节越多。';
+
+  @override
+  String get upscaleJpeg444 => '保留 4:4:4 色彩细节';
+
+  @override
+  String get upscaleJpeg100Hint => '即使设为 100，也会重新编码图片。';
+
+  @override
+  String get upscaleWebpLossless => '无损 WebP';
+
+  @override
+  String get upscaleWebpQuality => 'WebP 质量';
+
+  @override
+  String get upscaleSavePreview => '保存已确认的图片';
+
+  @override
+  String get upscaleDiscard => '放弃';
+
+  @override
+  String get upscaleApply => '应用';
+
+  @override
+  String get upscaleActualOutput => '已验证的输出';
+
+  @override
+  String upscaleOutputDetails(int width, int height, String format, int bytes) {
+    return '$width × $height 像素 · $format · $bytes 字节';
+  }
+
+  @override
+  String get upscalePreviewWarning => '保存前请检查输出警告。';
+
+  @override
+  String get upscalePreviewStale => '设置已更改，需要刷新预览。';
+
+  @override
+  String get upscalePreviewRefreshing => '正在更新预览…';
+
+  @override
+  String get upscalePreviewTooLarge => '预览超出内存限制。直接处理仍可能可用。';
+
+  @override
+  String get upscaleSelectPreviewItem => '选择要预览的图片';
+
+  @override
+  String get upscaleSourceChanged => '源图片已更改。使用已保存的候选结果前，请重新预览。';
+
+  @override
+  String get upscalePreviewSaveDisabled => '当前预览完成后即可保存。';
+
+  @override
+  String get upscalePreviewFit => '适应窗口';
+
+  @override
+  String get upscalePreview100 => '100%';
+
+  @override
+  String get upscalePreviewOriginalToggle => '显示原图';
+
+  @override
+  String get upscalePreviewResultToggle => '显示结果';
+
+  @override
+  String get upscaleEncoderUnavailable => '此设备不支持所选编码器。';
 }

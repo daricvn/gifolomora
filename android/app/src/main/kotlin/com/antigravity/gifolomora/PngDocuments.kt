@@ -35,7 +35,7 @@ internal class PngDocuments(private val resolver: ContentResolver) {
             ?: throw Exception("Cannot write document")
     }
 
-    fun scanTree(root: Uri, recursive: Boolean): List<Map<String, Any>> {
+    fun scanTree(root: Uri, recursive: Boolean, extensions: Set<String> = setOf("png")): List<Map<String, Any>> {
         val rows = mutableListOf<Map<String, Any>>()
         val visited = mutableSetOf<String>()
         fun walk(parent: Uri, parts: List<String>) {
@@ -45,7 +45,7 @@ internal class PngDocuments(private val resolver: ContentResolver) {
                 val name = child.name
                 val isDir = child.mime == DocumentsContract.Document.MIME_TYPE_DIR
                 if (isDir && recursive) walk(uri, parts + name)
-                else if (!isDir && name.endsWith(".png", true)) rows.add(
+                else if (!isDir && extensions.any { name.endsWith(".$it", true) }) rows.add(
                     mapOf("id" to uri.toString(), "uri" to uri.toString(), "segments" to (parts + name)),
                 )
             }
@@ -59,7 +59,7 @@ internal class PngDocuments(private val resolver: ContentResolver) {
         return rows
     }
 
-    fun saveTree(root: Uri, segments: List<String>, file: File, source: Uri): String {
+    fun saveTree(root: Uri, segments: List<String>, file: File, source: Uri, outputName: String = segments.last(), mime: String = "image/png"): String {
         require(segments.isNotEmpty() && segments.all {
             it.isNotBlank() && it != "." && it != ".." && !it.contains('/') && !it.contains('\\')
         })
@@ -73,20 +73,24 @@ internal class PngDocuments(private val resolver: ContentResolver) {
                 resolver, parent, DocumentsContract.Document.MIME_TYPE_DIR, part,
             ) ?: throw Exception("Cannot create folder")
         }
-        val name = segments.last()
+        val name = outputName
         val dot = name.lastIndexOf('.')
         val stem = if (dot > 0) name.substring(0, dot) else name
         val ext = if (dot > 0) name.substring(dot) else ""
         var i = 0
         while (true) {
             val candidate = if (i == 0) name else "$stem ($i)$ext"
-            if (children(root, parent).none { it.name == candidate }) {
-                val doc = DocumentsContract.createDocument(resolver, parent, "image/png", candidate)
+            val existing = children(root, parent)
+            if (existing.none { it.name.equals(candidate, ignoreCase = true) }) {
+                val doc = DocumentsContract.createDocument(resolver, parent, mime, candidate)
                     ?: throw Exception("Cannot create document")
-                if (sameDocument(doc, source)) throw Exception("Refusing to overwrite source")
+                if (sameDocument(doc, source) || existing.any { sameDocument(doc, it.uri) }) {
+                    throw Exception("Refusing to overwrite existing document")
+                }
                 try {
+                    val actualName = checkedName(doc, name)
                     copyFileToUri(file, doc)
-                    return doc.toString()
+                    return actualName
                 } catch (e: Exception) {
                     DocumentsContract.deleteDocument(resolver, doc)
                     throw e
@@ -94,6 +98,14 @@ internal class PngDocuments(private val resolver: ContentResolver) {
             }
             i++
         }
+    }
+
+    fun checkedName(uri: Uri, expected: String): String {
+        fun extension(name: String) = name.substringAfterLast('.', "").lowercase()
+            .let { if (it == "jpeg") "jpg" else it }
+        val actual = displayName(uri)
+        require(extension(actual) == extension(expected)) { "Incorrect output extension" }
+        return actual
     }
 
     fun displayName(uri: Uri): String {

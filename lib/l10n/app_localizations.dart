@@ -2283,6 +2283,450 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'not written'**
   String get pngNotWritten;
+
+  /// No description provided for @toolUpscaleImage.
+  ///
+  /// In en, this message translates to:
+  /// **'Upscale Image'**
+  String get toolUpscaleImage;
+
+  /// No description provided for @toolUpscaleImageDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'Enlarge or sharpen still images offline'**
+  String get toolUpscaleImageDesc;
+
+  /// No description provided for @upscaleIntro.
+  ///
+  /// In en, this message translates to:
+  /// **'JPEG, PNG, WebP or BMP. Still images only. Each result is saved as a separate copy.'**
+  String get upscaleIntro;
+
+  /// No description provided for @upscaleKeep.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep original size'**
+  String get upscaleKeep;
+
+  /// No description provided for @upscaleEnlarge.
+  ///
+  /// In en, this message translates to:
+  /// **'Enlarge'**
+  String get upscaleEnlarge;
+
+  /// No description provided for @upscaleFit.
+  ///
+  /// In en, this message translates to:
+  /// **'Fit within'**
+  String get upscaleFit;
+
+  /// No description provided for @upscaleMaxHeight.
+  ///
+  /// In en, this message translates to:
+  /// **'Max height'**
+  String get upscaleMaxHeight;
+
+  /// No description provided for @upscaleLimit.
+  ///
+  /// In en, this message translates to:
+  /// **'Max output {limit} px longest edge'**
+  String upscaleLimit(int limit);
+
+  /// No description provided for @upscaleBounds.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter 1 to {limit} px for both dimensions.'**
+  String upscaleBounds(int limit);
+
+  /// No description provided for @upscaleMethod.
+  ///
+  /// In en, this message translates to:
+  /// **'Method'**
+  String get upscaleMethod;
+
+  /// No description provided for @upscaleSharpen.
+  ///
+  /// In en, this message translates to:
+  /// **'Sharpen'**
+  String get upscaleSharpen;
+
+  /// No description provided for @upscaleSharpenHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Sharpen increases contrast along edges.'**
+  String get upscaleSharpenHint;
+
+  /// No description provided for @upscaleModel.
+  ///
+  /// In en, this message translates to:
+  /// **'Model Upscaler'**
+  String get upscaleModel;
+
+  /// No description provided for @upscaleModelPhotoHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Best for photographs. LocalSR models by Hermes Reisner, licensed under CC BY 4.0.'**
+  String get upscaleModelPhotoHint;
+
+  /// No description provided for @upscaleModelIllustrationHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Best for drawn or painted artwork. LocalSR models by Hermes Reisner, licensed under CC BY 4.0.'**
+  String get upscaleModelIllustrationHint;
+
+  /// No description provided for @upscaleModelHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Model enhancement may change fine details. Beyond 4×, extra pixels are interpolated.'**
+  String get upscaleModelHint;
+
+  /// No description provided for @upscaleExample.
+  ///
+  /// In en, this message translates to:
+  /// **'Example'**
+  String get upscaleExample;
+
+  /// No description provided for @upscaleEnhance.
+  ///
+  /// In en, this message translates to:
+  /// **'Enhance'**
+  String get upscaleEnhance;
+
+  /// No description provided for @upscaleAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Upscale'**
+  String get upscaleAction;
+
+  /// No description provided for @upscaleSkipped.
+  ///
+  /// In en, this message translates to:
+  /// **'Skipped'**
+  String get upscaleSkipped;
+
+  /// No description provided for @upscaleSkipHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Images already at or above the target size are skipped.'**
+  String get upscaleSkipHint;
+
+  /// No description provided for @upscaleFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Failed'**
+  String get upscaleFailed;
+
+  /// No description provided for @upscaleCancelled.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancelled'**
+  String get upscaleCancelled;
+
+  /// No description provided for @upscaleResults.
+  ///
+  /// In en, this message translates to:
+  /// **'Image results'**
+  String get upscaleResults;
+
+  /// No description provided for @upscaleEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No supported images found.'**
+  String get upscaleEmpty;
+
+  /// No description provided for @upscaleInvalid.
+  ///
+  /// In en, this message translates to:
+  /// **'Invalid or damaged image.'**
+  String get upscaleInvalid;
+
+  /// No description provided for @upscaleAnimated.
+  ///
+  /// In en, this message translates to:
+  /// **'Animated images are unsupported.'**
+  String get upscaleAnimated;
+
+  /// No description provided for @upscaleProcessingError.
+  ///
+  /// In en, this message translates to:
+  /// **'Image processing failed.'**
+  String get upscaleProcessingError;
+
+  /// No description provided for @upscaleModelError.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not load or run this model offline. Choose another method or retry.'**
+  String get upscaleModelError;
+
+  /// No description provided for @upscaleProbeError.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not check available encoders.'**
+  String get upscaleProbeError;
+
+  /// No description provided for @upscaleVerificationError.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not verify the output image.'**
+  String get upscaleVerificationError;
+
+  /// No description provided for @upscaleSpace.
+  ///
+  /// In en, this message translates to:
+  /// **'Insufficient temporary storage.'**
+  String get upscaleSpace;
+
+  /// No description provided for @upscaleEncoderFallback.
+  ///
+  /// In en, this message translates to:
+  /// **'Using PNG because the original encoder is unavailable.'**
+  String get upscaleEncoderFallback;
+
+  /// No description provided for @upscaleAlphaFallback.
+  ///
+  /// In en, this message translates to:
+  /// **'Using PNG to preserve transparency.'**
+  String get upscaleAlphaFallback;
+
+  /// No description provided for @upscaleJpeg.
+  ///
+  /// In en, this message translates to:
+  /// **'Re-encoding JPEG may reduce quality.'**
+  String get upscaleJpeg;
+
+  /// No description provided for @upscaleDepth.
+  ///
+  /// In en, this message translates to:
+  /// **'Colour depth reduced to 8 bits per channel.'**
+  String get upscaleDepth;
+
+  /// No description provided for @upscaleSaveAs.
+  ///
+  /// In en, this message translates to:
+  /// **'Save as'**
+  String get upscaleSaveAs;
+
+  /// No description provided for @upscalePreview.
+  ///
+  /// In en, this message translates to:
+  /// **'Preview'**
+  String get upscalePreview;
+
+  /// No description provided for @upscaleBefore.
+  ///
+  /// In en, this message translates to:
+  /// **'Before'**
+  String get upscaleBefore;
+
+  /// No description provided for @upscaleAfter.
+  ///
+  /// In en, this message translates to:
+  /// **'After'**
+  String get upscaleAfter;
+
+  /// No description provided for @upscaleStrength.
+  ///
+  /// In en, this message translates to:
+  /// **'Model strength'**
+  String get upscaleStrength;
+
+  /// No description provided for @upscaleStrengthHint.
+  ///
+  /// In en, this message translates to:
+  /// **'0% skips model inference and uses the selected resize and finishing adjustments.'**
+  String get upscaleStrengthHint;
+
+  /// No description provided for @upscaleFinishingSharpen.
+  ///
+  /// In en, this message translates to:
+  /// **'Finishing sharpen'**
+  String get upscaleFinishingSharpen;
+
+  /// No description provided for @upscaleSharpenAmount.
+  ///
+  /// In en, this message translates to:
+  /// **'Sharpen amount'**
+  String get upscaleSharpenAmount;
+
+  /// No description provided for @upscaleFineAdjustments.
+  ///
+  /// In en, this message translates to:
+  /// **'Fine adjustments'**
+  String get upscaleFineAdjustments;
+
+  /// No description provided for @upscaleOutputSettings.
+  ///
+  /// In en, this message translates to:
+  /// **'Output settings'**
+  String get upscaleOutputSettings;
+
+  /// No description provided for @upscaleOutputFormat.
+  ///
+  /// In en, this message translates to:
+  /// **'Output format'**
+  String get upscaleOutputFormat;
+
+  /// No description provided for @upscaleFormatOriginal.
+  ///
+  /// In en, this message translates to:
+  /// **'Original format'**
+  String get upscaleFormatOriginal;
+
+  /// No description provided for @upscaleFormatPng.
+  ///
+  /// In en, this message translates to:
+  /// **'PNG'**
+  String get upscaleFormatPng;
+
+  /// No description provided for @upscaleFormatJpeg.
+  ///
+  /// In en, this message translates to:
+  /// **'JPEG'**
+  String get upscaleFormatJpeg;
+
+  /// No description provided for @upscaleFormatWebp.
+  ///
+  /// In en, this message translates to:
+  /// **'WebP'**
+  String get upscaleFormatWebp;
+
+  /// No description provided for @upscaleJpegQuality.
+  ///
+  /// In en, this message translates to:
+  /// **'JPEG quality'**
+  String get upscaleJpegQuality;
+
+  /// No description provided for @upscaleJpegQualityHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Approximate quality. Higher values keep more detail.'**
+  String get upscaleJpegQualityHint;
+
+  /// No description provided for @upscaleJpeg444.
+  ///
+  /// In en, this message translates to:
+  /// **'Preserve 4:4:4 colour detail'**
+  String get upscaleJpeg444;
+
+  /// No description provided for @upscaleJpeg100Hint.
+  ///
+  /// In en, this message translates to:
+  /// **'100 still re-encodes the image.'**
+  String get upscaleJpeg100Hint;
+
+  /// No description provided for @upscaleWebpLossless.
+  ///
+  /// In en, this message translates to:
+  /// **'Lossless WebP'**
+  String get upscaleWebpLossless;
+
+  /// No description provided for @upscaleWebpQuality.
+  ///
+  /// In en, this message translates to:
+  /// **'WebP quality'**
+  String get upscaleWebpQuality;
+
+  /// No description provided for @upscaleSavePreview.
+  ///
+  /// In en, this message translates to:
+  /// **'Save reviewed image'**
+  String get upscaleSavePreview;
+
+  /// No description provided for @upscaleDiscard.
+  ///
+  /// In en, this message translates to:
+  /// **'Discard'**
+  String get upscaleDiscard;
+
+  /// No description provided for @upscaleApply.
+  ///
+  /// In en, this message translates to:
+  /// **'Apply'**
+  String get upscaleApply;
+
+  /// No description provided for @upscaleActualOutput.
+  ///
+  /// In en, this message translates to:
+  /// **'Verified output'**
+  String get upscaleActualOutput;
+
+  /// No description provided for @upscaleOutputDetails.
+  ///
+  /// In en, this message translates to:
+  /// **'{width} × {height} px · {format} · {bytes} bytes'**
+  String upscaleOutputDetails(int width, int height, String format, int bytes);
+
+  /// No description provided for @upscalePreviewWarning.
+  ///
+  /// In en, this message translates to:
+  /// **'Review output warnings before saving.'**
+  String get upscalePreviewWarning;
+
+  /// No description provided for @upscalePreviewStale.
+  ///
+  /// In en, this message translates to:
+  /// **'Settings changed. Preview needs refreshing.'**
+  String get upscalePreviewStale;
+
+  /// No description provided for @upscalePreviewRefreshing.
+  ///
+  /// In en, this message translates to:
+  /// **'Updating preview…'**
+  String get upscalePreviewRefreshing;
+
+  /// No description provided for @upscalePreviewTooLarge.
+  ///
+  /// In en, this message translates to:
+  /// **'Preview exceeds memory limits. Direct processing may still work.'**
+  String get upscalePreviewTooLarge;
+
+  /// No description provided for @upscaleSelectPreviewItem.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose an image to preview'**
+  String get upscaleSelectPreviewItem;
+
+  /// No description provided for @upscaleSourceChanged.
+  ///
+  /// In en, this message translates to:
+  /// **'Source image changed. Review a new preview before using the saved candidate.'**
+  String get upscaleSourceChanged;
+
+  /// No description provided for @upscalePreviewSaveDisabled.
+  ///
+  /// In en, this message translates to:
+  /// **'Save is available after the current preview finishes.'**
+  String get upscalePreviewSaveDisabled;
+
+  /// No description provided for @upscalePreviewFit.
+  ///
+  /// In en, this message translates to:
+  /// **'Fit'**
+  String get upscalePreviewFit;
+
+  /// No description provided for @upscalePreview100.
+  ///
+  /// In en, this message translates to:
+  /// **'100%'**
+  String get upscalePreview100;
+
+  /// No description provided for @upscalePreviewOriginalToggle.
+  ///
+  /// In en, this message translates to:
+  /// **'Show original'**
+  String get upscalePreviewOriginalToggle;
+
+  /// No description provided for @upscalePreviewResultToggle.
+  ///
+  /// In en, this message translates to:
+  /// **'Show result'**
+  String get upscalePreviewResultToggle;
+
+  /// No description provided for @upscaleEncoderUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'The selected encoder is unavailable on this device.'**
+  String get upscaleEncoderUnavailable;
 }
 
 class _AppLocalizationsDelegate

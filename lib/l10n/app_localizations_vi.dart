@@ -1221,4 +1221,246 @@ class AppLocalizationsVi extends AppLocalizations {
 
   @override
   String get pngNotWritten => 'chưa ghi';
+
+  @override
+  String get toolUpscaleImage => 'Phóng to ảnh';
+
+  @override
+  String get toolUpscaleImageDesc => 'Phóng to hoặc làm nét ảnh ngoại tuyến';
+
+  @override
+  String get upscaleIntro =>
+      'Chỉ hỗ trợ ảnh tĩnh JPEG, PNG, WebP hoặc BMP. Mỗi kết quả được lưu thành bản riêng.';
+
+  @override
+  String get upscaleKeep => 'Giữ kích thước gốc';
+
+  @override
+  String get upscaleEnlarge => 'Phóng to';
+
+  @override
+  String get upscaleFit => 'Vừa khung';
+
+  @override
+  String get upscaleMaxHeight => 'Chiều cao tối đa';
+
+  @override
+  String upscaleLimit(int limit) {
+    return 'Cạnh dài nhất tối đa $limit px';
+  }
+
+  @override
+  String upscaleBounds(int limit) {
+    return 'Nhập cả hai kích thước từ 1 đến $limit px.';
+  }
+
+  @override
+  String get upscaleMethod => 'Phương pháp';
+
+  @override
+  String get upscaleSharpen => 'Làm nét';
+
+  @override
+  String get upscaleSharpenHint =>
+      'Làm nét tăng độ tương phản dọc theo các cạnh.';
+
+  @override
+  String get upscaleModel => 'Mô hình phóng to';
+
+  @override
+  String get upscaleModelPhotoHint =>
+      'Phù hợp nhất với ảnh chụp. Mô hình LocalSR của Hermes Reisner, giấy phép CC BY 4.0.';
+
+  @override
+  String get upscaleModelIllustrationHint =>
+      'Phù hợp nhất với tranh vẽ và minh họa. Mô hình LocalSR của Hermes Reisner, giấy phép CC BY 4.0.';
+
+  @override
+  String get upscaleModelHint =>
+      'Mô hình có thể thay đổi chi tiết nhỏ. Trên 4×, các điểm ảnh bổ sung được nội suy.';
+
+  @override
+  String get upscaleExample => 'Ví dụ';
+
+  @override
+  String get upscaleEnhance => 'Tăng chất lượng';
+
+  @override
+  String get upscaleAction => 'Phóng to';
+
+  @override
+  String get upscaleSkipped => 'Đã bỏ qua';
+
+  @override
+  String get upscaleSkipHint => 'Bỏ qua ảnh đã đạt hoặc vượt kích thước đích.';
+
+  @override
+  String get upscaleFailed => 'Thất bại';
+
+  @override
+  String get upscaleCancelled => 'Đã huỷ';
+
+  @override
+  String get upscaleResults => 'Kết quả xử lý ảnh';
+
+  @override
+  String get upscaleEmpty => 'Không tìm thấy ảnh được hỗ trợ.';
+
+  @override
+  String get upscaleInvalid => 'Ảnh không hợp lệ hoặc bị hỏng.';
+
+  @override
+  String get upscaleAnimated => 'Không hỗ trợ ảnh động.';
+
+  @override
+  String get upscaleProcessingError => 'Xử lý ảnh thất bại.';
+
+  @override
+  String get upscaleModelError =>
+      'Không thể chạy mô hình ngoại tuyến. Chọn phương pháp khác hoặc thử lại.';
+
+  @override
+  String get upscaleProbeError => 'Không thể kiểm tra bộ mã hóa hiện có.';
+
+  @override
+  String get upscaleVerificationError => 'Không thể xác minh ảnh đầu ra.';
+
+  @override
+  String get upscaleSpace => 'Không đủ bộ nhớ tạm.';
+
+  @override
+  String get upscaleEncoderFallback =>
+      'Dùng PNG vì thiếu bộ mã hóa định dạng gốc.';
+
+  @override
+  String get upscaleAlphaFallback => 'Dùng PNG để giữ độ trong suốt.';
+
+  @override
+  String get upscaleJpeg => 'Mã hóa lại JPEG có thể giảm chất lượng.';
+
+  @override
+  String get upscaleDepth => 'Độ sâu màu giảm còn 8 bit mỗi kênh.';
+
+  @override
+  String get upscaleSaveAs => 'Lưu thành';
+
+  @override
+  String get upscalePreview => 'Xem trước';
+
+  @override
+  String get upscaleBefore => 'Trước';
+
+  @override
+  String get upscaleAfter => 'Sau';
+
+  @override
+  String get upscaleStrength => 'Cường độ mô hình';
+
+  @override
+  String get upscaleStrengthHint =>
+      'Ở mức 0%, bỏ qua suy luận mô hình và dùng phương pháp phóng to cùng các điều chỉnh đã chọn.';
+
+  @override
+  String get upscaleFinishingSharpen => 'Làm nét cuối';
+
+  @override
+  String get upscaleSharpenAmount => 'Mức làm nét';
+
+  @override
+  String get upscaleFineAdjustments => 'Điều chỉnh chi tiết';
+
+  @override
+  String get upscaleOutputSettings => 'Cài đặt đầu ra';
+
+  @override
+  String get upscaleOutputFormat => 'Định dạng đầu ra';
+
+  @override
+  String get upscaleFormatOriginal => 'Định dạng gốc';
+
+  @override
+  String get upscaleFormatPng => 'PNG';
+
+  @override
+  String get upscaleFormatJpeg => 'JPEG';
+
+  @override
+  String get upscaleFormatWebp => 'WebP';
+
+  @override
+  String get upscaleJpegQuality => 'Chất lượng JPEG';
+
+  @override
+  String get upscaleJpegQualityHint =>
+      'Mức chất lượng ước tính. Giá trị cao hơn giữ được nhiều chi tiết hơn.';
+
+  @override
+  String get upscaleJpeg444 => 'Giữ chi tiết màu 4:4:4';
+
+  @override
+  String get upscaleJpeg100Hint => 'Mức 100 vẫn mã hóa lại ảnh.';
+
+  @override
+  String get upscaleWebpLossless => 'WebP không mất dữ liệu';
+
+  @override
+  String get upscaleWebpQuality => 'Chất lượng WebP';
+
+  @override
+  String get upscaleSavePreview => 'Lưu ảnh đã xem';
+
+  @override
+  String get upscaleDiscard => 'Bỏ';
+
+  @override
+  String get upscaleApply => 'Áp dụng';
+
+  @override
+  String get upscaleActualOutput => 'Đầu ra đã xác minh';
+
+  @override
+  String upscaleOutputDetails(int width, int height, String format, int bytes) {
+    return '$width × $height px · $format · $bytes byte';
+  }
+
+  @override
+  String get upscalePreviewWarning => 'Kiểm tra cảnh báo đầu ra trước khi lưu.';
+
+  @override
+  String get upscalePreviewStale =>
+      'Cài đặt đã đổi. Cần cập nhật bản xem trước.';
+
+  @override
+  String get upscalePreviewRefreshing => 'Đang cập nhật bản xem trước…';
+
+  @override
+  String get upscalePreviewTooLarge =>
+      'Bản xem trước vượt giới hạn bộ nhớ. Xử lý trực tiếp vẫn có thể hoạt động.';
+
+  @override
+  String get upscaleSelectPreviewItem => 'Chọn ảnh để xem trước';
+
+  @override
+  String get upscaleSourceChanged =>
+      'Ảnh nguồn đã thay đổi. Hãy xem bản xem trước mới trước khi dùng kết quả đã lưu.';
+
+  @override
+  String get upscalePreviewSaveDisabled =>
+      'Có thể lưu sau khi bản xem trước hiện tại hoàn tất.';
+
+  @override
+  String get upscalePreviewFit => 'Vừa khung';
+
+  @override
+  String get upscalePreview100 => '100%';
+
+  @override
+  String get upscalePreviewOriginalToggle => 'Hiện ảnh gốc';
+
+  @override
+  String get upscalePreviewResultToggle => 'Hiện kết quả';
+
+  @override
+  String get upscaleEncoderUnavailable =>
+      'Bộ mã hóa đã chọn không có trên thiết bị này.';
 }

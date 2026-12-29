@@ -3,6 +3,77 @@ import 'dart:io' show Platform;
 /// A span (absolute source ms) marked for removal from the output. start < end.
 typedef CutSegment = ({int startMs, int endMs});
 
+/// Explicit output policy shared by both still-image FFmpeg input paths.
+final class StillImageEncoding {
+  const StillImageEncoding._({
+    required this.extension,
+    required this.format,
+    required this.encoder,
+    this.jpegQuantizer,
+    this.webpLossless,
+    this.webpQuality,
+  });
+
+  final String extension;
+  final String format;
+  final String encoder;
+  final int? jpegQuantizer;
+  final bool? webpLossless;
+  final int? webpQuality;
+
+  static const png = StillImageEncoding._(
+    extension: 'png',
+    format: 'image2',
+    encoder: 'png',
+  );
+  static const bmp = StillImageEncoding._(
+    extension: 'bmp',
+    format: 'image2',
+    encoder: 'bmp',
+  );
+  static const originalJpeg = StillImageEncoding._(
+    extension: 'jpg',
+    format: 'image2',
+    encoder: 'mjpeg',
+    jpegQuantizer: 2,
+  );
+
+  factory StillImageEncoding.jpeg(int quality) {
+    if (quality < 70 || quality > 100 || quality % 5 != 0) {
+      throw ArgumentError.value(quality, 'quality', 'Expected 70 to 100 by 5');
+    }
+    final quantizer = switch (quality) {
+      70 => 7,
+      75 => 6,
+      80 => 5,
+      85 => 4,
+      90 => 3,
+      95 => 2,
+      100 => 1,
+      _ => throw ArgumentError.value(quality, 'quality'),
+    };
+    return StillImageEncoding._(
+      extension: 'jpg',
+      format: 'image2',
+      encoder: 'mjpeg',
+      jpegQuantizer: quantizer,
+    );
+  }
+
+  factory StillImageEncoding.webp({required bool lossless, int quality = 90}) {
+    if (!lossless && (quality < 0 || quality > 100)) {
+      throw ArgumentError.value(quality, 'quality', 'Expected 0 to 100');
+    }
+    return StillImageEncoding._(
+      extension: 'webp',
+      format: 'webp',
+      encoder: 'libwebp',
+      webpLossless: lossless,
+      webpQuality: lossless ? 90 : quality,
+    );
+  }
+}
+
 class DrawTextSpec {
   const DrawTextSpec({
     required this.text,
@@ -26,6 +97,131 @@ class DrawTextSpec {
 }
 
 abstract final class FfmpegCommand {
+  static List<String> _encodeStill(
+    StillImageEncoding encoding,
+    String outputPath,
+  ) => [
+    '-frames:v',
+    '1',
+    '-map_metadata',
+    '-1',
+    '-metadata:s:v:0',
+    'rotate=0',
+    '-c:v',
+    encoding.encoder,
+    if (encoding.encoder == 'mjpeg') ...[
+      '-q:v',
+      '${encoding.jpegQuantizer ?? 2}',
+      '-pix_fmt',
+      'yuvj444p',
+    ],
+    if (encoding.encoder == 'png') ...[
+      '-compression_level',
+      '6',
+      '-pred',
+      'mixed',
+    ],
+    if (encoding.encoder == 'libwebp') ...[
+      '-lossless',
+      encoding.webpLossless == true ? '1' : '0',
+      if (encoding.webpLossless != true) ...[
+        '-quality',
+        '${encoding.webpQuality ?? 90}',
+      ],
+      '-compression_level',
+      '6',
+    ],
+    '-f',
+    encoding.format,
+    '-progress',
+    'pipe:1',
+    outputPath,
+  ];
+
+  /// Builds a single still-image filter/encode pass. Paths belong to caller;
+  /// this command does not imply temp-job ownership or alter FFmpeg state.
+  static List<String> stillImage({
+    required String inputPath,
+    required String outputPath,
+    required String filter,
+    String? encoder,
+    String? format,
+    StillImageEncoding? encoding,
+  }) {
+    final policy = encoding ?? _legacyEncoding(encoder!, format!);
+    final complex = filter.contains(';');
+    return [
+      '-y',
+      '-noautorotate',
+      '-i',
+      inputPath,
+      if (complex) ...[
+        '-filter_complex',
+        filter,
+        '-map',
+        '[out]',
+      ] else ...[
+        '-vf',
+        '$filter,setsar=1',
+      ],
+      ..._encodeStill(policy, outputPath),
+    ];
+  }
+
+  /// Encode model-produced raw RGBA through FFmpeg without copying its native
+  /// 4x intermediate into a Dart image. The source stream supplies final alpha.
+  static List<String> stillImageRawRgba({
+    required String rawPath,
+    required String alphaPath,
+    required String outputPath,
+    required int rawWidth,
+    required int rawHeight,
+    required int outputWidth,
+    required int outputHeight,
+    String? encoder,
+    String? format,
+    StillImageEncoding? encoding,
+    required bool exactSourceAlpha,
+  }) {
+    final policy = encoding ?? _legacyEncoding(encoder!, format!);
+    final alphaFilter = exactSourceAlpha
+        ? ''
+        : ',scale=$outputWidth:$outputHeight:flags=lanczos';
+    final graph =
+        '[0:v]format=rgba,premultiply=inplace=1,'
+        'scale=$outputWidth:$outputHeight:flags=lanczos,unpremultiply=inplace=1[color];'
+        '[1:v]format=rgba,alphaextract$alphaFilter[alpha];'
+        '[color][alpha]alphamerge,setsar=1[out]';
+    return [
+      '-y',
+      '-f',
+      'rawvideo',
+      '-pixel_format',
+      'rgba',
+      '-video_size',
+      '${rawWidth}x$rawHeight',
+      '-i',
+      rawPath,
+      '-noautorotate',
+      '-i',
+      alphaPath,
+      '-filter_complex',
+      graph,
+      '-map',
+      '[out]',
+      ..._encodeStill(policy, outputPath),
+    ];
+  }
+
+  static StillImageEncoding _legacyEncoding(String encoder, String format) =>
+      switch ((encoder, format)) {
+        ('png', _) => StillImageEncoding.png,
+        ('bmp', _) => StillImageEncoding.bmp,
+        ('mjpeg', _) => StillImageEncoding.originalJpeg,
+        ('libwebp', _) => StillImageEncoding.webp(lossless: true),
+        _ => throw ArgumentError('Unsupported still image encoding: $encoder'),
+      };
+
   /// Quarter-turns clockwise, normalized to 0–3.
   static int normalizeRotationQuarterTurns(int value) => value % 4;
 
@@ -46,12 +242,18 @@ abstract final class FfmpegCommand {
     final scale = width != null ? 'scale=$width:-1:flags=lanczos,' : '';
     return [
       '-y',
-      '-f', 'concat', '-safe', '0',
-      '-i', concatFilePath,
+      '-f',
+      'concat',
+      '-safe',
+      '0',
+      '-i',
+      concatFilePath,
       '-filter_complex',
       '${scale}split[a][b];[a]palettegen=stats_mode=diff[p];[b][p]paletteuse=dither=bayer:bayer_scale=5',
-      '-loop', '0',
-      '-progress', 'pipe:1',
+      '-loop',
+      '0',
+      '-progress',
+      'pipe:1',
       outputPath,
     ];
   }
@@ -77,8 +279,10 @@ abstract final class FfmpegCommand {
     args.addAll([
       '-filter_complex',
       '[0:v] fps=$fps,${scale}split [a][b];[a] palettegen=stats_mode=diff [p];[b][p] paletteuse=dither=bayer:bayer_scale=5:diff_mode=rectangle',
-      '-loop', '0',
-      '-progress', 'pipe:1',
+      '-loop',
+      '0',
+      '-progress',
+      'pipe:1',
       outputPath,
     ]);
     return args;
@@ -93,11 +297,15 @@ abstract final class FfmpegCommand {
     final w = width?.toString() ?? '-1';
     final h = height?.toString() ?? '-1';
     return [
-      '-y', '-i', inputPath,
+      '-y',
+      '-i',
+      inputPath,
       '-filter_complex',
       'scale=$w:$h:flags=lanczos,split[a][b];[a]palettegen[p];[b][p]paletteuse',
-      '-loop', '0',
-      '-progress', 'pipe:1',
+      '-loop',
+      '0',
+      '-progress',
+      'pipe:1',
       outputPath,
     ];
   }
@@ -111,11 +319,15 @@ abstract final class FfmpegCommand {
     required int cropHeight,
   }) {
     return [
-      '-y', '-i', inputPath,
+      '-y',
+      '-i',
+      inputPath,
       '-filter_complex',
       'crop=$cropWidth:$cropHeight:$x:$y,split[a][b];[a]palettegen=stats_mode=diff[p];[b][p]paletteuse=dither=bayer:bayer_scale=5',
-      '-loop', '0',
-      '-progress', 'pipe:1',
+      '-loop',
+      '0',
+      '-progress',
+      'pipe:1',
       outputPath,
     ];
   }
@@ -145,11 +357,15 @@ abstract final class FfmpegCommand {
     final escapedFont = _escapeFontPath(fontFile);
     final (x, y) = _textPosition(position, fontSize);
     return [
-      '-y', '-i', inputPath,
+      '-y',
+      '-i',
+      inputPath,
       '-filter_complex',
       "drawtext=fontfile='$escapedFont':text='$escapedText':x=$x:y=$y:fontsize=$fontSize:fontcolor=$fontColor:borderw=2:bordercolor=black@0.6,split[a][b];[a]palettegen[p];[b][p]paletteuse",
-      '-loop', '0',
-      '-progress', 'pipe:1',
+      '-loop',
+      '0',
+      '-progress',
+      'pipe:1',
       outputPath,
     ];
   }
@@ -176,14 +392,21 @@ abstract final class FfmpegCommand {
     required String outputPath,
     required List<DrawTextSpec> specs,
   }) {
-    assert(specs.isNotEmpty, 'textOverlayMulti requires at least one DrawTextSpec');
+    assert(
+      specs.isNotEmpty,
+      'textOverlayMulti requires at least one DrawTextSpec',
+    );
     final parts = specs.map(_drawTextPart).join(',');
     return [
-      '-y', '-i', inputPath,
+      '-y',
+      '-i',
+      inputPath,
       '-filter_complex',
       '$parts,split[a][b];[a]palettegen[p];[b][p]paletteuse',
-      '-loop', '0',
-      '-progress', 'pipe:1',
+      '-loop',
+      '0',
+      '-progress',
+      'pipe:1',
       outputPath,
     ];
   }
@@ -386,11 +609,13 @@ abstract final class FfmpegCommand {
       final d = (loopDurationMs! / 1000) / speedFactor;
       if (d <= 2 * cf + 0.1) {
         throw ArgumentError(
-            'smoothLoop: post-speed duration ${d}s too short for a ${cf}s crossfade');
+          'smoothLoop: post-speed duration ${d}s too short for a ${cf}s crossfade',
+        );
       }
       String f(double v) => v.toStringAsFixed(3);
       final vchain = vf.join(',');
-      var filterComplex = '[0:v]$vchain,split=3[vp0][vp1][vp2];'
+      var filterComplex =
+          '[0:v]$vchain,split=3[vp0][vp1][vp2];'
           '[vp0]trim=0:${f(cf)},setpts=PTS-STARTPTS[vhead];'
           '[vp1]trim=${f(d - cf)}:${f(d)},setpts=PTS-STARTPTS[vtail];'
           '[vp2]trim=${f(cf)}:${f(d - cf)},setpts=PTS-STARTPTS[vmid];'
@@ -398,7 +623,8 @@ abstract final class FfmpegCommand {
           '[vmid][vblend]concat=n=2:v=1:a=0[vout]';
       if (hasAudio) {
         final achain = af.isEmpty ? 'anull' : af.join(',');
-        filterComplex += ';[0:a]$achain,asplit=3[ap0][ap1][ap2];'
+        filterComplex +=
+            ';[0:a]$achain,asplit=3[ap0][ap1][ap2];'
             '[ap0]atrim=0:${f(cf)},asetpts=PTS-STARTPTS[ahead];'
             '[ap1]atrim=${f(d - cf)}:${f(d)},asetpts=PTS-STARTPTS[atail];'
             '[ap2]atrim=${f(cf)}:${f(d - cf)},asetpts=PTS-STARTPTS[amid];'
@@ -415,9 +641,11 @@ abstract final class FfmpegCommand {
       args.addAll(['-pix_fmt', 'yuv420p']);
       if (hasAudio) {
         args.addAll(['-map', '[aout]']);
-        args.addAll(webm
-            ? ['-c:a', 'libopus', '-b:a', '128k']
-            : ['-c:a', 'aac', '-b:a', '160k']);
+        args.addAll(
+          webm
+              ? ['-c:a', 'libopus', '-b:a', '128k']
+              : ['-c:a', 'aac', '-b:a', '160k'],
+        );
       } else {
         args.add('-an');
       }
@@ -426,18 +654,26 @@ abstract final class FfmpegCommand {
       if (webm) args.addAll(['-pix_fmt', 'yuv420p']);
       if (hasAudio) {
         if (af.isNotEmpty) args.addAll(['-af', af.join(',')]);
-        args.addAll(webm
-            ? ['-c:a', 'libopus', '-b:a', '128k']
-            : ['-c:a', 'aac', '-b:a', '160k']);
+        args.addAll(
+          webm
+              ? ['-c:a', 'libopus', '-b:a', '128k']
+              : ['-c:a', 'aac', '-b:a', '160k'],
+        );
       } else {
         args.add('-an');
       }
     }
 
-    args.addAll(webm
-        ? _webmEncoderArgs(
-            crf: webmCrf, cpuUsed: webmCpuUsed, av1: false, threads: webmThreads)
-        : _encoderArgs(encoder!));
+    args.addAll(
+      webm
+          ? _webmEncoderArgs(
+              crf: webmCrf,
+              cpuUsed: webmCpuUsed,
+              av1: false,
+              threads: webmThreads,
+            )
+          : _encoderArgs(encoder!),
+    );
     args.addAll(['-progress', 'pipe:1', outputPath]);
     return args;
   }
@@ -445,8 +681,7 @@ abstract final class FfmpegCommand {
   static List<String> videoStreamCopy({
     required String inputPath,
     required String outputPath,
-  }) =>
-      ['-y', '-i', inputPath, '-c', 'copy', outputPath];
+  }) => ['-y', '-i', inputPath, '-c', 'copy', outputPath];
 
   /// Bakes the video layers (crop · resize · speed · trim · cut) into a GIF in
   /// two passes sharing one filter chain: the palette pass writes palettegen's
@@ -513,8 +748,10 @@ abstract final class FfmpegCommand {
     // so .last.endMs is where useful frames stop); with speed < 1 an
     // output-side -t would truncate the slowed result.
     if (hasCut) {
-      inputOpts
-          .addAll(['-t', (keepRanges.last.endMs / 1000).toStringAsFixed(3)]);
+      inputOpts.addAll([
+        '-t',
+        (keepRanges.last.endMs / 1000).toStringAsFixed(3),
+      ]);
     } else if (durationMs != null && durationMs > 0) {
       inputOpts.addAll(['-t', (durationMs / 1000).toStringAsFixed(3)]);
     }
@@ -548,13 +785,22 @@ abstract final class FfmpegCommand {
         palettePath,
       ],
       renderPass: [
-        '-y', '-filter_complex_threads', '1',
-        ...guardThreads, ...inputOpts, '-i', inputPath,
-        ...guardThreads, '-i', palettePath,
+        '-y',
+        '-filter_complex_threads',
+        '1',
+        ...guardThreads,
+        ...inputOpts,
+        '-i',
+        inputPath,
+        ...guardThreads,
+        '-i',
+        palettePath,
         '-filter_complex',
         '[0:v] $chain [x];[x][1:v] paletteuse=dither=bayer:bayer_scale=5:diff_mode=rectangle',
-        '-loop', '0',
-        '-progress', 'pipe:1',
+        '-loop',
+        '0',
+        '-progress',
+        'pipe:1',
         outputPath,
       ],
     );
@@ -627,10 +873,12 @@ abstract final class FfmpegCommand {
       final d = durationMs! / 1000 / speedFactor;
       if (d <= 2 * cf + 0.1) {
         throw ArgumentError(
-            'smoothLoop: post-speed duration ${d}s too short for a ${cf}s crossfade');
+          'smoothLoop: post-speed duration ${d}s too short for a ${cf}s crossfade',
+        );
       }
       String f(double v) => v.toStringAsFixed(3);
-      body = '$chain,split=3[p0][p1][p2];'
+      body =
+          '$chain,split=3[p0][p1][p2];'
           '[p0]trim=0:${f(cf)},setpts=PTS-STARTPTS[head];'
           '[p1]trim=${f(d - cf)}:${f(d)},setpts=PTS-STARTPTS[tail];'
           '[p2]trim=${f(cf)}:${f(d - cf)},setpts=PTS-STARTPTS[mid];'
@@ -662,13 +910,18 @@ abstract final class FfmpegCommand {
     args.addAll([
       '-filter_complex',
       '$body;[a]palettegen=stats_mode=$paletteStats[p];[b][p]paletteuse=dither=bayer:bayer_scale=5',
-      '-loop', '$loopCount',
+      '-loop',
+      '$loopCount',
       if (finalDelayCs != null) ...[
-        '-fps_mode', 'passthrough',
-        '-enc_time_base', '1/100',
-        '-final_delay', '$finalDelayCs',
+        '-fps_mode',
+        'passthrough',
+        '-enc_time_base',
+        '1/100',
+        '-final_delay',
+        '$finalDelayCs',
       ],
-      '-progress', 'pipe:1',
+      '-progress',
+      'pipe:1',
       outputPath,
     ]);
     return args;
@@ -700,17 +953,38 @@ abstract final class FfmpegCommand {
     final t = threads > 0 ? threads : Platform.numberOfProcessors;
     return av1
         ? [
-            '-c:v', 'libaom-av1',
-            '-crf', '$crf', '-b:v', '0',
-            '-cpu-used', '$cpuUsed',
-            '-row-mt', '1', '-tile-columns', '2', '-threads', '$t',
+            '-c:v',
+            'libaom-av1',
+            '-crf',
+            '$crf',
+            '-b:v',
+            '0',
+            '-cpu-used',
+            '$cpuUsed',
+            '-row-mt',
+            '1',
+            '-tile-columns',
+            '2',
+            '-threads',
+            '$t',
           ]
         : [
-            '-c:v', 'libvpx-vp9',
-            '-crf', '$crf', '-b:v', '0',
-            '-cpu-used', '$cpuUsed',
-            '-deadline', 'good',
-            '-row-mt', '1', '-tile-columns', '2', '-threads', '$t',
+            '-c:v',
+            'libvpx-vp9',
+            '-crf',
+            '$crf',
+            '-b:v',
+            '0',
+            '-cpu-used',
+            '$cpuUsed',
+            '-deadline',
+            'good',
+            '-row-mt',
+            '1',
+            '-tile-columns',
+            '2',
+            '-threads',
+            '$t',
           ];
   }
 
@@ -741,8 +1015,9 @@ abstract final class FfmpegCommand {
     final wantAlpha = alpha && !av1;
     args.addAll(['-pix_fmt', wantAlpha ? 'yuva420p' : 'yuv420p']);
     if (wantAlpha) args.addAll(['-auto-alt-ref', '0']);
-    args.addAll(_webmEncoderArgs(
-        crf: crf, cpuUsed: cpuUsed, av1: av1, threads: threads));
+    args.addAll(
+      _webmEncoderArgs(crf: crf, cpuUsed: cpuUsed, av1: av1, threads: threads),
+    );
     if (keepAudio) {
       args.addAll(['-c:a', 'libopus', '-b:a', '128k']);
     } else {
@@ -753,11 +1028,11 @@ abstract final class FfmpegCommand {
   }
 
   static List<String> _encoderArgs(String encoder) => switch (encoder) {
-    'h264_nvenc'       => ['-c:v', 'h264_nvenc', '-cq', '23'],
-    'h264_qsv'        => ['-c:v', 'h264_qsv', '-global_quality', '23'],
-    'h264_amf'        => ['-c:v', 'h264_amf', '-qp_i', '23', '-qp_p', '23'],
+    'h264_nvenc' => ['-c:v', 'h264_nvenc', '-cq', '23'],
+    'h264_qsv' => ['-c:v', 'h264_qsv', '-global_quality', '23'],
+    'h264_amf' => ['-c:v', 'h264_amf', '-qp_i', '23', '-qp_p', '23'],
     'h264_mediacodec' => ['-c:v', 'h264_mediacodec', '-b:v', '4M'],
-    _                 => ['-c:v', 'libx264', '-preset', 'fast', '-crf', '20'],
+    _ => ['-c:v', 'libx264', '-preset', 'fast', '-crf', '20'],
   };
 
   /// Screen Record: gdigrab capture of one monitor (physical px offset/size),
@@ -781,14 +1056,23 @@ abstract final class FfmpegCommand {
     final h = (height ~/ 2) * 2;
     final args = [
       '-y',
-      '-nostats', '-loglevel', 'warning',
-      '-f', 'gdigrab',
-      '-framerate', '$framerate',
-      '-offset_x', '$offsetX',
-      '-offset_y', '$offsetY',
-      '-video_size', '${w}x$h',
-      '-draw_mouse', '1',
-      '-i', 'desktop',
+      '-nostats',
+      '-loglevel',
+      'warning',
+      '-f',
+      'gdigrab',
+      '-framerate',
+      '$framerate',
+      '-offset_x',
+      '$offsetX',
+      '-offset_y',
+      '$offsetY',
+      '-video_size',
+      '${w}x$h',
+      '-draw_mouse',
+      '1',
+      '-i',
+      'desktop',
     ];
     if (micDeviceName != null) {
       args.addAll(['-f', 'dshow', '-i', 'audio=$micDeviceName']);
@@ -803,7 +1087,18 @@ abstract final class FfmpegCommand {
     // takes down the whole process uncaught. Single-threaded x264 stays
     // inside the guarded thread; -preset ultrafast barely benefits from
     // multi-threading at capture resolutions anyway.
-    args.addAll(['-c:v', 'libx264', '-preset', 'ultrafast', '-threads', '1', '-crf', '23', '-pix_fmt', 'yuv420p']);
+    args.addAll([
+      '-c:v',
+      'libx264',
+      '-preset',
+      'ultrafast',
+      '-threads',
+      '1',
+      '-crf',
+      '23',
+      '-pix_fmt',
+      'yuv420p',
+    ]);
     if (micDeviceName != null) {
       args.addAll(['-c:a', 'aac', '-b:a', '160k']);
     }
@@ -812,8 +1107,14 @@ abstract final class FfmpegCommand {
   }
 
   /// Lists DirectShow devices; caller parses device names from stderr.
-  static List<String> listDshowDevicesArgs() =>
-      ['-list_devices', 'true', '-f', 'dshow', '-i', 'dummy'];
+  static List<String> listDshowDevicesArgs() => [
+    '-list_devices',
+    'true',
+    '-f',
+    'dshow',
+    '-i',
+    'dummy',
+  ];
 
   /// Builds a concat demuxer list file (no per-entry duration — segments
   /// already carry their own timing) for [segmentPaths].
@@ -831,8 +1132,18 @@ abstract final class FfmpegCommand {
   static List<String> concatSegments({
     required String listFilePath,
     required String outputPath,
-  }) =>
-      ['-y', '-f', 'concat', '-safe', '0', '-i', listFilePath, '-c', 'copy', outputPath];
+  }) => [
+    '-y',
+    '-f',
+    'concat',
+    '-safe',
+    '0',
+    '-i',
+    listFilePath,
+    '-c',
+    'copy',
+    outputPath,
+  ];
 
   /// Finalize mux: bakes the system-audio loopback WAV (and, if the video
   /// already carries a mic AAC track, mixes both) into the recorded video.
@@ -851,8 +1162,12 @@ abstract final class FfmpegCommand {
     args.addAll(['-i', audioPath]);
     if (videoHasAudio) {
       args.addAll([
-        '-filter_complex', '[0:a][1:a]amix=inputs=2:duration=first[a]',
-        '-map', '0:v', '-map', '[a]',
+        '-filter_complex',
+        '[0:a][1:a]amix=inputs=2:duration=first[a]',
+        '-map',
+        '0:v',
+        '-map',
+        '[a]',
       ]);
     } else {
       args.addAll(['-map', '0:v', '-map', '1:a']);
@@ -872,8 +1187,9 @@ abstract final class FfmpegCommand {
     }
     // Repeat last frame without duration so concat demuxer honors its duration
     if (framePaths.isNotEmpty) {
-      final lastEscaped =
-          framePaths.last.replaceAll('\\', '/').replaceAll("'", r"\'");
+      final lastEscaped = framePaths.last
+          .replaceAll('\\', '/')
+          .replaceAll("'", r"\'");
       buf.writeln("file '$lastEscaped'");
     }
     return buf.toString();

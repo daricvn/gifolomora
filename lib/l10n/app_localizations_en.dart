@@ -1219,4 +1219,246 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get pngNotWritten => 'not written';
+
+  @override
+  String get toolUpscaleImage => 'Upscale Image';
+
+  @override
+  String get toolUpscaleImageDesc => 'Enlarge or sharpen still images offline';
+
+  @override
+  String get upscaleIntro =>
+      'JPEG, PNG, WebP or BMP. Still images only. Each result is saved as a separate copy.';
+
+  @override
+  String get upscaleKeep => 'Keep original size';
+
+  @override
+  String get upscaleEnlarge => 'Enlarge';
+
+  @override
+  String get upscaleFit => 'Fit within';
+
+  @override
+  String get upscaleMaxHeight => 'Max height';
+
+  @override
+  String upscaleLimit(int limit) {
+    return 'Max output $limit px longest edge';
+  }
+
+  @override
+  String upscaleBounds(int limit) {
+    return 'Enter 1 to $limit px for both dimensions.';
+  }
+
+  @override
+  String get upscaleMethod => 'Method';
+
+  @override
+  String get upscaleSharpen => 'Sharpen';
+
+  @override
+  String get upscaleSharpenHint => 'Sharpen increases contrast along edges.';
+
+  @override
+  String get upscaleModel => 'Model Upscaler';
+
+  @override
+  String get upscaleModelPhotoHint =>
+      'Best for photographs. LocalSR models by Hermes Reisner, licensed under CC BY 4.0.';
+
+  @override
+  String get upscaleModelIllustrationHint =>
+      'Best for drawn or painted artwork. LocalSR models by Hermes Reisner, licensed under CC BY 4.0.';
+
+  @override
+  String get upscaleModelHint =>
+      'Model enhancement may change fine details. Beyond 4×, extra pixels are interpolated.';
+
+  @override
+  String get upscaleExample => 'Example';
+
+  @override
+  String get upscaleEnhance => 'Enhance';
+
+  @override
+  String get upscaleAction => 'Upscale';
+
+  @override
+  String get upscaleSkipped => 'Skipped';
+
+  @override
+  String get upscaleSkipHint =>
+      'Images already at or above the target size are skipped.';
+
+  @override
+  String get upscaleFailed => 'Failed';
+
+  @override
+  String get upscaleCancelled => 'Cancelled';
+
+  @override
+  String get upscaleResults => 'Image results';
+
+  @override
+  String get upscaleEmpty => 'No supported images found.';
+
+  @override
+  String get upscaleInvalid => 'Invalid or damaged image.';
+
+  @override
+  String get upscaleAnimated => 'Animated images are unsupported.';
+
+  @override
+  String get upscaleProcessingError => 'Image processing failed.';
+
+  @override
+  String get upscaleModelError =>
+      'Could not load or run this model offline. Choose another method or retry.';
+
+  @override
+  String get upscaleProbeError => 'Could not check available encoders.';
+
+  @override
+  String get upscaleVerificationError => 'Could not verify the output image.';
+
+  @override
+  String get upscaleSpace => 'Insufficient temporary storage.';
+
+  @override
+  String get upscaleEncoderFallback =>
+      'Using PNG because the original encoder is unavailable.';
+
+  @override
+  String get upscaleAlphaFallback => 'Using PNG to preserve transparency.';
+
+  @override
+  String get upscaleJpeg => 'Re-encoding JPEG may reduce quality.';
+
+  @override
+  String get upscaleDepth => 'Colour depth reduced to 8 bits per channel.';
+
+  @override
+  String get upscaleSaveAs => 'Save as';
+
+  @override
+  String get upscalePreview => 'Preview';
+
+  @override
+  String get upscaleBefore => 'Before';
+
+  @override
+  String get upscaleAfter => 'After';
+
+  @override
+  String get upscaleStrength => 'Model strength';
+
+  @override
+  String get upscaleStrengthHint =>
+      '0% skips model inference and uses the selected resize and finishing adjustments.';
+
+  @override
+  String get upscaleFinishingSharpen => 'Finishing sharpen';
+
+  @override
+  String get upscaleSharpenAmount => 'Sharpen amount';
+
+  @override
+  String get upscaleFineAdjustments => 'Fine adjustments';
+
+  @override
+  String get upscaleOutputSettings => 'Output settings';
+
+  @override
+  String get upscaleOutputFormat => 'Output format';
+
+  @override
+  String get upscaleFormatOriginal => 'Original format';
+
+  @override
+  String get upscaleFormatPng => 'PNG';
+
+  @override
+  String get upscaleFormatJpeg => 'JPEG';
+
+  @override
+  String get upscaleFormatWebp => 'WebP';
+
+  @override
+  String get upscaleJpegQuality => 'JPEG quality';
+
+  @override
+  String get upscaleJpegQualityHint =>
+      'Approximate quality. Higher values keep more detail.';
+
+  @override
+  String get upscaleJpeg444 => 'Preserve 4:4:4 colour detail';
+
+  @override
+  String get upscaleJpeg100Hint => '100 still re-encodes the image.';
+
+  @override
+  String get upscaleWebpLossless => 'Lossless WebP';
+
+  @override
+  String get upscaleWebpQuality => 'WebP quality';
+
+  @override
+  String get upscaleSavePreview => 'Save reviewed image';
+
+  @override
+  String get upscaleDiscard => 'Discard';
+
+  @override
+  String get upscaleApply => 'Apply';
+
+  @override
+  String get upscaleActualOutput => 'Verified output';
+
+  @override
+  String upscaleOutputDetails(int width, int height, String format, int bytes) {
+    return '$width × $height px · $format · $bytes bytes';
+  }
+
+  @override
+  String get upscalePreviewWarning => 'Review output warnings before saving.';
+
+  @override
+  String get upscalePreviewStale =>
+      'Settings changed. Preview needs refreshing.';
+
+  @override
+  String get upscalePreviewRefreshing => 'Updating preview…';
+
+  @override
+  String get upscalePreviewTooLarge =>
+      'Preview exceeds memory limits. Direct processing may still work.';
+
+  @override
+  String get upscaleSelectPreviewItem => 'Choose an image to preview';
+
+  @override
+  String get upscaleSourceChanged =>
+      'Source image changed. Review a new preview before using the saved candidate.';
+
+  @override
+  String get upscalePreviewSaveDisabled =>
+      'Save is available after the current preview finishes.';
+
+  @override
+  String get upscalePreviewFit => 'Fit';
+
+  @override
+  String get upscalePreview100 => '100%';
+
+  @override
+  String get upscalePreviewOriginalToggle => 'Show original';
+
+  @override
+  String get upscalePreviewResultToggle => 'Show result';
+
+  @override
+  String get upscaleEncoderUnavailable =>
+      'The selected encoder is unavailable on this device.';
 }

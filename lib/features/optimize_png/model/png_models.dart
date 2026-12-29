@@ -1,3 +1,5 @@
+import '../../upscale_image/model/image_selection.dart';
+
 enum PngQuality { lossless, balanced, smallest }
 
 enum PngSpeed { fast, thorough }
@@ -6,54 +8,9 @@ enum PngProblem implements Exception { animated, invalid, tooLarge, access }
 
 enum PngStatus { saved, failed, unsupported, cancelled }
 
-enum PngSource { files, folder }
-
-class PngItem {
-  PngItem({
-    required this.id,
-    required this.handle,
-    required List<String> segments,
-  }) : segments = List.unmodifiable(segments) {
-    if (segments.isEmpty ||
-        segments.any(
-          (s) =>
-              s.isEmpty ||
-              s == '.' ||
-              s == '..' ||
-              s.contains(RegExp(r'[/\\:\x00]')),
-        )) {
-      throw const FormatException('Invalid PNG path');
-    }
-  }
-
-  final String id;
-  final String handle;
-  final List<String> segments;
-  String get name => segments.last;
-  String get relativePath => segments.join('/');
-}
-
-class PngSelection {
-  PngSelection.files(List<PngItem> items)
-    : source = PngSource.files,
-      root = null,
-      recursive = false,
-      items = List.unmodifiable(items);
-
-  PngSelection.folder(
-    String handle,
-    List<PngItem> items, {
-    this.recursive = false,
-  }) : source = PngSource.folder,
-       root = handle,
-       items = List.unmodifiable(items);
-
-  final PngSource source;
-  final String? root;
-  final bool recursive;
-  final List<PngItem> items;
-  bool get saveAs => source == PngSource.files && items.length == 1;
-}
+typedef PngItem = ImageItem;
+typedef PngSelection = ImageSelection;
+typedef PngSource = ImageSource;
 
 /// The output path always points at the bytes to export, including fallback.
 class PngCandidate {

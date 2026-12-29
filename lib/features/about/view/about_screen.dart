@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../core/services/upscale/model_runner.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_gradients.dart';
 import '../../../core/widgets/common/gradient_scaffold.dart';
@@ -183,6 +184,11 @@ class _LicensesCard extends StatelessWidget {
     (title: 'FFmpeg notice', asset: 'assets/licenses/FFMPEG_NOTICE.txt'),
     (title: 'GNU GPL v3', asset: 'assets/licenses/FFMPEG_GPLv3.txt'),
     (title: 'GNU LGPL v2.1', asset: 'assets/licenses/FFMPEG_LGPLv2.1.txt'),
+    if (ModelRunner.enabled) ...[
+      (title: 'LocalSR · Photo M & Illustration · CC BY 4.0', asset: 'assets/licenses/LOCALSR_CC_BY_4.0.txt'),
+      (title: 'ONNX Runtime · MIT', asset: 'assets/licenses/ONNXRUNTIME_LICENSE.txt'),
+      (title: 'ONNX Runtime third-party notices', asset: 'assets/licenses/ONNXRUNTIME_THIRD_PARTY_NOTICES.txt'),
+    ],
   ];
 
   @override
@@ -203,8 +209,11 @@ class _LicensesCard extends StatelessWidget {
           ),
           const SizedBox(height: 12),
           const Text(
-            'This software uses code of FFmpeg (ffmpeg.org) licensed under '
-            'the GPL. No endorsement by the FFmpeg project is implied.',
+            ModelRunner.enabled
+                ? 'This software uses FFmpeg under the GPL and LocalSR model weights '
+                  'under CC BY 4.0. LocalSR models by Hermes Reisner. No endorsement '
+                  'by FFmpeg or LocalSR is implied.'
+                : 'This software uses FFmpeg under the GPL. No endorsement is implied.',
             style: TextStyle(color: AppColors.textLo, fontSize: 12.5, height: 1.4),
           ),
           const SizedBox(height: 12),

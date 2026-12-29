@@ -132,10 +132,10 @@ void main() {
       scrollable: find.byType(Scrollable).first,
     );
     expect(find.text('Optimise · choose output folder'), findsOneWidget);
-    final run = tester.widget<FilledButton>(
-      find.widgetWithText(FilledButton, 'Optimise · choose output folder'),
+    final run = tester.widget<GestureDetector>(
+      find.widgetWithText(GestureDetector, 'Optimise · choose output folder').last,
     );
-    expect(run.onPressed, isNull);
+    expect(run.onTap, isNull);
   });
 
   testWidgets(

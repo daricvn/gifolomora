@@ -1196,4 +1196,235 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get pngNotWritten => '未書き込み';
+
+  @override
+  String get toolUpscaleImage => '画像を拡大';
+
+  @override
+  String get toolUpscaleImageDesc => '静止画をオフラインで拡大または鮮明化';
+
+  @override
+  String get upscaleIntro => 'JPEG、PNG、WebP、BMP の静止画のみ。別のファイルとして保存します。';
+
+  @override
+  String get upscaleKeep => '元のサイズを維持';
+
+  @override
+  String get upscaleEnlarge => '拡大';
+
+  @override
+  String get upscaleFit => '範囲内に収める';
+
+  @override
+  String get upscaleMaxHeight => '最大の高さ';
+
+  @override
+  String upscaleLimit(int limit) {
+    return '出力の長辺は最大 $limit px';
+  }
+
+  @override
+  String upscaleBounds(int limit) {
+    return '幅と高さを 1～$limit px で入力してください。';
+  }
+
+  @override
+  String get upscaleMethod => '処理方法';
+
+  @override
+  String get upscaleSharpen => 'シャープ化';
+
+  @override
+  String get upscaleSharpenHint => '輪郭のコントラストを高めます。';
+
+  @override
+  String get upscaleModel => '拡大モデル';
+
+  @override
+  String get upscaleModelPhotoHint =>
+      '写真に最適です。Hermes Reisner による LocalSR モデル（CC BY 4.0 ライセンス）。';
+
+  @override
+  String get upscaleModelIllustrationHint =>
+      'イラストや絵画に最適です。Hermes Reisner による LocalSR モデル（CC BY 4.0 ライセンス）。';
+
+  @override
+  String get upscaleModelHint => '細部が変わる場合があります。4 倍を超える部分は補間します。';
+
+  @override
+  String get upscaleExample => '例';
+
+  @override
+  String get upscaleEnhance => '画質を向上';
+
+  @override
+  String get upscaleAction => '拡大する';
+
+  @override
+  String get upscaleSkipped => 'スキップ';
+
+  @override
+  String get upscaleSkipHint => '目標サイズ以上の画像はスキップします。';
+
+  @override
+  String get upscaleFailed => '失敗';
+
+  @override
+  String get upscaleCancelled => 'キャンセル';
+
+  @override
+  String get upscaleResults => '処理結果';
+
+  @override
+  String get upscaleEmpty => '対応する画像が見つかりません。';
+
+  @override
+  String get upscaleInvalid => '無効または破損した画像です。';
+
+  @override
+  String get upscaleAnimated => 'アニメーション画像には対応していません。';
+
+  @override
+  String get upscaleProcessingError => '画像処理に失敗しました。';
+
+  @override
+  String get upscaleModelError => 'モデルをオフラインで実行できません。別の方法を選択するか、再試行してください。';
+
+  @override
+  String get upscaleProbeError => '利用可能なエンコーダーを確認できません。';
+
+  @override
+  String get upscaleVerificationError => '出力画像を検証できません。';
+
+  @override
+  String get upscaleSpace => '一時保存領域が不足しています。';
+
+  @override
+  String get upscaleEncoderFallback => '元の形式のエンコーダーがないため PNG を使用します。';
+
+  @override
+  String get upscaleAlphaFallback => '透明度を保つため PNG を使用します。';
+
+  @override
+  String get upscaleJpeg => 'JPEG の再圧縮で画質が低下する場合があります。';
+
+  @override
+  String get upscaleDepth => '色深度をチャンネルごとに 8 ビットに変換しました。';
+
+  @override
+  String get upscaleSaveAs => '名前を付けて保存';
+
+  @override
+  String get upscalePreview => 'プレビュー';
+
+  @override
+  String get upscaleBefore => '処理前';
+
+  @override
+  String get upscaleAfter => '処理後';
+
+  @override
+  String get upscaleStrength => 'モデルの強度';
+
+  @override
+  String get upscaleStrengthHint => '0% ではモデル推論を行わず、選択した拡大方法と仕上げ調整を適用します。';
+
+  @override
+  String get upscaleFinishingSharpen => '仕上げのシャープ化';
+
+  @override
+  String get upscaleSharpenAmount => 'シャープ量';
+
+  @override
+  String get upscaleFineAdjustments => '詳細調整';
+
+  @override
+  String get upscaleOutputSettings => '出力設定';
+
+  @override
+  String get upscaleOutputFormat => '出力形式';
+
+  @override
+  String get upscaleFormatOriginal => '元の形式';
+
+  @override
+  String get upscaleFormatPng => 'PNG';
+
+  @override
+  String get upscaleFormatJpeg => 'JPEG';
+
+  @override
+  String get upscaleFormatWebp => 'WebP';
+
+  @override
+  String get upscaleJpegQuality => 'JPEG 品質';
+
+  @override
+  String get upscaleJpegQualityHint => '品質の目安です。数値が高いほど細部を保ちます。';
+
+  @override
+  String get upscaleJpeg444 => '4:4:4 の色の細部を保持';
+
+  @override
+  String get upscaleJpeg100Hint => '100 でも画像は再エンコードされます。';
+
+  @override
+  String get upscaleWebpLossless => '可逆 WebP';
+
+  @override
+  String get upscaleWebpQuality => 'WebP 品質';
+
+  @override
+  String get upscaleSavePreview => '確認した画像を保存';
+
+  @override
+  String get upscaleDiscard => '破棄';
+
+  @override
+  String get upscaleApply => '適用';
+
+  @override
+  String get upscaleActualOutput => '検証済み出力';
+
+  @override
+  String upscaleOutputDetails(int width, int height, String format, int bytes) {
+    return '$width × $height px · $format · $bytes バイト';
+  }
+
+  @override
+  String get upscalePreviewWarning => '保存前に出力の警告を確認してください。';
+
+  @override
+  String get upscalePreviewStale => '設定が変更されました。プレビューを更新してください。';
+
+  @override
+  String get upscalePreviewRefreshing => 'プレビューを更新中…';
+
+  @override
+  String get upscalePreviewTooLarge => 'プレビューがメモリ上限を超えています。直接処理は実行できる場合があります。';
+
+  @override
+  String get upscaleSelectPreviewItem => 'プレビューする画像を選択';
+
+  @override
+  String get upscaleSourceChanged =>
+      '元画像が変更されています。保存済み候補を使う前に新しいプレビューを確認してください。';
+
+  @override
+  String get upscalePreviewSaveDisabled => '現在のプレビューが完了すると保存できます。';
+
+  @override
+  String get upscalePreviewFit => '全体表示';
+
+  @override
+  String get upscalePreview100 => '100%';
+
+  @override
+  String get upscalePreviewOriginalToggle => '元画像を表示';
+
+  @override
+  String get upscalePreviewResultToggle => '結果を表示';
+
+  @override
+  String get upscaleEncoderUnavailable => '選択したエンコーダーはこのデバイスで利用できません。';
 }

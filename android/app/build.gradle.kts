@@ -4,6 +4,9 @@ plugins {
     id("dev.flutter.flutter-gradle-plugin")
 }
 
+val upscaleModelRuntime = providers.gradleProperty("upscaleModelRuntime")
+    .map { it.equals("true", ignoreCase = true) }.getOrElse(true)
+
 android {
     namespace = "com.antigravity.gifolomora"
     compileSdk = flutter.compileSdkVersion
@@ -23,6 +26,25 @@ android {
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+
+        if (upscaleModelRuntime) {
+            externalNativeBuild {
+                cmake {
+                    arguments += "-DGM_UPSCALE_MODEL_RUNTIME=ON"
+                    cppFlags += "-std=c++17"
+                    abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86", "x86_64")
+                }
+            }
+        }
+    }
+
+    if (upscaleModelRuntime) {
+        externalNativeBuild {
+            cmake {
+                path = file("../../native/upscale/CMakeLists.txt")
+                version = "3.22.1"
+            }
+        }
     }
 
     buildTypes {
@@ -36,6 +58,8 @@ android {
     packagingOptions {
         jniLibs {
             useLegacyPackaging = true
+            // Preserve the signed-off upstream bytes for package hash checks.
+            keepDebugSymbols += "**/libonnxruntime.so"
         }
     }
 }

@@ -50,6 +50,7 @@ void main() {
     await setViewport(tester, const Size(844, 390));
     expect(find.text('Optimise GIF'), findsOneWidget);
     expect(find.text('Optimise PNG'), findsOneWidget);
+    expect(find.text('Upscale Image'), findsOneWidget);
     final create = tester.getRect(
       find.byKey(const ValueKey('home-create-section')),
     );

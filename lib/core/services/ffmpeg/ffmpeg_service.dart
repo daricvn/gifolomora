@@ -104,6 +104,59 @@ class FfmpegService {
 
   Future<MediaInfo?> probe(File file) => _backend.probe(file.path);
 
+  /// Run a still-image command against caller-owned input/output paths.
+  /// Unlike editing jobs, this never assigns or cleans [_currentJobDir].
+  Future<Result<File, FfmpegError>> runStillImage({
+    required String inputPath,
+    required String outputPath,
+    required String filter,
+    String? encoder,
+    String? format,
+    StillImageEncoding? encoding,
+  }) => _backend.run(
+    FfmpegCommand.stillImage(
+      inputPath: inputPath,
+      outputPath: outputPath,
+      filter: filter,
+      encoder: encoder,
+      format: format,
+      encoding: encoding,
+    ),
+    outputPath,
+  );
+
+  Future<bool> supportsStillEncoder(String encoder) =>
+      _backend.supportsEncoder(encoder);
+
+  Future<Result<File, FfmpegError>> runStillImageRawRgba({
+    required String rawPath,
+    required String alphaPath,
+    required String outputPath,
+    required int rawWidth,
+    required int rawHeight,
+    required int outputWidth,
+    required int outputHeight,
+    String? encoder,
+    String? format,
+    StillImageEncoding? encoding,
+    required bool exactSourceAlpha,
+  }) => _backend.run(
+    FfmpegCommand.stillImageRawRgba(
+      rawPath: rawPath,
+      alphaPath: alphaPath,
+      outputPath: outputPath,
+      rawWidth: rawWidth,
+      rawHeight: rawHeight,
+      outputWidth: outputWidth,
+      outputHeight: outputHeight,
+      encoder: encoder,
+      format: format,
+      encoding: encoding,
+      exactSourceAlpha: exactSourceAlpha,
+    ),
+    outputPath,
+  );
+
   bool? _supportsAv1;
 
   /// One-time cached probe: does this platform's ffmpeg build carry
@@ -135,7 +188,12 @@ class FfmpegService {
         width: width,
         height: height,
       );
-      return await _backend.run(args, outputPath, onProgress: onProgress, totalMs: totalMs);
+      return await _backend.run(
+        args,
+        outputPath,
+        onProgress: onProgress,
+        totalMs: totalMs,
+      );
     } catch (e) {
       await _temp.cleanJob(jobDir);
       _currentJobDir = null;
@@ -164,7 +222,12 @@ class FfmpegService {
         cropWidth: cropWidth,
         cropHeight: cropHeight,
       );
-      return await _backend.run(args, outputPath, onProgress: onProgress, totalMs: totalMs);
+      return await _backend.run(
+        args,
+        outputPath,
+        onProgress: onProgress,
+        totalMs: totalMs,
+      );
     } catch (e) {
       await _temp.cleanJob(jobDir);
       _currentJobDir = null;
@@ -229,7 +292,12 @@ class FfmpegService {
         fontColor: fontColor,
         position: position,
       );
-      return await _backend.run(args, outputPath, onProgress: onProgress, totalMs: totalMs);
+      return await _backend.run(
+        args,
+        outputPath,
+        onProgress: onProgress,
+        totalMs: totalMs,
+      );
     } catch (e) {
       await _temp.cleanJob(jobDir);
       _currentJobDir = null;
@@ -282,8 +350,12 @@ class FfmpegService {
         outputPath: outputPath,
         specs: specs,
       );
-      return await _backend.run(args, outputPath,
-          onProgress: onProgress, totalMs: totalMs);
+      return await _backend.run(
+        args,
+        outputPath,
+        onProgress: onProgress,
+        totalMs: totalMs,
+      );
     } catch (e) {
       await _temp.cleanJob(jobDir);
       _currentJobDir = null;
@@ -304,7 +376,12 @@ class FfmpegService {
         inputPath: input.path,
         outputPath: outputPath,
       );
-      return await _backend.run(args, outputPath, onProgress: onProgress, totalMs: totalMs);
+      return await _backend.run(
+        args,
+        outputPath,
+        onProgress: onProgress,
+        totalMs: totalMs,
+      );
     } catch (e) {
       await _temp.cleanJob(jobDir);
       _currentJobDir = null;
@@ -327,7 +404,12 @@ class FfmpegService {
         outputPath: outputPath,
         factor: factor,
       );
-      return await _backend.run(args, outputPath, onProgress: onProgress, totalMs: totalMs);
+      return await _backend.run(
+        args,
+        outputPath,
+        onProgress: onProgress,
+        totalMs: totalMs,
+      );
     } catch (e) {
       await _temp.cleanJob(jobDir);
       _currentJobDir = null;
@@ -627,7 +709,8 @@ class FfmpegService {
           : null;
       // FFmpeg otherwise gives the last frame the previous frame's delay.
       // Keep the input delay when geometry changes without retiming.
-      final preserveTiming = rotationQuarterTurns % 4 != 0 &&
+      final preserveTiming =
+          rotationQuarterTurns % 4 != 0 &&
           fps == null &&
           durationMs == null &&
           (speedFactor - 1.0).abs() <= 0.001 &&
@@ -719,8 +802,12 @@ class FfmpegService {
         alpha: alpha,
         threads: Platform.numberOfProcessors,
       );
-      return await _backend.run(args, outputPath,
-          onProgress: onProgress, totalMs: totalMs);
+      return await _backend.run(
+        args,
+        outputPath,
+        onProgress: onProgress,
+        totalMs: totalMs,
+      );
     } catch (e) {
       await _temp.cleanJob(jobDir);
       return Err(FfmpegError(message: e.toString()));

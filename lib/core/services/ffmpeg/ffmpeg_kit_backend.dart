@@ -6,6 +6,7 @@ import 'dart:io';
 
 import 'package:ffmpeg_kit_flutter_new/ffmpeg_kit.dart';
 import 'package:ffmpeg_kit_flutter_new/ffprobe_kit.dart';
+import 'package:ffmpeg_kit_flutter_new/return_code.dart';
 import 'package:flutter/services.dart';
 
 import '../../utils/logger.dart';
@@ -15,8 +16,9 @@ import 'ffmpeg_progress.dart';
 
 class FfmpegKitBackend implements FfmpegBackend {
   static const _tag = 'FfmpegKitBackend';
-  static const _mediaMetadataChannel =
-      MethodChannel('gifolomora/media_metadata');
+  static const _mediaMetadataChannel = MethodChannel(
+    'gifolomora/media_metadata',
+  );
 
   bool _cancelled = false;
 
@@ -58,7 +60,13 @@ class FfmpegKitBackend implements FfmpegBackend {
         } else if (totalFrames != null && totalFrames > 0) {
           fraction = (frames / totalFrames).clamp(0.0, 1.0);
         }
-        onProgress?.call(FfmpegProgress(fraction: fraction, framesDone: frames, timeMs: timeMs));
+        onProgress?.call(
+          FfmpegProgress(
+            fraction: fraction,
+            framesDone: frames,
+            timeMs: timeMs,
+          ),
+        );
       },
     );
 
@@ -67,11 +75,13 @@ class FfmpegKitBackend implements FfmpegBackend {
       return Ok(File(outputPath));
     }
     Log.e(_tag, 'FFmpeg failed (exit=$exitCode)', stderr.toString());
-    return Err(FfmpegError(
-      message: 'FFmpeg exited with code $exitCode',
-      exitCode: exitCode,
-      stderr: stderr.toString(),
-    ));
+    return Err(
+      FfmpegError(
+        message: 'FFmpeg exited with code $exitCode',
+        exitCode: exitCode,
+        stderr: stderr.toString(),
+      ),
+    );
   }
 
   @override
@@ -133,11 +143,22 @@ class FfmpegKitBackend implements FfmpegBackend {
   Future<bool> supportsEncoder(String encoderName) async {
     try {
       final session = await FFmpegKit.execute('-hide_banner -encoders');
+      final returnCode = await session.getReturnCode();
+      if (returnCode == null || !ReturnCode.isSuccess(returnCode)) {
+        throw StateError('FFmpeg -encoders probe failed');
+      }
       final logs = await session.getAllLogsAsString();
-      return logs?.contains(encoderName) ?? false;
+      if (logs == null || logs.trim().isEmpty) {
+        throw StateError('FFmpeg -encoders probe returned no encoder list');
+      }
+      final exactEncoder = RegExp(
+        r'^\s*[A-Z.]{6}\s+' + RegExp.escape(encoderName) + r'(?:\s|$)',
+        multiLine: true,
+      );
+      return exactEncoder.hasMatch(logs);
     } catch (e) {
       Log.e(_tag, 'supportsEncoder($encoderName) failed', e);
-      return false;
+      rethrow;
     }
   }
 

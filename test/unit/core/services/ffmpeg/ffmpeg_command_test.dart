@@ -1,8 +1,97 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gifolomora/core/services/ffmpeg/ffmpeg_command.dart';
 
-
 void main() {
+  group('FfmpegCommand.stillImage', () {
+    test('keeps caller paths and explicit single-frame orientation policy', () {
+      final args = FfmpegCommand.stillImage(
+        inputPath: '/job/input.png',
+        outputPath: '/job/out.webp',
+        filter: 'format=rgba,scale=3:5:flags=spline',
+        encoder: 'libwebp',
+        format: 'webp',
+      );
+      expect(
+        args,
+        containsAll(['-noautorotate', '-frames:v', '1', '-map_metadata', '-1']),
+      );
+      expect(
+        args,
+        containsAll(['-lossless', '1', '-c:v', 'libwebp', '-f', 'webp']),
+      );
+      expect(args.last, '/job/out.webp');
+      expect(args.join(' '), contains('scale=3:5:flags=spline'));
+    });
+
+    test('uses high quality jpeg encoding', () {
+      final args = FfmpegCommand.stillImage(
+        inputPath: 'in.png',
+        outputPath: 'out.jpg',
+        filter: 'null',
+        encoder: 'mjpeg',
+        format: 'image2',
+      );
+      expect(args, containsAll(['-q:v', '2', '-pix_fmt', 'yuvj444p']));
+    });
+  });
+
+  group('StillImageEncoding', () {
+    test('maps JPEG quality endpoints to FFmpeg quantizer', () {
+      final low = FfmpegCommand.stillImage(
+        inputPath: 'in.png',
+        outputPath: 'low.jpg',
+        filter: 'null',
+        encoding: StillImageEncoding.jpeg(70),
+      );
+      final high = FfmpegCommand.stillImage(
+        inputPath: 'in.png',
+        outputPath: 'high.jpg',
+        filter: 'null',
+        encoding: StillImageEncoding.jpeg(100),
+      );
+      expect(low, containsAll(['-q:v', '7', '-pix_fmt', 'yuvj444p']));
+      expect(high, containsAll(['-q:v', '1', '-pix_fmt', 'yuvj444p']));
+    });
+
+    test('WebP lossy quality and lossless policies remain distinct', () {
+      final lossy = FfmpegCommand.stillImage(
+        inputPath: 'in.png',
+        outputPath: 'lossy.webp',
+        filter: 'null',
+        encoding: StillImageEncoding.webp(lossless: false, quality: 37),
+      );
+      final lossless = FfmpegCommand.stillImage(
+        inputPath: 'in.png',
+        outputPath: 'lossless.webp',
+        filter: 'null',
+        encoding: StillImageEncoding.webp(lossless: true),
+      );
+      expect(lossy, containsAll(['-lossless', '0', '-quality', '37']));
+      expect(lossless, containsAll(['-lossless', '1']));
+      expect(lossless, isNot(contains('-quality')));
+      expect(
+        () => StillImageEncoding.webp(lossless: true, quality: 101),
+        returnsNormally,
+      );
+    });
+
+    test('raw model path uses same typed policy', () {
+      final args = FfmpegCommand.stillImageRawRgba(
+        rawPath: 'model.rgba',
+        alphaPath: 'oriented.png',
+        outputPath: 'quality.jpg',
+        rawWidth: 8,
+        rawHeight: 8,
+        outputWidth: 2,
+        outputHeight: 2,
+        encoding: StillImageEncoding.jpeg(80),
+        exactSourceAlpha: false,
+      );
+      expect(args, containsAll(['-q:v', '5', '-pix_fmt', 'yuvj444p']));
+      expect(args.join(' '), contains('scale=2:2:flags=lanczos'));
+    });
+  });
+
   group('FfmpegCommand.imagesToGif', () {
     test('includes concat demuxer flags and paths', () {
       final args = FfmpegCommand.imagesToGif(
@@ -11,7 +100,15 @@ void main() {
       );
       expect(
         args,
-        containsAll(['-f', 'concat', '-safe', '0', '-i', '/job/concat.txt', '/job/output.gif']),
+        containsAll([
+          '-f',
+          'concat',
+          '-safe',
+          '0',
+          '-i',
+          '/job/concat.txt',
+          '/job/output.gif',
+        ]),
       );
     });
 
@@ -36,14 +133,18 @@ void main() {
 
     test('filter contains palettegen and paletteuse', () {
       final args = FfmpegCommand.imagesToGif(
-          concatFilePath: '/x', outputPath: '/y');
+        concatFilePath: '/x',
+        outputPath: '/y',
+      );
       final filter = args.firstWhere((a) => a.contains('palettegen'));
       expect(filter, contains('paletteuse'));
     });
 
     test('-loop 0 (infinite loop)', () {
-      final args =
-          FfmpegCommand.imagesToGif(concatFilePath: '/x', outputPath: '/y');
+      final args = FfmpegCommand.imagesToGif(
+        concatFilePath: '/x',
+        outputPath: '/y',
+      );
       final loopIdx = args.indexOf('-loop');
       expect(loopIdx, isNot(-1));
       expect(args[loopIdx + 1], equals('0'));
@@ -52,8 +153,10 @@ void main() {
 
   group('FfmpegCommand.videoToGif', () {
     test('no seek flags when start/duration null', () {
-      final args =
-          FfmpegCommand.videoToGif(inputPath: '/in.mp4', outputPath: '/out.gif');
+      final args = FfmpegCommand.videoToGif(
+        inputPath: '/in.mp4',
+        outputPath: '/out.gif',
+      );
       expect(args, isNot(contains('-ss')));
       expect(args, isNot(contains('-t')));
     });
@@ -80,14 +183,20 @@ void main() {
 
     test('fps embedded in filter', () {
       final args = FfmpegCommand.videoToGif(
-          inputPath: '/in.mp4', outputPath: '/out.gif', fps: 20);
+        inputPath: '/in.mp4',
+        outputPath: '/out.gif',
+        fps: 20,
+      );
       final filter = args.firstWhere((a) => a.contains('fps='));
       expect(filter, contains('fps=20'));
     });
 
     test('scale= in filter when width given', () {
       final args = FfmpegCommand.videoToGif(
-          inputPath: '/in.mp4', outputPath: '/out.gif', width: 480);
+        inputPath: '/in.mp4',
+        outputPath: '/out.gif',
+        width: 480,
+      );
       final filter = args.firstWhere((a) => a.contains('scale='));
       expect(filter, contains('scale=480'));
     });
@@ -110,22 +219,30 @@ void main() {
 
   group('FfmpegCommand.resize', () {
     test('width only → height=-1', () {
-      final args =
-          FfmpegCommand.resize(inputPath: '/in.gif', outputPath: '/out.gif', width: 320);
+      final args = FfmpegCommand.resize(
+        inputPath: '/in.gif',
+        outputPath: '/out.gif',
+        width: 320,
+      );
       final filter = args.firstWhere((a) => a.contains('scale='));
       expect(filter, contains('scale=320:-1'));
     });
 
     test('both null → scale=-1:-1', () {
-      final args =
-          FfmpegCommand.resize(inputPath: '/in.gif', outputPath: '/out.gif');
+      final args = FfmpegCommand.resize(
+        inputPath: '/in.gif',
+        outputPath: '/out.gif',
+      );
       final filter = args.firstWhere((a) => a.contains('scale='));
       expect(filter, contains('scale=-1:-1'));
     });
 
     test('height only → width=-1', () {
       final args = FfmpegCommand.resize(
-          inputPath: '/in.gif', outputPath: '/out.gif', height: 240);
+        inputPath: '/in.gif',
+        outputPath: '/out.gif',
+        height: 240,
+      );
       final filter = args.firstWhere((a) => a.contains('scale='));
       expect(filter, contains('scale=-1:240'));
     });
@@ -134,14 +251,20 @@ void main() {
   group('FfmpegCommand.changeSpeed', () {
     test('2x speed → setpts=0.500000*PTS', () {
       final args = FfmpegCommand.changeSpeed(
-          inputPath: '/in.gif', outputPath: '/out.gif', factor: 2.0);
+        inputPath: '/in.gif',
+        outputPath: '/out.gif',
+        factor: 2.0,
+      );
       final filter = args.firstWhere((a) => a.contains('setpts='));
       expect(filter, contains('setpts=0.500000'));
     });
 
     test('0.5x speed → setpts=2.000000*PTS', () {
       final args = FfmpegCommand.changeSpeed(
-          inputPath: '/in.gif', outputPath: '/out.gif', factor: 0.5);
+        inputPath: '/in.gif',
+        outputPath: '/out.gif',
+        factor: 0.5,
+      );
       final filter = args.firstWhere((a) => a.contains('setpts='));
       expect(filter, contains('setpts=2.000000'));
     });
@@ -149,8 +272,10 @@ void main() {
 
   group('FfmpegCommand.reverseGif', () {
     test('filter contains reverse keyword', () {
-      final args =
-          FfmpegCommand.reverseGif(inputPath: '/in.gif', outputPath: '/out.gif');
+      final args = FfmpegCommand.reverseGif(
+        inputPath: '/in.gif',
+        outputPath: '/out.gif',
+      );
       final filter = args.firstWhere((a) => a.contains('reverse'));
       expect(filter, contains('reverse'));
     });
@@ -442,7 +567,12 @@ void main() {
         durationMs: 10000,
       );
       final vf = args[args.indexOf('-vf') + 1];
-      expect(vf, contains("select='between(t,0.000,3.000)+between(t,5.000,10.000)',setpts=N/FRAME_RATE/TB"));
+      expect(
+        vf,
+        contains(
+          "select='between(t,0.000,3.000)+between(t,5.000,10.000)',setpts=N/FRAME_RATE/TB",
+        ),
+      );
       expect(args, isNot(contains('-ss')));
       expect(args, isNot(contains('-t')));
     });
@@ -458,7 +588,9 @@ void main() {
       final af = args[args.indexOf('-af') + 1];
       expect(
         af,
-        contains("aselect='between(t,0.000,3.000)+between(t,5.000,10.000)',asetpts=N/SR/TB"),
+        contains(
+          "aselect='between(t,0.000,3.000)+between(t,5.000,10.000)',asetpts=N/SR/TB",
+        ),
       );
     });
 
@@ -513,8 +645,7 @@ void main() {
       expect(fc, isNot(contains('palettegen')));
     });
 
-    test(
-        'videoEditToGif: palette pass encodes bmp explicitly, never png '
+    test('videoEditToGif: palette pass encodes bmp explicitly, never png '
         '(regression guard -- png routes the palette through zlib1.dll deflate, '
         'the one third-party compressor in the video->GIF path and a suspect '
         'for the STATUS_HEAP_CORRUPTION aborts seen mid-render. Also keeps the '
@@ -554,8 +685,7 @@ void main() {
       expect(vf, contains('scale=1:-2'));
     });
 
-    test(
-        'videoEditToGif: both passes pin decode + filter threads '
+    test('videoEditToGif: both passes pin decode + filter threads '
         '(regression guard -- gm_shim.c\'s crash guard is per-thread, so a '
         'fault on an ffmpeg worker thread kills the process instead of '
         'returning GM_ERR_CRASH)', () {
@@ -612,10 +742,25 @@ void main() {
         crf: 32,
         cpuUsed: 4,
       );
-      expect(args, containsAll([
-        '-c:v', 'libvpx-vp9', '-crf', '32', '-b:v', '0',
-        '-cpu-used', '4', '-deadline', 'good', '-row-mt', '1', '-tile-columns', '2',
-      ]));
+      expect(
+        args,
+        containsAll([
+          '-c:v',
+          'libvpx-vp9',
+          '-crf',
+          '32',
+          '-b:v',
+          '0',
+          '-cpu-used',
+          '4',
+          '-deadline',
+          'good',
+          '-row-mt',
+          '1',
+          '-tile-columns',
+          '2',
+        ]),
+      );
       expect(args, contains('-an'));
       expect(args, isNot(contains('libopus')));
     });
@@ -646,7 +791,10 @@ void main() {
 
     test('no maxWidth → even-clamp scale of source dims', () {
       final args = FfmpegCommand.toWebm(
-        inputPath: '/in.mp4', outputPath: '/out.webm', crf: 32, cpuUsed: 4,
+        inputPath: '/in.mp4',
+        outputPath: '/out.webm',
+        crf: 32,
+        cpuUsed: 4,
       );
       final vf = args[args.indexOf('-vf') + 1];
       expect(vf, equals('scale=trunc(iw/2)*2:trunc(ih/2)*2'));
@@ -654,7 +802,10 @@ void main() {
 
     test('maxWidth caps to smaller of (cap, source), never upscales', () {
       final args = FfmpegCommand.toWebm(
-        inputPath: '/in.mp4', outputPath: '/out.webm', crf: 32, cpuUsed: 4,
+        inputPath: '/in.mp4',
+        outputPath: '/out.webm',
+        crf: 32,
+        cpuUsed: 4,
         maxWidth: 1080,
       );
       final vf = args[args.indexOf('-vf') + 1];
@@ -663,7 +814,10 @@ void main() {
 
     test('alpha on (vp9) → yuva420p + -auto-alt-ref 0', () {
       final args = FfmpegCommand.toWebm(
-        inputPath: '/in.gif', outputPath: '/out.webm', crf: 32, cpuUsed: 4,
+        inputPath: '/in.gif',
+        outputPath: '/out.webm',
+        crf: 32,
+        cpuUsed: 4,
         alpha: true,
       );
       expect(args, containsAll(['-pix_fmt', 'yuva420p', '-auto-alt-ref', '0']));
@@ -671,8 +825,12 @@ void main() {
 
     test('alpha ignored when av1 (forced opaque, no auto-alt-ref)', () {
       final args = FfmpegCommand.toWebm(
-        inputPath: '/in.gif', outputPath: '/out.webm', crf: 32, cpuUsed: 6,
-        av1: true, alpha: true,
+        inputPath: '/in.gif',
+        outputPath: '/out.webm',
+        crf: 32,
+        cpuUsed: 6,
+        av1: true,
+        alpha: true,
       );
       expect(args, containsAll(['-pix_fmt', 'yuv420p']));
       expect(args, isNot(contains('-auto-alt-ref')));
@@ -680,20 +838,26 @@ void main() {
   });
 
   group('FfmpegCommand.videoEdit webm', () {
-    test('webm true swaps encoder block to vp9 + opus, no encoder required', () {
-      final args = FfmpegCommand.videoEdit(
-        inputPath: '/in.mp4',
-        outputPath: '/out.webm',
-        webm: true,
-        webmCrf: 30,
-        webmCpuUsed: 5,
-        hasAudio: true,
-      );
-      expect(args, containsAll(['-c:v', 'libvpx-vp9', '-crf', '30', '-cpu-used', '5']));
-      expect(args, containsAll(['-c:a', 'libopus', '-b:a', '128k']));
-      expect(args, isNot(contains('libx264')));
-      expect(args, containsAll(['-pix_fmt', 'yuv420p']));
-    });
+    test(
+      'webm true swaps encoder block to vp9 + opus, no encoder required',
+      () {
+        final args = FfmpegCommand.videoEdit(
+          inputPath: '/in.mp4',
+          outputPath: '/out.webm',
+          webm: true,
+          webmCrf: 30,
+          webmCpuUsed: 5,
+          hasAudio: true,
+        );
+        expect(
+          args,
+          containsAll(['-c:v', 'libvpx-vp9', '-crf', '30', '-cpu-used', '5']),
+        );
+        expect(args, containsAll(['-c:a', 'libopus', '-b:a', '128k']));
+        expect(args, isNot(contains('libx264')));
+        expect(args, containsAll(['-pix_fmt', 'yuv420p']));
+      },
+    );
 
     test('webm false (default) keeps h264/aac path', () {
       final args = FfmpegCommand.videoEdit(
@@ -708,25 +872,28 @@ void main() {
   });
 
   group('FfmpegCommand.videoEdit — smoothLoop', () {
-    test('smoothLoop true emits filter_complex with split=3/xfade/concat, maps [vout]', () {
-      final args = FfmpegCommand.videoEdit(
-        inputPath: '/in.mp4',
-        outputPath: '/out.mp4',
-        encoder: 'libx264',
-        smoothLoop: true,
-        loopDurationMs: 8000,
-      );
-      expect(args.contains('-vf'), isFalse);
-      final filter = args[args.indexOf('-filter_complex') + 1];
-      expect(filter, contains('split=3'));
-      expect(filter, contains('xfade=transition=fade:duration=1.000'));
-      expect(filter, contains('concat=n=2:v=1:a=0[vout]'));
-      expect(args, containsAll(['-map', '[vout]']));
-      // split/trim/xfade/concat renegotiates pix_fmt (can land on yuv444p,
-      // which many decoders render as black) — must be forced back to
-      // yuv420p even on the non-webm (h264/mp4) path.
-      expect(args, containsAll(['-pix_fmt', 'yuv420p']));
-    });
+    test(
+      'smoothLoop true emits filter_complex with split=3/xfade/concat, maps [vout]',
+      () {
+        final args = FfmpegCommand.videoEdit(
+          inputPath: '/in.mp4',
+          outputPath: '/out.mp4',
+          encoder: 'libx264',
+          smoothLoop: true,
+          loopDurationMs: 8000,
+        );
+        expect(args.contains('-vf'), isFalse);
+        final filter = args[args.indexOf('-filter_complex') + 1];
+        expect(filter, contains('split=3'));
+        expect(filter, contains('xfade=transition=fade:duration=1.000'));
+        expect(filter, contains('concat=n=2:v=1:a=0[vout]'));
+        expect(args, containsAll(['-map', '[vout]']));
+        // split/trim/xfade/concat renegotiates pix_fmt (can land on yuv444p,
+        // which many decoders render as black) — must be forced back to
+        // yuv420p even on the non-webm (h264/mp4) path.
+        expect(args, containsAll(['-pix_fmt', 'yuv420p']));
+      },
+    );
 
     test('default (no smoothLoop) uses plain -vf, no filter_complex', () {
       final args = FfmpegCommand.videoEdit(
@@ -738,19 +905,22 @@ void main() {
       expect(args.contains('-vf'), isTrue);
     });
 
-    test('trim boundary math: loopDurationMs=8000, speedFactor=2.0 → D=4.0', () {
-      final args = FfmpegCommand.videoEdit(
-        inputPath: '/in.mp4',
-        outputPath: '/out.mp4',
-        encoder: 'libx264',
-        speedFactor: 2.0,
-        smoothLoop: true,
-        loopDurationMs: 8000,
-      );
-      final filter = args[args.indexOf('-filter_complex') + 1];
-      expect(filter, contains('trim=3.000:4.000')); // tail
-      expect(filter, contains('trim=1.000:3.000')); // mid stops before tail
-    });
+    test(
+      'trim boundary math: loopDurationMs=8000, speedFactor=2.0 → D=4.0',
+      () {
+        final args = FfmpegCommand.videoEdit(
+          inputPath: '/in.mp4',
+          outputPath: '/out.mp4',
+          encoder: 'libx264',
+          speedFactor: 2.0,
+          smoothLoop: true,
+          loopDurationMs: 8000,
+        );
+        final filter = args[args.indexOf('-filter_complex') + 1];
+        expect(filter, contains('trim=3.000:4.000')); // tail
+        expect(filter, contains('trim=1.000:3.000')); // mid stops before tail
+      },
+    );
 
     test('crossfadeMs=500 → 0.500s xfade/trim boundaries', () {
       final args = FfmpegCommand.videoEdit(
@@ -768,21 +938,27 @@ void main() {
       expect(filter, contains('trim=0.500:7.500')); // mid
     });
 
-    test('hasAudio true adds acrossfade graph and maps [aout] with audio codec', () {
-      final args = FfmpegCommand.videoEdit(
-        inputPath: '/in.mp4',
-        outputPath: '/out.mp4',
-        encoder: 'libx264',
-        hasAudio: true,
-        smoothLoop: true,
-        loopDurationMs: 8000,
-      );
-      final filter = args[args.indexOf('-filter_complex') + 1];
-      expect(filter, contains('acrossfade=d=1.000:c1=tri:c2=tri'));
-      expect(filter, contains('concat=n=2:v=0:a=1[aout]'));
-      expect(args, containsAll(['-map', '[aout]', '-c:a', 'aac', '-b:a', '160k']));
-      expect(args.contains('-an'), isFalse);
-    });
+    test(
+      'hasAudio true adds acrossfade graph and maps [aout] with audio codec',
+      () {
+        final args = FfmpegCommand.videoEdit(
+          inputPath: '/in.mp4',
+          outputPath: '/out.mp4',
+          encoder: 'libx264',
+          hasAudio: true,
+          smoothLoop: true,
+          loopDurationMs: 8000,
+        );
+        final filter = args[args.indexOf('-filter_complex') + 1];
+        expect(filter, contains('acrossfade=d=1.000:c1=tri:c2=tri'));
+        expect(filter, contains('concat=n=2:v=0:a=1[aout]'));
+        expect(
+          args,
+          containsAll(['-map', '[aout]', '-c:a', 'aac', '-b:a', '160k']),
+        );
+        expect(args.contains('-an'), isFalse);
+      },
+    );
 
     test('hasAudio false → -an, no audio graph', () {
       final args = FfmpegCommand.videoEdit(
@@ -825,21 +1001,30 @@ void main() {
 
   group('FfmpegCommand.buildConcatFileContent', () {
     test('15fps → duration 0.066667 per frame', () {
-      final content =
-          FfmpegCommand.buildConcatFileContent(['/a.png', '/b.png'], 15);
+      final content = FfmpegCommand.buildConcatFileContent([
+        '/a.png',
+        '/b.png',
+      ], 15);
       expect(content, contains('duration 0.066667'));
     });
 
-    test('non-last frame appears once, last frame repeated for duration fix', () {
-      final content =
-          FfmpegCommand.buildConcatFileContent(['/a.png', '/b.png'], 10);
-      expect("file '/a.png'".allMatches(content).length, equals(1));
-      expect("file '/b.png'".allMatches(content).length, equals(2));
-    });
+    test(
+      'non-last frame appears once, last frame repeated for duration fix',
+      () {
+        final content = FfmpegCommand.buildConcatFileContent([
+          '/a.png',
+          '/b.png',
+        ], 10);
+        expect("file '/a.png'".allMatches(content).length, equals(1));
+        expect("file '/b.png'".allMatches(content).length, equals(2));
+      },
+    );
 
     test('last frame sentinel has no trailing duration', () {
-      final content =
-          FfmpegCommand.buildConcatFileContent(['/a.png', '/b.png'], 10);
+      final content = FfmpegCommand.buildConcatFileContent([
+        '/a.png',
+        '/b.png',
+      ], 10);
       final lines = content.trimRight().split('\n');
       // sentinel is last line; preceding line is the real frame's duration
       expect(lines.last, equals("file '/b.png'"));
@@ -847,14 +1032,14 @@ void main() {
     });
 
     test('backslash in path converted to forward slash', () {
-      final content = FfmpegCommand.buildConcatFileContent(
-          [r'C:\frames\a.png'], 10);
+      final content = FfmpegCommand.buildConcatFileContent([
+        r'C:\frames\a.png',
+      ], 10);
       expect(content, contains("file 'C:/frames/a.png'"));
     });
 
     test('10fps → duration 0.100000 per frame', () {
-      final content =
-          FfmpegCommand.buildConcatFileContent(['/x.png'], 10);
+      final content = FfmpegCommand.buildConcatFileContent(['/x.png'], 10);
       expect(content, contains('duration 0.100000'));
     });
   });

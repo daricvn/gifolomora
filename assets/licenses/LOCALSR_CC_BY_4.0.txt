@@ -1,0 +1,27 @@
+Gifolomora model builds bundle two unchanged FP32 ONNX files.
+LocalSR models by Hermes Reisner (https://github.com/HerRei/localsr-models)
+Creative Commons Attribution 4.0 International (CC BY 4.0)
+https://creativecommons.org/licenses/by/4.0/
+
+Photo M — 4xLocalSRPhoto_PULSE-96x12.onnx
+https://github.com/HerRei/localsr-models/releases/tag/v1
+Illustration — 4xLocalSRIllustration_PULSE-64x8.onnx
+https://github.com/HerRei/localsr-models/releases/tag/v2
+
+No model files have been modified. No endorsement is implied.
+
+Upstream notice follows.
+
+The model weights in this project (the *.safetensors files of the releases) are licensed under the
+Creative Commons Attribution 4.0 International licence (CC BY 4.0):
+https://creativecommons.org/licenses/by/4.0/
+Full legal code: https://creativecommons.org/licenses/by/4.0/legalcode
+
+Copyright (c) 2026 Hermes Reisner
+
+When you use or share the weights, or anything derived from them, give credit, for example:
+
+    LocalSR models by Hermes Reisner (https://github.com/HerRei/localsr-models), CC BY 4.0
+
+and say whether you changed them. The code in this repository (pulse_arch.py, upscale.py) is under the MIT licence
+in LICENSE.

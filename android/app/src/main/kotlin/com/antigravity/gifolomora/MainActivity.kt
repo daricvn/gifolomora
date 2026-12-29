@@ -3,6 +3,7 @@ package com.antigravity.gifolomora
 import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.content.Intent
+import android.os.StatFs
 import java.io.File
 import java.util.concurrent.Executors
 import java.util.concurrent.ConcurrentHashMap
@@ -65,17 +66,23 @@ class MainActivity : FlutterActivity() {
         }
 
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, pngChannel).setMethodCallHandler { call, result ->
+            val extensions = (call.argument<List<String>>("extensions") ?: listOf("png"))
+                .intersect(setOf("jpg", "jpeg", "png", "webp", "bmp"))
             when (call.method) {
                 "pickFiles" -> launchPng(Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
-                    addCategory(Intent.CATEGORY_OPENABLE); type = "image/png"; putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+                    addCategory(Intent.CATEGORY_OPENABLE)
+                    type = "*/*"
+                    putExtra(Intent.EXTRA_MIME_TYPES, extensions.map(::mimeFor).distinct().toTypedArray())
+                    putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
                 }, result) { data ->
                     if (data == null) result.success(null) else {
                         val uris = mutableListOf<Uri>()
                         data.clipData?.let { clip -> for (i in 0 until clip.itemCount) uris.add(clip.getItemAt(i).uri) }
                             ?: data.data?.let { uris.add(it) }
                         executePngIo(result) { complete ->
-                            val rows = uris.map { uri ->
-                                mapOf("uri" to uri.toString(), "name" to pngDocuments.displayName(uri))
+                            val rows = uris.mapNotNull { uri ->
+                                val name = pngDocuments.displayName(uri)
+                                if (extensions.any { name.endsWith(".$it", true) }) mapOf("uri" to uri.toString(), "name" to name) else null
                             }
                             complete { result.success(rows) }
                         }
@@ -96,23 +103,46 @@ class MainActivity : FlutterActivity() {
                 }
                 "saveAs" -> {
                     val name = call.argument<String>("name") ?: "optimised.png"
-                    val path = call.argument<String>("path") ?: ""
                     val source = Uri.parse(call.argument<String>("source") ?: "")
                     launchPng(Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
-                        addCategory(Intent.CATEGORY_OPENABLE); type = "image/png"; putExtra(Intent.EXTRA_TITLE, name)
+                        addCategory(Intent.CATEGORY_OPENABLE); type = mimeFor(name); putExtra(Intent.EXTRA_TITLE, name)
                     }, result) { data ->
                         val uri = data?.data ?: return@launchPng result.success(null)
-                        pngIoResults.add(result)
-                        io.execute {
-                            try {
-                                if (pngDocuments.sameDocument(uri, source)) throw Exception("Refusing to overwrite source")
-                                pngDocuments.copyFileToUri(File(path), uri)
-                                finishPngIo(result) { result.success(uri.toString()) }
-                            } catch (e: Exception) {
-                                if (!pngDocuments.sameDocument(uri, source)) try { android.provider.DocumentsContract.deleteDocument(contentResolver, uri) } catch (_: Exception) { }
-                                finishPngIo(result) { result.error("access", e.message, null) }
-                            }
+                        if (pngDocuments.sameDocument(uri, source)) result.error("access", "Refusing to overwrite source", null)
+                        else result.success(uri.toString())
+                    }
+                }
+                "writeDocument" -> {
+                    val uri = Uri.parse(call.argument<String>("uri") ?: "")
+                    val source = Uri.parse(call.argument<String>("source") ?: "")
+                    val path = call.argument<String>("path") ?: ""
+                    val name = call.argument<String>("name") ?: "optimised.png"
+                    executePngIo(result) { complete ->
+                        if (pngDocuments.sameDocument(uri, source)) throw Exception("Refusing to overwrite source")
+                        try {
+                            val actualName = pngDocuments.checkedName(uri, name)
+                            pngDocuments.copyFileToUri(File(path), uri)
+                            complete { result.success(actualName) }
+                        } catch (e: Exception) {
+                            try { android.provider.DocumentsContract.deleteDocument(contentResolver, uri) } catch (_: Exception) { }
+                            throw e
                         }
+                    }
+                }
+                "discardDocument" -> {
+                    val uri = Uri.parse(call.argument<String>("uri") ?: "")
+                    val source = Uri.parse(call.argument<String>("source") ?: "")
+                    executePngIo(result) { complete ->
+                        if (pngDocuments.sameDocument(uri, source)) throw Exception("Refusing to delete source")
+                        android.provider.DocumentsContract.deleteDocument(contentResolver, uri)
+                        complete { result.success(null) }
+                    }
+                }
+                "availableBytes" -> {
+                    val path = call.argument<String>("path") ?: ""
+                    executePngIo(result) { complete ->
+                        val bytes = StatFs(path).availableBytes
+                        complete { result.success(bytes) }
                     }
                 }
                 "scan", "saveToFolder" -> {
@@ -120,15 +150,16 @@ class MainActivity : FlutterActivity() {
                     if (call.method == "scan") {
                         val recursive = call.argument<Boolean>("recursive") ?: false
                         executePngIo(result) { complete ->
-                            val rows = pngDocuments.scanTree(root, recursive)
+                            val rows = pngDocuments.scanTree(root, recursive, extensions)
                             complete { result.success(rows) }
                         }
                     } else {
                         val segments = call.argument<List<String>>("segments") ?: emptyList()
                         val source = Uri.parse(call.argument<String>("source") ?: "")
                         val path = call.argument<String>("path") ?: ""
+                        val name = call.argument<String>("outputName") ?: segments.lastOrNull() ?: "optimised.png"
                         executePngIo(result) { complete ->
-                            val destination = pngDocuments.saveTree(root, segments, File(path), source)
+                            val destination = pngDocuments.saveTree(root, segments, File(path), source, name, mimeFor(name))
                             complete { result.success(destination) }
                         }
                     }
@@ -136,6 +167,14 @@ class MainActivity : FlutterActivity() {
                 else -> result.notImplemented()
             }
         }
+
+    }
+
+    private fun mimeFor(name: String): String = when (name.substringAfterLast('.').lowercase()) {
+        "jpg", "jpeg" -> "image/jpeg"
+        "webp" -> "image/webp"
+        "bmp" -> "image/bmp"
+        else -> "image/png"
     }
 
     private fun launchPng(intent: Intent, result: MethodChannel.Result, done: (Intent?) -> Unit) {

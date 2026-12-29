@@ -16,7 +16,11 @@ Tool-specific processing belongs in its feature controller; reusable infrastruct
 
 ## Routes and tools
 
-`lib/features/home/data/tool_catalog.dart` defines ten home tools including Optimise GIF at `/optimize` and Optimise PNG at `/optimize-png`. Screen Record is Windows-only and router-guarded. Settings and About sit outside tool catalog.
+`lib/features/home/data/tool_catalog.dart` defines eleven home tools including Optimise GIF at `/optimize`, Optimise PNG at `/optimize-png` and Upscale Image at `/upscale-image`. Screen Record is Windows-only and router-guarded. Settings and About sit outside tool catalog.
+
+`UpscaleImageController` remembers separate settings for enlargement and original-size enhancement. It snapshots the selection and settings for each run, creates an engine for that run and processes one item at a time. Navigation invalidates pending callbacks. Cancellation stops new jobs and exports, lets any current write close and releases the engine after cleanup.
+
+Upscale preview is screen-local. It owns one staged snapshot, prepared source/model layers and a verified candidate under a temporary job until Save, Apply, Discard or route disposal. Draft edits invalidate the visible revision immediately; candidate refreshes serialize and stale results are dropped. Batch Apply commits the draft settings and retains that item’s reviewed candidate for export reuse only after a fresh staged SHA-256 and effective settings match.
 
 `lib/features/optimize_png/` uses an auto-disposed Riverpod notifier. It freezes the selection and options for each run, processes one item at a time and shows a single savings report. Cancellation stops between batch items and keeps completed exports.
 

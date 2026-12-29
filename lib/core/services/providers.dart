@@ -5,6 +5,10 @@ import 'ffmpeg/ffmpeg_factory.dart';
 import 'ffmpeg/ffmpeg_service.dart';
 import 'files/export_service.dart';
 import 'files/png_file_service.dart';
+import 'files/image_file_service.dart';
+import 'upscale/model_runner.dart';
+import 'upscale/upscale_engine.dart';
+import '../../features/upscale_image/model/upscale_models.dart';
 import 'files/temp_file_service.dart';
 import 'permissions/permission_service.dart';
 import 'recents/recents_service.dart';
@@ -14,14 +18,11 @@ import 'png_optimizer.dart';
 
 // ── FFmpeg ─────────────────────────────────────────────────────────────────────
 
-final ffmpegBackendProvider = Provider<FfmpegBackend>(
-  (ref) {
-    final backend = FfmpegFactory.create();
-    ref.onDispose(backend.dispose);
-    return backend;
-  },
-  name: 'ffmpegBackendProvider',
-);
+final ffmpegBackendProvider = Provider<FfmpegBackend>((ref) {
+  final backend = FfmpegFactory.create();
+  ref.onDispose(backend.dispose);
+  return backend;
+}, name: 'ffmpegBackendProvider');
 
 final tempFileServiceProvider = Provider<TempFileService>(
   (_) => TempFileService(),
@@ -50,6 +51,32 @@ final pngOptimizerProvider = Provider<PngOptimizer>(
   (_) => PngOptimizer(),
   name: 'pngOptimizerProvider',
 );
+
+final imageFileServiceProvider = Provider((_) => ImageFileService());
+final upscaleModelsEnabledProvider = Provider((_) => ModelRunner.enabled);
+
+final upscaleEncoderAvailabilityProvider =
+    FutureProvider.autoDispose<Map<UpscaleOutputFormat, bool>>((ref) async {
+      final ffmpeg = ref.watch(ffmpegServiceProvider);
+      final supported = await Future.wait([
+        ffmpeg.supportsStillEncoder('png'),
+        ffmpeg.supportsStillEncoder('mjpeg'),
+        ffmpeg.supportsStillEncoder('libwebp'),
+      ]);
+      return {
+        UpscaleOutputFormat.png: supported[0],
+        UpscaleOutputFormat.jpeg: supported[1],
+        UpscaleOutputFormat.webp: supported[2],
+        UpscaleOutputFormat.original: true,
+      };
+    });
+
+// Sessions belong to a single run, even when a disposed screen is draining
+// an in-flight command while a new screen starts another run.
+final upscaleEngineFactoryProvider = Provider<UpscaleEngine Function()>((ref) {
+  final ffmpeg = ref.watch(ffmpegServiceProvider);
+  return () => StillImageEngine(ffmpeg, runner: ModelRunner());
+});
 
 final permissionServiceProvider = Provider<PermissionService>(
   (_) => PermissionService(),
@@ -88,9 +115,9 @@ class AppSettings {
 
 final appSettingsProvider =
     AsyncNotifierProvider<AppSettingsNotifier, AppSettings>(
-  AppSettingsNotifier.new,
-  name: 'appSettingsProvider',
-);
+      AppSettingsNotifier.new,
+      name: 'appSettingsProvider',
+    );
 
 class AppSettingsNotifier extends AsyncNotifier<AppSettings> {
   static const _kSoftwareVideoPreview = 'software_video_preview';
@@ -108,15 +135,20 @@ class AppSettingsNotifier extends AsyncNotifier<AppSettings> {
   Future<void> setSoftwareVideoPreview(bool value) async {
     final current = state.valueOrNull ?? const AppSettings();
     state = AsyncData(
-        AppSettings(softwareVideoPreview: value, localeCode: current.localeCode));
+      AppSettings(softwareVideoPreview: value, localeCode: current.localeCode),
+    );
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool(_kSoftwareVideoPreview, value);
   }
 
   Future<void> setLocale(String? code) async {
     final current = state.valueOrNull ?? const AppSettings();
-    state = AsyncData(AppSettings(
-        softwareVideoPreview: current.softwareVideoPreview, localeCode: code));
+    state = AsyncData(
+      AppSettings(
+        softwareVideoPreview: current.softwareVideoPreview,
+        localeCode: code,
+      ),
+    );
     final prefs = await SharedPreferences.getInstance();
     if (code == null) {
       await prefs.remove(_kLocaleCode);
@@ -135,19 +167,19 @@ final recentsServiceProvider = Provider<RecentsService>(
 
 final recentsProvider =
     AsyncNotifierProvider<RecentsNotifier, List<RecentExport>>(
-  RecentsNotifier.new,
-  name: 'recentsProvider',
-);
+      RecentsNotifier.new,
+      name: 'recentsProvider',
+    );
 
 class RecentsNotifier extends AsyncNotifier<List<RecentExport>> {
   @override
-  Future<List<RecentExport>> build() =>
-      ref.read(recentsServiceProvider).load();
+  Future<List<RecentExport>> build() => ref.read(recentsServiceProvider).load();
 
   Future<void> add(RecentExport item) async {
     await ref.read(recentsServiceProvider).add(item);
     state = AsyncData(
-        [item, ...state.valueOrNull ?? <RecentExport>[]].take(10).toList());
+      [item, ...state.valueOrNull ?? <RecentExport>[]].take(10).toList(),
+    );
   }
 
   Future<void> clear() async {

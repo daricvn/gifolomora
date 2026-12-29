@@ -9,15 +9,17 @@ import 'package:go_router/go_router.dart';
 
 void main() {
   group('toolCatalog', () {
-    test('total of 10 tools', () {
-      expect(toolCatalog.length, equals(10));
+    test('total of 11 tools', () {
+      expect(toolCatalog.length, equals(11));
+      expect(refineTools.singleWhere((t) => t.id == 'upscale_image').gifOnly, isFalse);
     });
 
-    test('GIF and PNG have distinct registered routes', () {
+    test('image tools have distinct registered routes', () {
       final routes = appRouter.configuration.routes.whereType<GoRoute>();
       for (final (id, path) in [
         ('optimize', '/optimize'),
         ('optimize_png', '/optimize-png'),
+        ('upscale_image', '/upscale-image'),
       ]) {
         expect(refineTools.singleWhere((tool) => tool.id == id).route, path);
         expect(routes.where((route) => route.path == path), hasLength(1));

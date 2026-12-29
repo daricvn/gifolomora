@@ -10,6 +10,16 @@ Export is user-driven: no silent gallery writes. Android `file_picker` may copy 
 
 `MediaProbeService` reads media metadata. `MediaPreview` uses reduced FFmpeg samples for generated previews; media_kit handles video playback. `RecentsService` stores up to ten entries for home screen.
 
+## Upscale Image
+
+`ImageFileService` shares Windows file dialogs and the Android `png_documents` channel with the `PngFileService` adapter. The still-image picker accepts JPEG, PNG, WebP and BMP. Scans snapshot matching paths before export and preserve relative folders when recursion is enabled. Files picked individually stay flat. Every item gets a private staged copy capped at 32 MiB. Inspection checks the container, animation markers, oriented dimensions, working memory estimate and temporary storage before pixel processing.
+
+One explicit file opens Save As after verification. Batches and folder selections request one output directory before processing. Output names use `-enhanced` or `-upscaled` followed by the actual encoded extension. Collisions get numbered suffixes. Android validates the provider-assigned extension and reports the display name after closing the stream. The report distinguishes skipped items, unsupported input, failures, cancellations and completed saves.
+
+Preview stages one private snapshot and writes no user-facing file until Save. Batch Apply keeps its job-owned candidate without putting its path in the report. Export stages the selected item again and compares SHA-256 plus effective settings before reuse; a changed source stops export and asks for a new review. Save As dismissal or write failure leaves the candidate available for retry. Before either save path, `ImageFileService` checks the encoded signature against the requested extension; Android derives SAF MIME from that extension and validates the provider-assigned filename.
+
+`resolveUpscale` uses display dimensions and rounds each side once. Enlargement fits a box or multiplies by 2, 3 or 4, constrained to a longest edge of 2048 px. A scale of one or less skips the item. Original-size enhancement always processes the image at its oriented size, subject to processing limits.
+
 ## Optimise PNG
 
 At `/optimize-png`, one explicitly selected PNG uses Save As after encoding. Multiple files and all folder selections use one output folder chosen before processing, even when only one file succeeds. Folder scans snapshot matching paths up front. Including subfolders preserves relative directories. Explicit file selections stay flat. Batch name collisions get numbered suffixes.

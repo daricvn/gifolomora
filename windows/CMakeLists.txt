@@ -51,6 +51,15 @@ add_subdirectory(${FLUTTER_MANAGED_DIR})
 
 # Application build; see runner/CMakeLists.txt.
 add_subdirectory("runner")
+if(DEFINED ENV{GM_UPSCALE_MODEL_RUNTIME})
+  set(GM_UPSCALE_MODEL_RUNTIME "$ENV{GM_UPSCALE_MODEL_RUNTIME}" CACHE BOOL
+    "Build model inference adapter" FORCE)
+else()
+  set(GM_UPSCALE_MODEL_RUNTIME ON CACHE BOOL "Build model inference adapter" FORCE)
+endif()
+if(GM_UPSCALE_MODEL_RUNTIME)
+  add_subdirectory("../native/upscale" "${CMAKE_CURRENT_BINARY_DIR}/gm_upscale")
+endif()
 
 
 # Generated plugin build rules, which manage building the plugins and adding
@@ -74,6 +83,18 @@ set(INSTALL_BUNDLE_LIB_DIR "${CMAKE_INSTALL_PREFIX}")
 
 install(TARGETS ${BINARY_NAME} RUNTIME DESTINATION "${CMAKE_INSTALL_PREFIX}"
   COMPONENT Runtime)
+if(GM_UPSCALE_MODEL_RUNTIME)
+  install(TARGETS gm_upscale RUNTIME DESTINATION "${CMAKE_INSTALL_PREFIX}"
+    COMPONENT Runtime)
+  install(FILES "${CMAKE_SOURCE_DIR}/../native/upscale/windows/onnxruntime.dll"
+    DESTINATION "${CMAKE_INSTALL_PREFIX}" COMPONENT Runtime)
+else()
+  # Switching variants can leave these two generated copies in the bundle.
+  install(CODE "
+    file(REMOVE \"${INSTALL_BUNDLE_LIB_DIR}/gm_upscale.dll\"
+                \"${INSTALL_BUNDLE_LIB_DIR}/onnxruntime.dll\")
+    " COMPONENT Runtime)
+endif()
 
 install(FILES "${FLUTTER_ICU_DATA_FILE}" DESTINATION "${INSTALL_BUNDLE_DATA_DIR}"
   COMPONENT Runtime)

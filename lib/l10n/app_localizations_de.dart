@@ -1237,4 +1237,248 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get pngNotWritten => 'nicht geschrieben';
+
+  @override
+  String get toolUpscaleImage => 'Bild vergrößern';
+
+  @override
+  String get toolUpscaleImageDesc => 'Bilder offline vergrößern oder schärfen';
+
+  @override
+  String get upscaleIntro =>
+      'JPEG, PNG, WebP oder BMP. Nur Standbilder. Jedes Ergebnis wird separat gespeichert.';
+
+  @override
+  String get upscaleKeep => 'Originalgröße beibehalten';
+
+  @override
+  String get upscaleEnlarge => 'Vergrößern';
+
+  @override
+  String get upscaleFit => 'Einpassen';
+
+  @override
+  String get upscaleMaxHeight => 'Max. Höhe';
+
+  @override
+  String upscaleLimit(int limit) {
+    return 'Längste Seite maximal $limit px';
+  }
+
+  @override
+  String upscaleBounds(int limit) {
+    return 'Beide Maße müssen zwischen 1 und $limit px liegen.';
+  }
+
+  @override
+  String get upscaleMethod => 'Methode';
+
+  @override
+  String get upscaleSharpen => 'Schärfen';
+
+  @override
+  String get upscaleSharpenHint => 'Schärfen erhöht den Kontrast an Kanten.';
+
+  @override
+  String get upscaleModel => 'KI-Vergrößerung';
+
+  @override
+  String get upscaleModelPhotoHint =>
+      'Am besten für Fotos. LocalSR-Modelle von Hermes Reisner, lizenziert unter CC BY 4.0.';
+
+  @override
+  String get upscaleModelIllustrationHint =>
+      'Am besten für Zeichnungen und gemalte Bilder. LocalSR-Modelle von Hermes Reisner, lizenziert unter CC BY 4.0.';
+
+  @override
+  String get upscaleModelHint =>
+      'Das Modell kann feine Details verändern. Über 4× werden zusätzliche Pixel interpoliert.';
+
+  @override
+  String get upscaleExample => 'Beispiel';
+
+  @override
+  String get upscaleEnhance => 'Verbessern';
+
+  @override
+  String get upscaleAction => 'Hochskalieren';
+
+  @override
+  String get upscaleSkipped => 'Übersprungen';
+
+  @override
+  String get upscaleSkipHint => 'Bilder ab der Zielgröße werden übersprungen.';
+
+  @override
+  String get upscaleFailed => 'Fehlgeschlagen';
+
+  @override
+  String get upscaleCancelled => 'Abgebrochen';
+
+  @override
+  String get upscaleResults => 'Bildergebnisse';
+
+  @override
+  String get upscaleEmpty => 'Keine unterstützten Bilder gefunden.';
+
+  @override
+  String get upscaleInvalid => 'Ungültiges oder beschädigtes Bild.';
+
+  @override
+  String get upscaleAnimated => 'Animierte Bilder werden nicht unterstützt.';
+
+  @override
+  String get upscaleProcessingError => 'Bildverarbeitung fehlgeschlagen.';
+
+  @override
+  String get upscaleModelError =>
+      'Modell konnte offline nicht ausgeführt werden. Andere Methode wählen oder erneut versuchen.';
+
+  @override
+  String get upscaleProbeError =>
+      'Verfügbare Encoder konnten nicht geprüft werden.';
+
+  @override
+  String get upscaleVerificationError =>
+      'Ausgabebild konnte nicht geprüft werden.';
+
+  @override
+  String get upscaleSpace => 'Nicht genug temporärer Speicherplatz.';
+
+  @override
+  String get upscaleEncoderFallback =>
+      'PNG wird verwendet, da der ursprüngliche Encoder fehlt.';
+
+  @override
+  String get upscaleAlphaFallback => 'PNG erhält die Transparenz.';
+
+  @override
+  String get upscaleJpeg => 'Erneute JPEG-Kodierung kann die Qualität mindern.';
+
+  @override
+  String get upscaleDepth => 'Farbtiefe auf 8 Bit pro Kanal reduziert.';
+
+  @override
+  String get upscaleSaveAs => 'Speichern unter';
+
+  @override
+  String get upscalePreview => 'Vorschau';
+
+  @override
+  String get upscaleBefore => 'Vorher';
+
+  @override
+  String get upscaleAfter => 'Nachher';
+
+  @override
+  String get upscaleStrength => 'Modellstärke';
+
+  @override
+  String get upscaleStrengthHint =>
+      'Bei 0 % wird keine Modellberechnung ausgeführt. Verwendet werden die gewählte Skalierung und weitere Anpassungen.';
+
+  @override
+  String get upscaleFinishingSharpen => 'Abschließendes Schärfen';
+
+  @override
+  String get upscaleSharpenAmount => 'Schärfegrad';
+
+  @override
+  String get upscaleFineAdjustments => 'Feineinstellungen';
+
+  @override
+  String get upscaleOutputSettings => 'Ausgabeeinstellungen';
+
+  @override
+  String get upscaleOutputFormat => 'Ausgabeformat';
+
+  @override
+  String get upscaleFormatOriginal => 'Originalformat';
+
+  @override
+  String get upscaleFormatPng => 'PNG';
+
+  @override
+  String get upscaleFormatJpeg => 'JPEG';
+
+  @override
+  String get upscaleFormatWebp => 'WebP';
+
+  @override
+  String get upscaleJpegQuality => 'JPEG-Qualität';
+
+  @override
+  String get upscaleJpegQualityHint =>
+      'Ungefährer Qualitätswert. Höhere Werte erhalten mehr Details.';
+
+  @override
+  String get upscaleJpeg444 => 'Farbdetails in 4:4:4 erhalten';
+
+  @override
+  String get upscaleJpeg100Hint => 'Auch bei 100 wird das Bild neu kodiert.';
+
+  @override
+  String get upscaleWebpLossless => 'Verlustfreies WebP';
+
+  @override
+  String get upscaleWebpQuality => 'WebP-Qualität';
+
+  @override
+  String get upscaleSavePreview => 'Geprüftes Bild speichern';
+
+  @override
+  String get upscaleDiscard => 'Verwerfen';
+
+  @override
+  String get upscaleApply => 'Übernehmen';
+
+  @override
+  String get upscaleActualOutput => 'Geprüfte Ausgabe';
+
+  @override
+  String upscaleOutputDetails(int width, int height, String format, int bytes) {
+    return '$width × $height px · $format · $bytes Byte';
+  }
+
+  @override
+  String get upscalePreviewWarning =>
+      'Prüfen Sie die Ausgabewarnungen vor dem Speichern.';
+
+  @override
+  String get upscalePreviewStale =>
+      'Einstellungen geändert. Vorschau muss aktualisiert werden.';
+
+  @override
+  String get upscalePreviewRefreshing => 'Vorschau wird aktualisiert…';
+
+  @override
+  String get upscalePreviewTooLarge =>
+      'Vorschau überschreitet die Speichergrenze. Die direkte Verarbeitung kann trotzdem funktionieren.';
+
+  @override
+  String get upscaleSelectPreviewItem => 'Bild für die Vorschau auswählen';
+
+  @override
+  String get upscaleSourceChanged =>
+      'Quelldatei geändert. Erstellen Sie eine neue Vorschau, bevor Sie den gespeicherten Kandidaten verwenden.';
+
+  @override
+  String get upscalePreviewSaveDisabled =>
+      'Speichern ist möglich, sobald die aktuelle Vorschau fertig ist.';
+
+  @override
+  String get upscalePreviewFit => 'Einpassen';
+
+  @override
+  String get upscalePreview100 => '100 %';
+
+  @override
+  String get upscalePreviewOriginalToggle => 'Original anzeigen';
+
+  @override
+  String get upscalePreviewResultToggle => 'Ergebnis anzeigen';
+
+  @override
+  String get upscaleEncoderUnavailable =>
+      'Der ausgewählte Encoder ist auf diesem Gerät nicht verfügbar.';
 }

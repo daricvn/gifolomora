@@ -9,6 +9,7 @@ import '../features/resize/view/resize_screen.dart';
 import '../features/crop/view/crop_screen.dart';
 import '../features/optimize/view/optimize_screen.dart';
 import '../features/optimize_png/view/optimize_png_screen.dart';
+import '../features/upscale_image/view/upscale_image_screen.dart';
 import '../features/text_overlay/view/text_overlay_screen.dart';
 import '../features/effects/view/effects_screen.dart';
 import '../features/screen_record/view/screen_record_screen.dart';
@@ -77,6 +78,11 @@ final appRouter = GoRouter(
       path: '/optimize-png',
       pageBuilder: (context, state) =>
           _slide(state, const OptimizePngScreen()),
+    ),
+    GoRoute(
+      path: '/upscale-image',
+      pageBuilder: (context, state) =>
+          _slide(state, const UpscaleImageScreen()),
     ),
     GoRoute(
       path: '/text-overlay',

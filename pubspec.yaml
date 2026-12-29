@@ -14,6 +14,7 @@ dependencies:
   flutter_localizations:
     sdk: flutter
   intl: ^0.20.2
+  crypto: ^3.0.7
 
   flutter_riverpod: ^2.6.1
   riverpod_annotation: ^2.3.5
@@ -88,6 +89,7 @@ flutter:
     - assets/noise.png
     - assets/fonts/
     - assets/licenses/
+    - assets/models/
   fonts:
     - family: Inter
       fonts:
