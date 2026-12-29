@@ -836,6 +836,13 @@ class AppLocalizationsJa extends AppLocalizations {
       'システムフォントが見つかりません。テキストのレンダリングに失敗する可能性があります。';
 
   @override
+  String get studioSetZoomToActualSize => 'ズームを100%に設定';
+
+  @override
+  String get studioResizeFitHint =>
+      '「画面に合わせる」ではプレビューが拡大・縮小されるため、実際の解像度と異なる場合があります。';
+
+  @override
   String get studioScaleLabel => 'スケール';
 
   @override

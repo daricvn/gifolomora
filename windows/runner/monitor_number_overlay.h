@@ -6,7 +6,7 @@
 #include <vector>
 
 // Transient "identify displays" overlay: one click-through, per-pixel-alpha
-// window per monitor, each drawing a big white number (black outline) in the
+// window per monitor, each drawing a number (black outline) in the
 // monitor's top-left corner. Shown fully opaque for kShowMs, then fades out
 // over kFadeMs and self-destroys — no caller-driven Hide() needed.
 //
@@ -24,18 +24,19 @@ class MonitorNumberOverlay {
 
   // Replaces any currently-showing overlay (old windows are torn down
   // immediately) and starts the show/fade timer from zero.
-  void Show(const std::vector<Spot>& spots);
+  void Show(const std::vector<Spot>& spots, int selected_number);
 
  private:
   static LRESULT CALLBACK TimerWndProc(HWND hwnd, UINT msg, WPARAM wparam,
                                        LPARAM lparam);
   void Tick();
-  void RepaintWindow(HWND hwnd, int number, BYTE alpha);
+  void RepaintWindow(HWND hwnd, int number, bool selected, BYTE alpha);
   void DestroyAll();
 
   struct WindowEntry {
     HWND hwnd;
     int number;
+    bool selected;
   };
 
   HWND timer_hwnd_ = nullptr;

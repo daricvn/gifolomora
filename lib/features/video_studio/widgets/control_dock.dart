@@ -25,12 +25,14 @@ class ControlDock extends StatelessWidget {
     super.key,
     required this.state,
     required this.ctrl,
+    required this.previewZoom,
     required this.toast,
     required this.positionMs,
     required this.onSeekPreview,
   });
   final VideoStudioState state;
   final VideoStudioController ctrl;
+  final ValueNotifier<double?> previewZoom;
   final void Function(String) toast;
   final ValueListenable<int> positionMs;
   final void Function(int ms) onSeekPreview;
@@ -69,6 +71,7 @@ class ControlDock extends StatelessWidget {
                   child: _ToolPanel(
                     state: state,
                     ctrl: ctrl,
+                    previewZoom: previewZoom,
                     positionMs: positionMs,
                     onSeekPreview: onSeekPreview,
                     toast: toast,
@@ -130,12 +133,14 @@ class _ToolPanel extends StatelessWidget {
   const _ToolPanel({
     required this.state,
     required this.ctrl,
+    required this.previewZoom,
     required this.positionMs,
     required this.onSeekPreview,
     required this.toast,
   });
   final VideoStudioState state;
   final VideoStudioController ctrl;
+  final ValueNotifier<double?> previewZoom;
   final ValueListenable<int> positionMs;
   final void Function(int ms) onSeekPreview;
   final void Function(String) toast;
@@ -188,11 +193,16 @@ class _ToolPanel extends StatelessWidget {
           ],
         );
       case StudioTool.resize:
-        return ResizeChips(
+        return ValueListenableBuilder<double?>(
           key: const ValueKey('resize'),
-          sourceWidth: state.rotatedCropWidth ?? state.sourceWidth,
-          targetWidth: state.targetWidth,
-          onChanged: ctrl.setResize,
+          valueListenable: previewZoom,
+          builder: (context, zoom, _) => ResizeChips(
+            sourceWidth: state.rotatedCropWidth ?? state.sourceWidth,
+            targetWidth: state.targetWidth,
+            showFitHint: zoom == null,
+            onSetZoomToActualSize: () => previewZoom.value = 1.0,
+            onChanged: ctrl.setResize,
+          ),
         );
       case StudioTool.rotate:
         return _RotatePanel(

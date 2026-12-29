@@ -451,6 +451,8 @@
     }
   },
   "studioNoFontWarning": "Keine Systemschriftart gefunden. Text-Rendering könnte fehlschlagen.",
+  "studioSetZoomToActualSize": "Zoom auf 100 % setzen",
+  "studioResizeFitHint": "Die Ansicht „Einpassen“ skaliert die Vorschau und zeigt möglicherweise nicht die tatsächliche Auflösung.",
   "studioScaleLabel": "Skalierung",
   "studioScaleSmaller": "10% kleiner",
   "studioScaleLarger": "200% größer",

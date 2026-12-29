@@ -848,6 +848,13 @@ class AppLocalizationsEn extends AppLocalizations {
       'No system font found. Text may fail to render.';
 
   @override
+  String get studioSetZoomToActualSize => 'Set zoom to 100%';
+
+  @override
+  String get studioResizeFitHint =>
+      'Fit zoom scales the preview, so it may not reflect the actual resolution.';
+
+  @override
   String get studioScaleLabel => 'Scale';
 
   @override

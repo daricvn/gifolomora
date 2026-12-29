@@ -298,6 +298,8 @@
   "studioCutOutputLabel": "Output ≈ {duration}",
   "@studioCutOutputLabel": {"placeholders": {"duration": {"type": "String"}}},
   "studioNoFontWarning": "No system font found. Text may fail to render.",
+  "studioSetZoomToActualSize": "Set zoom to 100%",
+  "studioResizeFitHint": "Fit zoom scales the preview, so it may not reflect the actual resolution.",
   "studioScaleLabel": "Scale",
   "studioScaleSmaller": "10% smaller",
   "studioScaleLarger": "200% larger",

@@ -216,7 +216,12 @@ void FlutterWindow::HandleNativeWindowCall(
   if (method == "showMonitorNumbers") {
     try {
       std::vector<MonitorNumberOverlay::Spot> spots;
+      int selected_number = 0;
       if (args) {
+        auto selected = args->find(flutter::EncodableValue("selectedNumber"));
+        if (selected != args->end()) {
+          selected_number = std::get<int>(selected->second);
+        }
         auto it = args->find(flutter::EncodableValue("spots"));
         if (it != args->end()) {
           for (const auto& item :
@@ -231,7 +236,7 @@ void FlutterWindow::HandleNativeWindowCall(
           }
         }
       }
-      monitor_number_overlay_->Show(spots);
+      monitor_number_overlay_->Show(spots, selected_number);
       result->Success();
     } catch (const std::exception& e) {
       result->Error("show_monitor_numbers_failed", e.what());

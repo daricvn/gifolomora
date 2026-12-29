@@ -1648,6 +1648,18 @@ abstract class AppLocalizations {
   /// **'No system font found. Text may fail to render.'**
   String get studioNoFontWarning;
 
+  /// No description provided for @studioSetZoomToActualSize.
+  ///
+  /// In en, this message translates to:
+  /// **'Set zoom to 100%'**
+  String get studioSetZoomToActualSize;
+
+  /// No description provided for @studioResizeFitHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Fit zoom scales the preview, so it may not reflect the actual resolution.'**
+  String get studioResizeFitHint;
+
   /// No description provided for @studioScaleLabel.
   ///
   /// In en, this message translates to:

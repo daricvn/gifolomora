@@ -451,6 +451,8 @@
     }
   },
   "studioNoFontWarning": "未找到系统字体。文字可能无法渲染。",
+  "studioSetZoomToActualSize": "将缩放设为 100%",
+  "studioResizeFitHint": "适应窗口会缩放预览，因此预览可能无法反映实际分辨率。",
   "studioScaleLabel": "缩放",
   "studioScaleSmaller": "缩小 10%",
   "studioScaleLarger": "放大 200%",

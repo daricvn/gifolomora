@@ -27,6 +27,7 @@ class PreviewPane extends ConsumerStatefulWidget {
     required this.state,
     required this.ctrl,
     required this.dockHeight,
+    required this.previewZoom,
     required this.positionMs,
     required this.controlsVisible,
     required this.previewCtrl,
@@ -34,6 +35,7 @@ class PreviewPane extends ConsumerStatefulWidget {
   final VideoStudioState state;
   final VideoStudioController ctrl;
   final ValueListenable<double> dockHeight;
+  final ValueNotifier<double?> previewZoom;
   final ValueNotifier<int> positionMs;
   final ValueNotifier<bool> controlsVisible;
   final VideoPreviewController previewCtrl;
@@ -66,6 +68,7 @@ class _PreviewPaneState extends ConsumerState<PreviewPane> {
   @override
   void initState() {
     super.initState();
+    widget.previewZoom.addListener(_syncZoom);
     // The dock reports its height after layout. Choose the initial zoom on
     // the next build, with that height available.
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -73,15 +76,23 @@ class _PreviewPaneState extends ConsumerState<PreviewPane> {
     });
   }
 
+  void _syncZoom() {
+    if (_zoom != widget.previewZoom.value) {
+      _setZoom(widget.previewZoom.value);
+    }
+  }
+
   void _setZoom(double? zoom) {
     setState(() {
       _zoom = zoom;
       _zoomInitialized = true;
     });
+    widget.previewZoom.value = zoom;
   }
 
   @override
   void dispose() {
+    widget.previewZoom.removeListener(_syncZoom);
     _transform.dispose();
     super.dispose();
   }
@@ -148,6 +159,9 @@ class _PreviewPaneState extends ConsumerState<PreviewPane> {
                   baseH + 2 * _initialZoomInset <= visibleH;
               _zoom = fitsAtActualSize ? 1.0 : null;
               _zoomInitialized = true;
+              WidgetsBinding.instance.addPostFrameCallback((_) {
+                if (mounted) widget.previewZoom.value = _zoom;
+              });
             }
           }
 

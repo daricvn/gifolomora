@@ -451,6 +451,8 @@
     }
   },
   "studioNoFontWarning": "Không tìm thấy phông chữ hệ thống. Văn bản có thể không kết xuất được.",
+  "studioSetZoomToActualSize": "Đặt mức thu phóng thành 100%",
+  "studioResizeFitHint": "Chế độ Vừa khung thay đổi kích thước bản xem trước, nên có thể không phản ánh độ phân giải thực tế.",
   "studioScaleLabel": "Tỷ lệ",
   "studioScaleSmaller": "Nhỏ hơn 10%",
   "studioScaleLarger": "Lớn hơn 200%",

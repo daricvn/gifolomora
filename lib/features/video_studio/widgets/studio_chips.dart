@@ -101,10 +101,14 @@ class ResizeChips extends StatelessWidget {
     super.key,
     required this.sourceWidth,
     required this.targetWidth,
+    required this.showFitHint,
+    required this.onSetZoomToActualSize,
     required this.onChanged,
   });
   final int sourceWidth;
   final int? targetWidth;
+  final bool showFitHint;
+  final VoidCallback onSetZoomToActualSize;
   final void Function(int?) onChanged;
 
   @override
@@ -155,6 +159,34 @@ class ResizeChips extends StatelessWidget {
             );
           }).toList(),
         ),
+        if (showFitHint &&
+            sourceWidth > 0 &&
+            targetWidth != null &&
+            targetWidth != sourceWidth) ...[
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 6,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Text(
+                l10n.studioResizeFitHint,
+                style: const TextStyle(color: AppColors.textLo, fontSize: 12),
+              ),
+              InkWell(
+                onTap: onSetZoomToActualSize,
+                child: Text(
+                  l10n.studioSetZoomToActualSize,
+                  style: const TextStyle(
+                    color: AppColors.accentB,
+                    fontSize: 12,
+                    decoration: TextDecoration.underline,
+                    decorationColor: AppColors.accentB,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
         if (sourceWidth > 0) ...[
           const SizedBox(height: 16),
           OptionSlider(

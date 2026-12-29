@@ -860,6 +860,13 @@ class AppLocalizationsDe extends AppLocalizations {
       'Keine Systemschriftart gefunden. Text-Rendering könnte fehlschlagen.';
 
   @override
+  String get studioSetZoomToActualSize => 'Zoom auf 100 % setzen';
+
+  @override
+  String get studioResizeFitHint =>
+      'Die Ansicht „Einpassen“ skaliert die Vorschau und zeigt möglicherweise nicht die tatsächliche Auflösung.';
+
+  @override
   String get studioScaleLabel => 'Skalierung';
 
   @override

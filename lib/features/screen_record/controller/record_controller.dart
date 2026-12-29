@@ -211,13 +211,14 @@ class RecordController extends AsyncNotifier<RecordState> {
     final s = state.valueOrNull;
     if (s == null) return;
     state = AsyncData(s.copyWith(selected: target));
-    _showMonitorNumbers(s.monitors);
+    _showMonitorNumbers(s.monitors, target);
   }
 
   /// "Identify displays"-style overlay so the user can match the numbered
   /// picker rows/sketch to the physical monitors. No-op below 2 monitors —
   /// nothing to disambiguate with only one.
-  Future<void> _showMonitorNumbers(List<RecordTarget> monitors) async {
+  Future<void> _showMonitorNumbers(
+      List<RecordTarget> monitors, RecordTarget selected) async {
     if (!Platform.isWindows || monitors.length < 2) return;
     try {
       await ref.read(nativeWindowChannelProvider).showMonitorNumbers([
@@ -227,7 +228,8 @@ class RecordController extends AsyncNotifier<RecordState> {
             'y': monitors[i].physicalY,
             'number': i + 1,
           },
-      ]).timeout(_kIndicatorCallTimeout);
+      ], selectedNumber: monitors.indexOf(selected) + 1)
+          .timeout(_kIndicatorCallTimeout);
     } catch (e, st) {
       Log.e(_tag, 'showMonitorNumbers failed', e, st);
     }

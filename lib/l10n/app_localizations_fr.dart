@@ -863,6 +863,13 @@ class AppLocalizationsFr extends AppLocalizations {
       'Aucune police système trouvée. Le rendu du texte peut échouer.';
 
   @override
+  String get studioSetZoomToActualSize => 'Régler le zoom sur 100 %';
+
+  @override
+  String get studioResizeFitHint =>
+      'Le mode Ajuster redimensionne l’aperçu, qui peut ne pas refléter la résolution réelle.';
+
+  @override
   String get studioScaleLabel => 'Échelle';
 
   @override

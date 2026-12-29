@@ -25,7 +25,7 @@ constexpr int kMargin = 24;
 // keeps the number legible over any background without a fill rectangle.
 void DrawOutlinedNumber(Gdiplus::Graphics& g, const std::wstring& text,
                        const Gdiplus::Font& font, const Gdiplus::RectF& box,
-                       BYTE alpha) {
+                       bool selected, BYTE alpha) {
   Gdiplus::StringFormat format;
   format.SetAlignment(Gdiplus::StringAlignmentCenter);
   format.SetLineAlignment(Gdiplus::StringAlignmentCenter);
@@ -37,7 +37,8 @@ void DrawOutlinedNumber(Gdiplus::Graphics& g, const std::wstring& text,
     Gdiplus::RectF shifted(box.X + o[0], box.Y + o[1], box.Width, box.Height);
     g.DrawString(text.c_str(), -1, &font, shifted, &format, &outline);
   }
-  Gdiplus::SolidBrush fill(Gdiplus::Color(alpha, 255, 255, 255));
+  Gdiplus::SolidBrush fill(selected ? Gdiplus::Color(alpha, 45, 144, 255)
+                                   : Gdiplus::Color(alpha, 255, 255, 255));
   g.DrawString(text.c_str(), -1, &font, box, &format, &fill);
 }
 
@@ -69,7 +70,8 @@ LRESULT CALLBACK MonitorNumberOverlay::TimerWndProc(HWND hwnd, UINT msg,
   return DefWindowProc(hwnd, msg, wparam, lparam);
 }
 
-void MonitorNumberOverlay::Show(const std::vector<Spot>& spots) {
+void MonitorNumberOverlay::Show(const std::vector<Spot>& spots,
+                                int selected_number) {
   DestroyAll();
   if (spots.empty()) return;
 
@@ -119,8 +121,9 @@ void MonitorNumberOverlay::Show(const std::vector<Spot>& spots) {
     // Non-fatal pre-Windows-10-2004 — same degradation accepted elsewhere.
     SetWindowDisplayAffinity(hwnd, WDA_EXCLUDEFROMCAPTURE);
     ShowWindow(hwnd, SW_SHOWNOACTIVATE);
-    windows_.push_back({hwnd, spot.number});
-    RepaintWindow(hwnd, spot.number, 255);
+    const bool selected = spot.number == selected_number;
+    windows_.push_back({hwnd, spot.number, selected});
+    RepaintWindow(hwnd, spot.number, selected, 255);
   }
 
   start_tick_ = GetTickCount64();
@@ -140,11 +143,12 @@ void MonitorNumberOverlay::Tick() {
     alpha = static_cast<BYTE>(255 * (fadeFrac < 0 ? 0 : fadeFrac));
   }
   for (const auto& entry : windows_) {
-    RepaintWindow(entry.hwnd, entry.number, alpha);
+    RepaintWindow(entry.hwnd, entry.number, entry.selected, alpha);
   }
 }
 
-void MonitorNumberOverlay::RepaintWindow(HWND hwnd, int number, BYTE alpha) {
+void MonitorNumberOverlay::RepaintWindow(HWND hwnd, int number, bool selected,
+                                        BYTE alpha) {
   HDC screenDC = GetDC(nullptr);
   HDC memDC = CreateCompatibleDC(screenDC);
 
@@ -174,7 +178,8 @@ void MonitorNumberOverlay::RepaintWindow(HWND hwnd, int number, BYTE alpha) {
                        Gdiplus::UnitPixel);
     Gdiplus::RectF box(0, 0, static_cast<float>(kBoxSize),
                        static_cast<float>(kBoxSize));
-    DrawOutlinedNumber(graphics, std::to_wstring(number), font, box, alpha);
+    DrawOutlinedNumber(graphics, std::to_wstring(number), font, box, selected,
+                       alpha);
   }
 
   POINT ptDst = {0, 0};

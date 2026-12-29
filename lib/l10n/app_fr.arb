@@ -451,6 +451,8 @@
     }
   },
   "studioNoFontWarning": "Aucune police système trouvée. Le rendu du texte peut échouer.",
+  "studioSetZoomToActualSize": "Régler le zoom sur 100 %",
+  "studioResizeFitHint": "Le mode Ajuster redimensionne l’aperçu, qui peut ne pas refléter la résolution réelle.",
   "studioScaleLabel": "Échelle",
   "studioScaleSmaller": "10% plus petit",
   "studioScaleLarger": "200% plus grand",

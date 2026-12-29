@@ -850,6 +850,13 @@ class AppLocalizationsVi extends AppLocalizations {
       'Không tìm thấy phông chữ hệ thống. Văn bản có thể không kết xuất được.';
 
   @override
+  String get studioSetZoomToActualSize => 'Đặt mức thu phóng thành 100%';
+
+  @override
+  String get studioResizeFitHint =>
+      'Chế độ Vừa khung thay đổi kích thước bản xem trước, nên có thể không phản ánh độ phân giải thực tế.';
+
+  @override
   String get studioScaleLabel => 'Tỷ lệ';
 
   @override

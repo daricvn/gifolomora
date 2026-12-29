@@ -833,6 +833,12 @@ class AppLocalizationsZh extends AppLocalizations {
   String get studioNoFontWarning => '未找到系统字体。文字可能无法渲染。';
 
   @override
+  String get studioSetZoomToActualSize => '将缩放设为 100%';
+
+  @override
+  String get studioResizeFitHint => '适应窗口会缩放预览，因此预览可能无法反映实际分辨率。';
+
+  @override
   String get studioScaleLabel => '缩放';
 
   @override

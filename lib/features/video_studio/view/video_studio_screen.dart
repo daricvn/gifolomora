@@ -54,6 +54,7 @@ class _VideoStudioScreenState extends ConsumerState<VideoStudioScreen> {
   // the dock (bottom edge shows through the blur), so Fit mode subtracts this
   // to keep the whole frame visible above it.
   final ValueNotifier<double> _dockHeight = ValueNotifier(0);
+  final ValueNotifier<double?> _previewZoom = ValueNotifier(null);
 
   Future<void> _handleDrop(
     DropDoneDetails details,
@@ -112,6 +113,7 @@ class _VideoStudioScreenState extends ConsumerState<VideoStudioScreen> {
     _positionMs.dispose();
     _controlsVisible.dispose();
     _dockHeight.dispose();
+    _previewZoom.dispose();
     super.dispose();
   }
 
@@ -306,6 +308,7 @@ class _VideoStudioScreenState extends ConsumerState<VideoStudioScreen> {
                     state: state,
                     ctrl: ctrl,
                     dockHeight: _dockHeight,
+                    previewZoom: _previewZoom,
                     positionMs: _positionMs,
                     controlsVisible: _controlsVisible,
                     previewCtrl: _previewCtrl,
@@ -321,6 +324,7 @@ class _VideoStudioScreenState extends ConsumerState<VideoStudioScreen> {
                   child: ControlDock(
                     state: state,
                     ctrl: ctrl,
+                    previewZoom: _previewZoom,
                     toast: toast,
                     positionMs: _positionMs,
                     onSeekPreview: (ms) {
