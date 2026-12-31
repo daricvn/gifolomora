@@ -14,6 +14,7 @@ import '../../../core/services/files/temp_file_service.dart';
 import '../../../core/services/upscale/prepared_video_inference.dart';
 import '../../../core/services/upscale/video_device_preference.dart';
 import '../../../core/services/upscale/video_enhancement_eligibility.dart';
+import '../../../core/services/upscale/video_execution_policy.dart';
 import '../../../core/services/upscale/video_model_runner.dart';
 import '../../../core/utils/logger.dart';
 import '../../../core/utils/result.dart';
@@ -32,6 +33,13 @@ const videoEnhancementFailedError = 'video-enhancement-failed';
 const videoEnhancementDurationError = 'video-enhancement-duration';
 
 enum VideoEnhancementPhase { preparing, cpu, gpu, encoding, audio }
+
+typedef VideoEnhancementTrace = ({
+  String stage,
+  Duration elapsed,
+  VideoModelDevice? device,
+  Map<String, Object?> details,
+});
 
 class VideoEnhancementProgress extends FfmpegProgress {
   const VideoEnhancementProgress(
@@ -62,6 +70,10 @@ final class WindowsVideoEnhancementJob implements VideoEnhancementJobRunner {
     required this.temp,
     this.assets,
     this.normalize = true,
+    this.usePacked = true,
+    this.onTrace,
+    this.onPreEncodeRgb,
+    this.executionProfiles = VideoExecutionPolicy.shippedProfiles,
   });
 
   static const modelAsset = 'assets/models/nanovsr_226k.onnx';
@@ -75,6 +87,10 @@ final class WindowsVideoEnhancementJob implements VideoEnhancementJobRunner {
   final TempFileService temp;
   final AssetBundle? assets;
   final bool normalize;
+  final bool usePacked;
+  final void Function(VideoEnhancementTrace)? onTrace;
+  final void Function(Uint8List)? onPreEncodeRgb;
+  final List<VideoExecutionProfile> executionProfiles;
   _EnhancementAttempt? _active;
 
   @override
@@ -118,6 +134,17 @@ final class WindowsVideoEnhancementJob implements VideoEnhancementJobRunner {
     }
     final attempt = _EnhancementAttempt();
     _active = attempt;
+    final watch = onTrace == null ? null : (Stopwatch()..start());
+    void trace(
+      String stage, {
+      VideoModelDevice? device,
+      Map<String, Object?> details = const {},
+    }) => onTrace?.call((
+      stage: stage,
+      elapsed: watch!.elapsed,
+      device: device,
+      details: details,
+    ));
     String? directory;
     File? published;
     try {
@@ -153,6 +180,7 @@ final class WindowsVideoEnhancementJob implements VideoEnhancementJobRunner {
       } finally {
         await target.close();
       }
+      trace('source-staged');
       final timeline = await scanVideoEnhancementTimeline(
         libraryPath: libraryPath,
         inputPath: staged.path,
@@ -171,6 +199,31 @@ final class WindowsVideoEnhancementJob implements VideoEnhancementJobRunner {
         videoStreamId: previewVideo?.id,
         audioStreamId: previewAudio?.id,
       );
+      if (onTrace != null) {
+        final plan = timeline.normalizationPlan;
+        trace(
+          'timing',
+          details: {
+            'slots': timeline.retainedFrameCount,
+            'sourceRate':
+                '${timeline.sourceRate.numerator}/${timeline.sourceRate.denominator}',
+            'audioStream': timeline.audioStreamIndex,
+            'audioSamples': timeline.audioStreamIndex == null
+                ? null
+                : timeline.outputSampleCount,
+            'pts': plan == null
+                ? null
+                : sha256
+                      .convert(plan.sourcePts.buffer.asUint8List())
+                      .toString(),
+            'identities': plan == null
+                ? null
+                : sha256
+                      .convert(plan.frameIdentities.buffer.asUint8List())
+                      .toString(),
+          },
+        );
+      }
       final source = normalize ? timeline.sourceDescriptor : null;
       final crop = edits.cropNormalized;
       final displayWidth = source?.displayWidth ?? info.width;
@@ -344,8 +397,8 @@ final class WindowsVideoEnhancementJob implements VideoEnhancementJobRunner {
         data.offsetInBytes,
         data.lengthInBytes,
       );
-      if (sha256.convert(bytes).toString() !=
-          (longWindow ? _longWindowHash : _modelHash)) {
+      final modelHash = longWindow ? _longWindowHash : _modelHash;
+      if (sha256.convert(bytes).toString() != modelHash) {
         return const Err(
           FfmpegError(message: videoEnhancementUnavailableError),
         );
@@ -364,6 +417,7 @@ final class WindowsVideoEnhancementJob implements VideoEnhancementJobRunner {
       requireSpace(bytes.length + windowScratchBytes);
       await model.writeAsBytes(bytes);
       attempt.check();
+      trace('model-staged');
 
       final fps = edits.fps.clamp(1, edits.maxGifFps);
       final outputFile = File(
@@ -382,9 +436,34 @@ final class WindowsVideoEnhancementJob implements VideoEnhancementJobRunner {
       final tileScratch = File(p.join(jobDir, 'window.rgb'));
       final useSpline = enhanceSpline || edits.enhanceSpline;
 
-      Future<File> encode(VideoModelDevice device) async {
+      Future<File> encode(
+        VideoModelDevice device,
+        VideoExecutionPolicy policy,
+      ) async {
         var complete = false;
         try {
+          final deviceTier = device == VideoModelDevice.cpu
+              ? VideoEnhancementTier.cpu
+              : selectedTier;
+          final raster = normalize
+              ? deviceTier.fit(geometry.outputWidth, geometry.outputHeight)
+              : (width: geometry.outputWidth, height: geometry.outputHeight);
+          trace(
+            'attempt-start',
+            device: device,
+            details: {
+              'modelWidth': raster.width,
+              'modelHeight': raster.height,
+              'outputWidth': width,
+              'outputHeight': height,
+              'slots': timeline.retainedFrameCount,
+              'window': longWindow ? 15 : 9,
+              'sessions': policy.sessions,
+              'intraOpThreads': policy.intraOpThreads,
+              'lookahead': policy.lookahead,
+              'packed': usePacked,
+            },
+          );
           final phase = device == VideoModelDevice.gpu
               ? VideoEnhancementPhase.gpu
               : VideoEnhancementPhase.cpu;
@@ -402,6 +481,16 @@ final class WindowsVideoEnhancementJob implements VideoEnhancementJobRunner {
           );
 
           var encoderExited = false;
+          var rgbFrames = 0;
+          void traceRgb(Uint8List frame) {
+            rgbFrames++;
+            if (rgbFrames == 1) trace('first-rgb', device: device);
+            if (rgbFrames == timeline.retainedFrameCount) {
+              trace('last-rgb', device: device);
+            }
+            onPreEncodeRgb?.call(frame);
+          }
+
           final streamed = await ffmpeg.streamEnhancement(
             outputPath: gif
                 ? replay.path
@@ -426,9 +515,7 @@ final class WindowsVideoEnhancementJob implements VideoEnhancementJobRunner {
                 inputPath: staged.path,
                 modelPath: model.path,
                 scratchPath: tileScratch.path,
-                tier: device == VideoModelDevice.cpu
-                    ? VideoEnhancementTier.cpu
-                    : selectedTier,
+                tier: deviceTier,
                 device: device,
                 width: source?.codedWidth ?? info.width,
                 height: source?.codedHeight ?? info.height,
@@ -441,12 +528,23 @@ final class WindowsVideoEnhancementJob implements VideoEnhancementJobRunner {
                 cancelled: () => attempt.cancelled || encoderExited,
                 writeFrame: writeFrame,
                 onProgress: reportInference,
+                executionPolicy: policy,
+                usePacked: usePacked,
+                onPreEncodeRgb: onTrace == null ? onPreEncodeRgb : traceRgb,
+                onPeakCommit: onTrace == null
+                    ? null
+                    : (bytes) => trace(
+                        'model-peak-commit',
+                        device: device,
+                        details: {'bytes': bytes},
+                      ),
               );
               encodeProgress(const FfmpegProgress(fraction: 0));
             },
           );
           attempt.check();
           if (!streamed.isOk) throw streamed.error;
+          trace('frames-streamed', device: device);
 
           bool valid(MediaInfo? info, {required bool hasAudio}) =>
               info != null &&
@@ -530,6 +628,7 @@ final class WindowsVideoEnhancementJob implements VideoEnhancementJobRunner {
                 if (await audio.exists()) await audio.delete();
               }
             }
+            trace('audio-ready', device: device);
           }
 
           if (gif) {
@@ -547,6 +646,7 @@ final class WindowsVideoEnhancementJob implements VideoEnhancementJobRunner {
             );
             attempt.check();
             if (!result.isOk) throw result.error;
+            trace('gif-ready', device: device);
           }
           final encoded = await ffmpeg.probe(outputFile);
           attempt.check();
@@ -554,6 +654,7 @@ final class WindowsVideoEnhancementJob implements VideoEnhancementJobRunner {
             throw const FfmpegError(message: videoEnhancementFailedError);
           }
           encodeProgress(const FfmpegProgress(fraction: 1));
+          trace('attempt-verified', device: device);
           complete = true;
           return outputFile;
         } finally {
@@ -569,6 +670,34 @@ final class WindowsVideoEnhancementJob implements VideoEnhancementJobRunner {
         }
       }
 
+      var memoryRetried = false;
+      Future<File> runDevice(VideoModelDevice device) async {
+        final raster =
+            (device == VideoModelDevice.cpu
+                    ? VideoEnhancementTier.cpu
+                    : selectedTier)
+                .fit(geometry.outputWidth, geometry.outputHeight);
+        final policy = !normalize || !usePacked
+            ? const VideoExecutionPolicy.serial()
+            : await VideoExecutionPolicy.forWindowsJob(
+                profiles: executionProfiles,
+                modelHash: modelHash,
+                device: device,
+                width: raster.width,
+                height: raster.height,
+              );
+        attempt.check();
+        try {
+          return await encode(device, policy);
+        } on VideoInferenceMemoryFailure {
+          attempt.check();
+          if (memoryRetried) rethrow;
+          memoryRetried = true;
+          trace('memory-retry', device: device);
+          return encode(device, const VideoExecutionPolicy.serial());
+        }
+      }
+
       final result = await runVideoWithDevicePreference(
         preference: VideoDevicePreference(
           softwareRendering: forceCpu,
@@ -578,8 +707,8 @@ final class WindowsVideoEnhancementJob implements VideoEnhancementJobRunner {
         cpuPreflight: () async =>
             normalize ||
             VideoEnhancementTier.cpu.acceptsDimensions(info.width, info.height),
-        runCpu: () => encode(VideoModelDevice.cpu),
-        runGpu: () => encode(VideoModelDevice.gpu),
+        runCpu: () => runDevice(VideoModelDevice.cpu),
+        runGpu: () => runDevice(VideoModelDevice.gpu),
         isRecoverableGpuError: (error) {
           if (error is! VideoGpuUnavailable) return false;
           Log.d(

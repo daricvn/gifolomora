@@ -588,6 +588,10 @@ final class GmPullCancelled implements Exception {
   const GmPullCancelled();
 }
 
+final class GmPullMemoryFailure implements Exception {
+  const GmPullMemoryFailure();
+}
+
 final class GmPullReply {
   const GmPullReply(this.code, this.payload, this.data);
 
@@ -603,7 +607,13 @@ final class GmPullReply {
 /// One credit at a time with a reusable data mapping and a separate control
 /// response. Native submits and polls only signal/query events on this isolate.
 final class GmPullWorker {
-  GmPullWorker._(this._handle, this._data, this.dataCapacity, this._timeout);
+  GmPullWorker._(
+    this._handle,
+    this._data,
+    this.dataCapacity,
+    this._timeout,
+    this._modelWorker,
+  );
 
   static final Set<GmPullWorker> _active = {};
   static final _start = GmWorker._host
@@ -612,16 +622,44 @@ final class GmPullWorker {
       .lookupFunction<_SubmitPullNative, _SubmitPullDart>(
         'gm_worker_submit_pull',
       );
+  static final _submitWithLength = GmWorker._host
+      .lookupFunction<
+        Uint32 Function(Pointer<Void>, Uint32, Int64, Int64, Uint32),
+        int Function(Pointer<Void>, int, int, int, int)
+      >('gm_worker_submit_pull_with_length');
   static final _poll = GmWorker._host
       .lookupFunction<_PollPullNative, _PollPullDart>('gm_worker_poll_pull');
+  static final _queryPeak = GmWorker._host
+      .lookupFunction<
+        Uint32 Function(Pointer<Void>, Pointer<Uint64>),
+        int Function(Pointer<Void>, Pointer<Uint64>)
+      >('gm_worker_peak_process_memory');
 
   final Pointer<Void> _handle;
   final Pointer<Uint8> _data;
   final int dataCapacity;
   final Duration _timeout;
+  final bool _modelWorker;
   Future<void>? _closing;
   bool _requesting = false;
   late final GmPullReply startup;
+  int? _peakCommitBytes;
+  int? get peakCommitBytes =>
+      _closing == null ? _readPeakCommit() : _peakCommitBytes;
+
+  int? _readPeakCommit() {
+    if (!_modelWorker) return null;
+    return using((arena) {
+      final bytes = arena<Uint64>();
+      try {
+        return _queryPeak(_handle, bytes) == 0 && bytes.value > 0
+            ? bytes.value
+            : null;
+      } on ArgumentError {
+        return null;
+      }
+    });
+  }
 
   /// View remains valid until close. Callers own reads/writes between credits.
   Uint8List get buffer {
@@ -674,9 +712,18 @@ final class GmPullWorker {
         error,
       );
       if (handle == nullptr) {
+        if (operation == 6 && _isMemoryError(error.value)) {
+          throw const GmPullMemoryFailure();
+        }
         throw StateError('Could not start video worker (Win32 ${error.value})');
       }
-      return GmPullWorker._(handle, data.value, dataCapacity, timeout);
+      return GmPullWorker._(
+        handle,
+        data.value,
+        dataCapacity,
+        timeout,
+        operation == 6,
+      );
     });
     _active.add(worker);
     try {
@@ -692,11 +739,17 @@ final class GmPullWorker {
     int command, {
     int first = 0,
     int second = 0,
+    int dataLength = 0,
     bool Function()? cancelled,
   }) async {
     if (_closing != null) throw const GmPullCancelled();
     if (_requesting) throw StateError('Concurrent worker credit');
-    final error = _submit(_handle, command, first, second);
+    if (dataLength < 0 || dataLength > dataCapacity) {
+      throw ArgumentError.value(dataLength, 'dataLength');
+    }
+    final error = dataLength == 0
+        ? _submit(_handle, command, first, second)
+        : _submitWithLength(_handle, command, first, second, dataLength);
     if (error != 0) {
       throw StateError('Could not submit video worker credit (Win32 $error)');
     }
@@ -730,6 +783,9 @@ final class GmPullWorker {
           );
         }
         if (result < 0) {
+          if (_modelWorker && _isMemoryError(error.value)) {
+            throw const GmPullMemoryFailure();
+          }
           final code = error.value.toRadixString(16).padLeft(8, '0');
           throw StateError(
             result == -2
@@ -750,6 +806,11 @@ final class GmPullWorker {
       calloc.free(error);
     }
   }
+
+  static bool _isMemoryError(int code) => switch (code) {
+    8 || 14 || 1455 || 0xc0000017 || 0xc000012d => true,
+    _ => false,
+  };
 
   Future<void> close() => _closing ??= _close();
 
@@ -776,12 +837,16 @@ final class GmPullWorker {
         await Future<void>.delayed(const Duration(milliseconds: 10));
       }
     } finally {
-      GmWorker._close(_handle);
-      _active.remove(this);
-      calloc.free(code);
-      calloc.free(response);
-      calloc.free(length);
-      calloc.free(ready);
+      try {
+        _peakCommitBytes = _readPeakCommit();
+      } finally {
+        GmWorker._close(_handle);
+        _active.remove(this);
+        calloc.free(code);
+        calloc.free(response);
+        calloc.free(length);
+        calloc.free(ready);
+      }
     }
   }
 }

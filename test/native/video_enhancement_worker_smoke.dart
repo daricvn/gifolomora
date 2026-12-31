@@ -4,14 +4,18 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:crypto/crypto.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:gifolomora/core/services/ffmpeg/ffmpeg_dll_backend.dart';
 import 'package:gifolomora/core/services/ffmpeg/ffmpeg_progress.dart';
 import 'package:gifolomora/core/services/ffmpeg/ffmpeg_service.dart';
 import 'package:gifolomora/core/services/files/temp_file_service.dart';
+import 'package:gifolomora/core/services/files/export_service.dart';
 import 'package:gifolomora/core/services/providers.dart';
 import 'package:gifolomora/core/services/upscale/video_enhancement_eligibility.dart';
+import 'package:gifolomora/core/services/upscale/video_execution_policy.dart';
+import 'package:gifolomora/core/services/upscale/video_model_runner.dart';
 import 'package:gifolomora/core/utils/logger.dart';
 import 'package:gifolomora/features/video_studio/controller/video_studio_controller.dart';
 import 'package:gifolomora/features/video_studio/controller/windows_video_enhancement_job.dart';
@@ -44,7 +48,23 @@ Future<void> main(List<String> args) async {
   try {
     final sourceInfo = await ffmpeg.probe(input);
     if (sourceInfo == null) throw StateError('Fixture must contain video');
-    if (mode == 'studio' || mode == 'studio-verify' || mode == 'studio-gpu') {
+    if (mode == 'studio-actions' ||
+        mode == 'studio-actions-gpu' ||
+        mode.startsWith('studio-trace')) {
+      results['actions'] = await _studioActions(
+        input,
+        sourceInfo,
+        ffmpeg,
+        gpu,
+        mode,
+        shim,
+        temp,
+        bundle,
+        report,
+      );
+    } else if (mode == 'studio' ||
+        mode == 'studio-verify' ||
+        mode == 'studio-gpu') {
       await studio.read(videoStudioControllerProvider.future);
       final controller = studio.read(videoStudioControllerProvider.notifier);
       await controller.setInput(input);
@@ -301,4 +321,216 @@ Future<Map<String, Object>> _benchmarkCfr({
     'prerenderRatio': prerenderRatio,
     'passesTenPercentThreshold': directRatio <= 1.1 && prerenderRatio <= 1.1,
   };
+}
+
+// Intercept the save dialog after the controller finishes its verified job.
+class _BenchmarkExport extends ExportService {
+  _BenchmarkExport(this.watch, this.ffmpeg, this.artifact);
+  final Stopwatch watch;
+  final FfmpegService ffmpeg;
+  final File? artifact;
+  File? output;
+  MediaInfo? info;
+
+  Future<File?> _capture(File file) async {
+    info = await ffmpeg.probe(file);
+    watch.stop();
+    if (artifact != null) await file.copy(artifact!.path);
+    output = file;
+    return null;
+  }
+
+  @override
+  Future<File?> saveVideo(
+    File tempFile, {
+    String defaultName = 'edited.mp4',
+    String extension = 'mp4',
+  }) => _capture(tempFile);
+
+  @override
+  Future<File?> saveWebm(
+    File tempFile, {
+    String defaultName = 'converted.webm',
+  }) => _capture(tempFile);
+}
+
+Future<Map<String, Object>> _studioActions(
+  File input,
+  MediaInfo sourceInfo,
+  FfmpegService ffmpeg,
+  bool gpu,
+  String mode,
+  String shim,
+  TempFileService temp,
+  String bundle,
+  File report,
+) async {
+  final results = <String, Object>{};
+  final profilePath = Platform.environment['GM_VIDEO_SMOKE_PROFILE_FILE'];
+  final profiles = profilePath == null
+      ? VideoExecutionPolicy.shippedProfiles
+      : await _readProfiles(profilePath);
+  final traceRgb = mode.startsWith('studio-trace');
+  const actions = ['apply', 'mp4', 'webm', 'gif'];
+  final selected = actions.where((action) => mode.contains('-only-$action'));
+  for (final action in selected.isEmpty ? actions : selected) {
+    final watch = Stopwatch();
+    final extension = switch (action) {
+      'gif' || 'webm' => action,
+      _ => 'mp4',
+    };
+    final artifact = mode.contains('outputs')
+        ? File('${report.path}.$action.$extension')
+        : null;
+    final exporter = _BenchmarkExport(watch, ffmpeg, artifact);
+    final traces = <Map<String, Object?>>[];
+    final rgb = <String>[];
+    final runner = traceRgb || profilePath != null
+        ? WindowsVideoEnhancementJob(
+            libraryPath: p.join(bundle, 'gm_frame_probe.dll'),
+            createBackend: () => FfmpegDllBackend.worker(dllPath: shim),
+            temp: temp,
+            usePacked: !mode.contains('serial'),
+            executionProfiles: profiles,
+            onTrace: (event) {
+              if (event.stage == 'attempt-start') rgb.clear();
+              traces.add({
+                'stage': event.stage,
+                'elapsedMs': event.elapsed.inMilliseconds,
+                'device': event.device?.name,
+                'details': event.details,
+              });
+            },
+            onPreEncodeRgb: traceRgb
+                ? (frame) => rgb.add(sha256.convert(frame).toString())
+                : null,
+          )
+        : null;
+    final studio = ProviderContainer(
+      overrides: [
+        exportServiceProvider.overrideWithValue(exporter),
+        if (runner != null)
+          videoEnhancementJobRunnerProvider.overrideWithValue(runner),
+      ],
+    );
+    try {
+      await studio.read(videoStudioControllerProvider.future);
+      final controller = studio.read(videoStudioControllerProvider.notifier);
+      await controller.setInput(input);
+      controller.setEnhanceVideo(true);
+      if (mode.contains('resize')) {
+        controller.setResize(sourceInfo.uprightWidth ~/ 2);
+      }
+      if (mode.contains('spline')) controller.setEnhanceSpline(true);
+      if (mode.contains('speed')) controller.setSpeed(0.8);
+      if (mode.contains('cut') &&
+          !controller.addCutSegment(
+            sourceInfo.durationMs ~/ 3,
+            sourceInfo.durationMs * 2 ~/ 3,
+          )) {
+        throw StateError('Could not add requested cut');
+      }
+      if (!gpu) controller.setUseCpuForVideoEnhancement(true);
+      final phases = <String>{};
+      final subscription = studio.listen(videoStudioControllerProvider, (
+        _,
+        value,
+      ) {
+        if (value.valueOrNull?.progress
+            case final VideoEnhancementProgress progress) {
+          phases.add(progress.phase.name);
+        }
+      });
+      watch.start();
+      final success = switch (action) {
+        'apply' => await controller.applyVideoEdits(),
+        'gif' => await controller.makeGif(),
+        'mp4' => await controller.exportVideo(format: ExportVideoFormat.mp4),
+        _ => await controller.exportVideo(format: ExportVideoFormat.webm),
+      };
+      subscription.close();
+      final state = studio.read(videoStudioControllerProvider).requireValue;
+      final output = action == 'apply' || action == 'gif'
+          ? state.sourceFile
+          : exporter.output;
+      if ((action == 'apply' || action == 'gif') && !success) {
+        throw StateError('$action failed: ${state.error} ${state.errorDetail}');
+      }
+      if (output == null ||
+          !phases.contains(gpu ? 'gpu' : 'cpu') ||
+          (gpu && phases.contains('cpu'))) {
+        throw StateError('$action did not complete on requested backend');
+      }
+      final info = action == 'apply' || action == 'gif'
+          ? await ffmpeg.probe(output)
+          : exporter.info;
+      watch.stop();
+      if (artifact != null && (action == 'apply' || action == 'gif')) {
+        await output.copy(artifact.path);
+      }
+      final attempt = traces
+          .where((event) => event['stage'] == 'attempt-start')
+          .lastOrNull;
+      final details = attempt?['details'] as Map<String, Object?>?;
+      final expectedWidth = details?['outputWidth'] ?? sourceInfo.uprightWidth;
+      final expectedHeight =
+          details?['outputHeight'] ?? sourceInfo.uprightHeight;
+      if (info == null ||
+          (info.width != expectedWidth ||
+              info.height != expectedHeight ||
+              info.hasAudio != (action != 'gif' && sourceInfo.hasAudio))) {
+        throw StateError(
+          '$action output differs from source geometry or audio',
+        );
+      }
+      results[action] = {
+        'elapsedMs': watch.elapsedMilliseconds,
+        'phases': phases.toList(),
+        'width': info.width,
+        'height': info.height,
+        'durationMs': info.durationMs,
+        'audio': info.hasAudio,
+        if (runner != null) 'trace': traces,
+        if (traceRgb) 'rgbSha256': rgb,
+      };
+      await report.writeAsString(
+        jsonEncode({'inProgress': true, 'actions': results}),
+        flush: true,
+      );
+      controller.clear();
+    } finally {
+      studio.dispose();
+    }
+  }
+  return results;
+}
+
+Future<List<VideoExecutionProfile>> _readProfiles(String path) async {
+  final values = jsonDecode(await File(path).readAsString()) as List;
+  return [
+    for (final profile in values.cast<Map<String, Object?>>())
+      VideoExecutionProfile(
+        key: (
+          modelHash: profile['modelHash'] as String,
+          runtimeHash: profile['runtimeHash'] as String,
+          device: VideoModelDevice.values.byName(profile['device'] as String),
+          gpuDriver: profile['gpuDriver'] as String? ?? '',
+          width: profile['width'] as int,
+          height: profile['height'] as int,
+          hardware: (
+            cpuClass: profile['cpuClass'] as String,
+            physicalCores: profile['physicalCores'] as int,
+            logicalCores: profile['logicalCores'] as int,
+          ),
+          intraOpThreads: profile['intraOpThreads'] as int,
+          sessions: profile['sessions'] as int,
+          lookahead: profile['lookahead'] as bool,
+        ),
+        peakCommitBytes: profile['peakCommitBytes'] as int,
+        remainingDemandBytes: profile['remainingDemandBytes'] as int,
+        gpuDemandBytes: profile['gpuDemandBytes'] as int,
+        timeRatioToBestSerial: (profile['timeRatioToBestSerial'] as num)
+            .toDouble(),
+      ),
+  ];
 }

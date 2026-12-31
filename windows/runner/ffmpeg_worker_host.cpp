@@ -291,6 +291,29 @@ void* StartWorker(const uint8_t* request, uint32_t length,
   if (pulling) {
     limits.BasicLimitInformation.LimitFlags |= JOB_OBJECT_LIMIT_ACTIVE_PROCESS;
     limits.BasicLimitInformation.ActiveProcessLimit = 1;
+    if (operation == kEnhanceVideo && length >= 36) {
+      uint32_t path_length = 0, options_length = 0;
+      memcpy(&path_length, request + 8, 4);
+      memcpy(&options_length, request + 12, 4);
+      if (path_length <= length - 16 && options_length == 20 &&
+          options_length == length - 16 - path_length) {
+        const uint8_t* options = request + 16 + path_length;
+        uint32_t version = 0;
+        uint64_t cap = 0;
+        memcpy(&version, options, 4);
+        memcpy(&cap, options + 12, 8);
+        if (version == 1 && cap != 0) {
+          if (cap > SIZE_MAX) {
+            delete worker;
+            if (win_error) *win_error = ERROR_INVALID_PARAMETER;
+            SetLastError(ERROR_INVALID_PARAMETER);
+            return nullptr;
+          }
+          limits.BasicLimitInformation.LimitFlags |= JOB_OBJECT_LIMIT_PROCESS_MEMORY;
+          limits.ProcessMemoryLimit = static_cast<SIZE_T>(cap);
+        }
+      }
+    }
     if (operation == kNormalizeVideo) {
       limits.BasicLimitInformation.LimitFlags |= JOB_OBJECT_LIMIT_PROCESS_MEMORY;
       // Independent ceiling for probe, codec surfaces and filter state.
@@ -407,10 +430,12 @@ extern "C" __declspec(dllexport) void* gm_worker_start_pull(
   return worker;
 }
 
-extern "C" __declspec(dllexport) uint32_t gm_worker_submit_pull(
-    void* opaque_worker, uint32_t command, int64_t first, int64_t second) {
+extern "C" __declspec(dllexport) uint32_t gm_worker_submit_pull_with_length(
+    void* opaque_worker, uint32_t command, int64_t first, int64_t second,
+    uint32_t data_length) {
   auto* worker = static_cast<Worker*>(opaque_worker);
-  if (worker == nullptr || worker->pull_request == nullptr || command == 0) {
+  if (worker == nullptr || worker->pull_request == nullptr || command == 0 ||
+      data_length > worker->pull_capacity) {
     return ERROR_INVALID_PARAMETER;
   }
   if (worker->pull_pending) return ERROR_BUSY;
@@ -418,9 +443,15 @@ extern "C" __declspec(dllexport) uint32_t gm_worker_submit_pull(
   control.command = command;
   control.first = first;
   control.second = second;
+  control.data_length = data_length;
   if (!SetEvent(worker->pull_request)) return GetLastError();
   worker->pull_pending = true;
   return ERROR_SUCCESS;
+}
+
+extern "C" __declspec(dllexport) uint32_t gm_worker_submit_pull(
+    void* opaque_worker, uint32_t command, int64_t first, int64_t second) {
+  return gm_worker_submit_pull_with_length(opaque_worker, command, first, second, 0);
 }
 
 // A completion is consumed once. A dead worker is reported independently
@@ -573,4 +604,15 @@ extern "C" __declspec(dllexport) uint32_t gm_worker_terminate(
 extern "C" __declspec(dllexport) void gm_worker_close(void* opaque_worker) {
   if (opaque_worker == nullptr) return;
   DestroyWorker(static_cast<Worker*>(opaque_worker));
+}
+
+extern "C" __declspec(dllexport) uint32_t gm_worker_peak_process_memory(
+    void* opaque_worker, uint64_t* bytes) {
+  auto* worker = static_cast<Worker*>(opaque_worker);
+  if (!worker || !worker->job || !bytes) return ERROR_INVALID_PARAMETER;
+  JOBOBJECT_EXTENDED_LIMIT_INFORMATION info{};
+  if (!QueryInformationJobObject(worker->job, JobObjectExtendedLimitInformation,
+                                 &info, sizeof(info), nullptr)) return GetLastError();
+  *bytes = static_cast<uint64_t>(info.PeakProcessMemoryUsed);
+  return ERROR_SUCCESS;
 }

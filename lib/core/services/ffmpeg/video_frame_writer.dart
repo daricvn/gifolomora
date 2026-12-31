@@ -30,29 +30,175 @@ Future<Uint8List> resampleVideoFrame(
   if (inputWidth == width && inputHeight == height) return rgb;
   final data = TransferableTypedData.fromList([rgb]);
   final result = await Isolate.run(() {
-    final source = data.materialize().asUint8List();
-    return using((arena) {
-      final input = arena<Uint8>(source.length + 64);
-      final size = width * height * 3;
-      final output = arena<Uint8>(size);
-      input.asTypedList(source.length).setAll(0, source);
-      final scale = DynamicLibrary.open(
-        library,
-      ).lookupFunction<_ResampleN, _ResampleD>('gm_frame_resample');
-      final status = scale(
-        input,
-        inputWidth,
-        inputHeight,
-        output,
-        width,
-        height,
-        spline ? 1 : 0,
-      );
-      if (status != 0) throw StateError('RGB resample failed: $status');
-      return TransferableTypedData.fromList([output.asTypedList(size)]);
-    });
+    return _resample(
+      data,
+      library,
+      inputWidth,
+      inputHeight,
+      width,
+      height,
+      spline,
+    );
   });
   return result.materialize().asUint8List();
+}
+
+String? _cachedResampleLibrary;
+_ResampleD? _cachedResampleFunction;
+
+TransferableTypedData _resample(
+  TransferableTypedData data,
+  String library,
+  int inputWidth,
+  int inputHeight,
+  int width,
+  int height,
+  bool spline,
+) {
+  final source = data.materialize().asUint8List();
+  return using((arena) {
+    final input = arena<Uint8>(source.length + 64);
+    final size = width * height * 3;
+    final output = arena<Uint8>(size);
+    input.asTypedList(source.length).setAll(0, source);
+    if (_cachedResampleLibrary != library || _cachedResampleFunction == null) {
+      _cachedResampleFunction = DynamicLibrary.open(
+        library,
+      ).lookupFunction<_ResampleN, _ResampleD>('gm_frame_resample');
+      _cachedResampleLibrary = library;
+    }
+    final scale = _cachedResampleFunction!;
+    final status = scale(
+      input,
+      inputWidth,
+      inputHeight,
+      output,
+      width,
+      height,
+      spline ? 1 : 0,
+    );
+    if (status != 0) throw StateError('RGB resample failed: $status');
+    return TransferableTypedData.fromList([output.asTypedList(size)]);
+  });
+}
+
+/// Reusable single-request resize worker. Callers own ordering and draining.
+final class VideoFrameResampler {
+  VideoFrameResampler._(this._isolate, this._commands, this._exit);
+  final Isolate _isolate;
+  final SendPort _commands;
+  final ReceivePort _exit;
+  Completer<Object?>? _pending;
+  bool _dead = false;
+
+  static Future<VideoFrameResampler> open() async {
+    final startup = ReceivePort(), exit = ReceivePort();
+    final first = Completer<SendPort>();
+    VideoFrameResampler? worker;
+    var exited = false;
+    startup.listen((message) {
+      if (!first.isCompleted && message is SendPort) first.complete(message);
+    });
+    exit.listen((_) {
+      exited = true;
+      worker?._dead = true;
+      final pending = worker?._pending;
+      if (pending != null && !pending.isCompleted) {
+        pending.completeError(StateError('Resize worker exited'));
+      } else if (!first.isCompleted) {
+        first.completeError(StateError('Resize worker exited during startup'));
+      }
+    });
+    Isolate? isolate;
+    try {
+      isolate = await Isolate.spawn(
+        _resampleWorker,
+        startup.sendPort,
+        onExit: exit.sendPort,
+      );
+      final commands = await first.future;
+      if (exited) throw StateError('Resize worker exited during startup');
+      worker = VideoFrameResampler._(isolate, commands, exit);
+      startup.close();
+      return worker;
+    } catch (_) {
+      isolate?.kill(priority: Isolate.immediate);
+      startup.close();
+      exit.close();
+      rethrow;
+    }
+  }
+
+  Future<Uint8List> resample(
+    String library,
+    Uint8List rgb, {
+    required int inputWidth,
+    required int inputHeight,
+    required int width,
+    required int height,
+    required bool spline,
+  }) async {
+    if (inputWidth == width && inputHeight == height) return rgb;
+    if (_dead || _pending != null) {
+      throw StateError('Resize worker closed or busy');
+    }
+    final reply = ReceivePort();
+    final done = Completer<Object?>();
+    _pending = done;
+    reply.listen((message) {
+      if (!done.isCompleted) done.complete(message);
+    });
+    try {
+      _commands.send([
+        reply.sendPort,
+        TransferableTypedData.fromList([rgb]),
+        library,
+        inputWidth,
+        inputHeight,
+        width,
+        height,
+        spline,
+      ]);
+      final result = await done.future;
+      if (result is! TransferableTypedData) {
+        throw StateError('Resize failed: $result');
+      }
+      return result.materialize().asUint8List();
+    } finally {
+      _pending = null;
+      reply.close();
+    }
+  }
+
+  void close() {
+    _dead = true;
+    _isolate.kill(priority: Isolate.immediate);
+    _exit.close();
+  }
+}
+
+void _resampleWorker(SendPort parent) {
+  final commands = ReceivePort();
+  parent.send(commands.sendPort);
+  commands.listen((message) {
+    final args = message as List;
+    final reply = args[0] as SendPort;
+    try {
+      reply.send(
+        _resample(
+          args[1] as TransferableTypedData,
+          args[2] as String,
+          args[3] as int,
+          args[4] as int,
+          args[5] as int,
+          args[6] as int,
+          args[7] as bool,
+        ),
+      );
+    } catch (error) {
+      reply.send(error.toString());
+    }
+  });
 }
 
 /// Experimental RGB24 PNG/MOV writer. Timestamps must be contiguous from zero.

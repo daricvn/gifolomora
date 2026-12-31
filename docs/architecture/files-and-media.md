@@ -34,6 +34,24 @@ After adding HDR and format transitions, the same sample measured 7.4% above dir
 
 In the earlier FFmpeg 6.0 decoder-only comparison on 36 exact-CFR 4K H.264 frames, the timing scan and RGB pass took a median 2.09 s together. Creating, scanning and decoding a PNG/MOV pre-render took 2.43 s and wrote a 2.98 MB intermediate.
 
+The packed model command accepts RGB24 and copies only the real frames’ 4× cores back. The float command remains available for conformance checks. Tile origins and clipped 32-pixel margins are shared by both paths. The model job records peak process commit before closing. DirectML samples local video memory usage and budget inside the model child.
+
+Windows defaults to one model session without prefetch. A qualified profile matches the model, runtime, backend, driver, CPU class, raster, threads and concurrency. Admission accounts for model caps at 125% of measured peak plus mappings, queues and remaining application and codec demand. Battery saver, missing counters and insufficient headroom prevent extra work. DirectML uses one session. Confirmed allocation failure restarts the attempt once with the serial policy. The release profile list remains empty pending qualification.
+
+On an i9-13900HX and allowlisted RTX 4080 Laptop GPU, packaged T9 and T15 workers matched exact RGB on CPU and DirectML for moving 17×13 input with an 11×9 crop, single-frame and short tails, and full windows. The 321×17 moving seam fixture matched over all 11 T9 and 17 T15 output slots. A 64 MiB model-process cap rejected the 192×192 T15 tensor allocation with a confirmed memory status.
+
+For repeated and alternating 192×192 and 160×160 shapes, T9/T15 cold process commit was 32/35 MB on CPU and 120/121 MB on DirectML. Peak commit stabilized at 1,209/1,256 MB on CPU and 1,247/1,528 MB on DirectML across the sampled windows. Two simultaneous CPU workers with 11 threads each stabilized at about 1,207 MB per T9 worker and 1,255 MB per T15 worker. DirectML local usage stabilized at 854/1010 MB against an 11,772 MB budget. The probe exercises model workers alone. Studio admission also needs measurements for the full production shape set and remaining application and codec demand.
+
+A test-only profile admitted two CPU workers and lookahead for a 32×24, 30-frame Studio fixture. Apply, MP4, WebM and Make GIF matched single-worker pre-encode RGB, output duration and audio presence. A separate 480×270 Studio Apply under an injected 64 MiB cap recorded one confirmed memory retry and verified all three output frames on the serial attempt.
+
+On the 160×90 three-frame CPU control, five warmed alternating Studio pairs gave median candidate-to-HEAD ratios of 0.982 for Apply, 0.963 for MP4, 0.966 for WebM and 0.972 for Make GIF. The first HEAD/candidate runs were 1658/1676 ms, 1537/1561 ms, 1575/1591 ms and 1870/2116 ms, respectively. The baseline and candidate ran normalized Studio controller calls through output verification. The short control does not establish the 60-frame speed target.
+
+The first 60-frame 1280×720 DirectML HEAD/candidate runs took 346,868/70,949 ms for Apply, 340,602/66,735 ms for MP4, 335,456/125,490 ms for WebM and 153,339/232,322 ms for Make GIF. Both runs verified backend, output raster, duration and audio presence. The slower cold GIF spent most of its time producing lossless replay, before palette generation. The warmed release-pair medians are the qualification metric.
+
+In a separate 1280×720 DirectML GIF-only comparison with the same current bundle, float transport took 362,012 ms and packed transport took 244,582 ms. RGB hashes and GIF duration matched. Lossless replay finished at 354,547 ms with float transport and 236,676 ms with packed transport. The differing cold and isolated results leave the warmed GIF median open.
+
+The Studio smoke can collect per-frame RGB hashes and timeline checkpoints with `studio-trace` and `studio-trace-serial`. `GM_VIDEO_SMOKE_PROFILE_FILE` lets the smoke exercise a candidate profile through ordinary Studio controller calls. The paired runner keeps first runs separate from warmed alternating runs. [Paired timing script](../../test/native/measure_video_enhancement.ps1)
+
 ## Upscale Image
 
 `ImageFileService` shares Windows file dialogs and the Android `png_documents` channel with the `PngFileService` adapter. The still-image picker accepts JPEG, PNG, WebP and BMP. Scans snapshot matching paths before export and preserve relative folders when recursion is enabled. Files picked individually stay flat. Every item gets a private staged copy capped at 32 MiB. Inspection checks the container, animation markers, oriented dimensions, working memory estimate and temporary storage before pixel processing.

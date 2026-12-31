@@ -4,11 +4,12 @@
 #include <filesystem>
 #include <limits>
 #include <memory>
+#include <new>
 #include <vector>
 
 #ifdef GM_VIDEO_DIRECTML
 #include <dml_provider_factory.h>
-#include <dxgi1_2.h>
+#include <dxgi1_4.h>
 #include <wrl/client.h>
 #endif
 
@@ -62,20 +63,23 @@ struct VideoSession {
   Ort::AllocatedStringPtr output_name{nullptr, Ort::detail::AllocatedFree(nullptr)};
 #ifdef GM_VIDEO_DIRECTML
   ComPtr<ID3D12Device> device;
+  ComPtr<IDXGIAdapter3> adapter;
 #endif
 };
 
 void* create_session(const char* model_path, const void* model_bytes,
-                     size_t model_size, bool gpu, int* gpu_unavailable) {
+                     size_t model_size, bool gpu, int* gpu_unavailable, int threads = 0) {
   if ((!model_path && (!model_bytes || model_size == 0)) ||
       !OrtGetApiBase()->GetApi(ORT_API_VERSION)) return nullptr;
   try {
     auto video = std::make_unique<VideoSession>();
+    if (threads > 0) video->options.SetIntraOpNumThreads(threads);
     video->options.SetExecutionMode(ExecutionMode::ORT_SEQUENTIAL);
     video->options.SetGraphOptimizationLevel(GraphOptimizationLevel::ORT_ENABLE_ALL);
     if (gpu) {
 #ifdef GM_VIDEO_DIRECTML
       auto adapter = find_qualified_adapter();
+      if (adapter) adapter.As(&video->adapter);
       ComPtr<ID3D12CommandQueue> queue;
       ComPtr<IDMLDevice> dml_device;
       D3D12_COMMAND_QUEUE_DESC queue_desc{};
@@ -133,6 +137,9 @@ void* create_session(const char* model_path, const void* model_bytes,
     video->input_name = video->session->GetInputNameAllocated(0, allocator);
     video->output_name = video->session->GetOutputNameAllocated(0, allocator);
     return video.release();
+  } catch (const std::bad_alloc&) {
+    if (gpu_unavailable) *gpu_unavailable = 4;
+    return nullptr;
   } catch (...) { return nullptr; }
 }
 }
@@ -143,6 +150,16 @@ VIDEO_EXPORT int upscale_video_gpu_verified() {
 #else
   return 0;
 #endif
+}
+
+VIDEO_EXPORT uint64_t upscale_video_gpu_driver_identity() {
+#ifdef GM_VIDEO_DIRECTML
+  auto adapter = find_qualified_adapter();
+  LARGE_INTEGER driver{};
+  if (adapter && SUCCEEDED(adapter->CheckInterfaceSupport(__uuidof(IDXGIDevice), &driver)))
+    return static_cast<uint64_t>(driver.QuadPart);
+#endif
+  return 0;
 }
 
 VIDEO_EXPORT void* upscale_video_session_create(const char* model_path) {
@@ -160,6 +177,31 @@ VIDEO_EXPORT void* upscale_video_session_create_from_bytes(
   if (!unavailable || (gpu != 0 && gpu != 1)) return nullptr;
   *unavailable = 0;
   return create_session(nullptr, model_bytes, model_size, gpu != 0, unavailable);
+}
+
+VIDEO_EXPORT void* upscale_video_session_create_from_bytes_v1(
+    const void* bytes, size_t size, int gpu, int threads, int* unavailable) {
+  if (!unavailable || (gpu != 0 && gpu != 1) || threads < 0 || threads > 1024 ||
+      (gpu && threads)) return nullptr;
+  *unavailable = 0;
+  return create_session(nullptr, bytes, size, gpu != 0, unavailable, threads);
+}
+
+VIDEO_EXPORT int upscale_video_session_gpu_memory(void* handle, uint64_t* usage,
+                                                   uint64_t* budget) {
+  if (!handle || !usage || !budget) return 0;
+  *usage = *budget = 0;
+#ifdef GM_VIDEO_DIRECTML
+  auto& video = *static_cast<VideoSession*>(handle);
+  DXGI_QUERY_VIDEO_MEMORY_INFO info{};
+  if (video.adapter && SUCCEEDED(video.adapter->QueryVideoMemoryInfo(
+      0, DXGI_MEMORY_SEGMENT_GROUP_LOCAL, &info))) {
+    *usage = info.CurrentUsage;
+    *budget = info.Budget;
+    return 1;
+  }
+#endif
+  return 0;
 }
 
 VIDEO_EXPORT int upscale_video_session_window_size(void* handle) {
@@ -201,6 +243,8 @@ VIDEO_EXPORT int upscale_video_session_run(void* handle, const float* input,
 #endif
     if (result.GetTensorData<float>() != output) return 2;
     return 0;
+  } catch (const std::bad_alloc&) {
+    return 4;
   } catch (...) {
 #ifdef GM_VIDEO_DIRECTML
     if (video.device && FAILED(video.device->GetDeviceRemovedReason())) return 3;

@@ -11,6 +11,24 @@ import 'video_enhancement_eligibility.dart';
 
 enum VideoModelDevice { cpu, gpu }
 
+typedef VideoGpuMemory = ({int usage, int budget});
+
+abstract interface class PackedVideoModelRunner implements VideoModelRunner {
+  VideoGpuMemory? get gpuMemory;
+  int? get peakCommitBytes;
+
+  Future<List<Uint8List>> enhancePackedWindow({
+    required int width,
+    required int height,
+    required int coreX,
+    required int coreY,
+    required int coreWidth,
+    required int coreHeight,
+    required List<Uint8List> frames,
+    required bool Function() cancelled,
+  });
+}
+
 /// One session processes one bounded window at a time in a child process.
 /// Caller starts a new window at each retained interval boundary and transports
 /// timestamps separately. No frames are retained between calls.
@@ -37,11 +55,28 @@ abstract class VideoModelRunner {
     }
   }
 
+  static int? verifiedGpuDriver() {
+    if (!Platform.isWindows) return null;
+    try {
+      final driver = _openLibrary()
+          .lookupFunction<ffi.Uint64 Function(), int Function()>(
+            'upscale_video_gpu_driver_identity',
+          )();
+      return driver == 0 ? null : driver;
+    } on ArgumentError {
+      return null;
+    }
+  }
+
   static Future<VideoModelRunner> open(
     String modelPath, {
     VideoModelDevice device = VideoModelDevice.cpu,
     VideoEnhancementTier tier = VideoEnhancementTier.cpu,
     bool Function()? cancelled,
+    int intraOpThreads = 0,
+    int? processMemoryLimit,
+    bool usePacked = false,
+    void Function(int? peakCommitBytes)? onPeakCommit,
   }) async {
     if (device == VideoModelDevice.gpu && !hasVerifiedGpu()) {
       throw const VideoGpuUnavailable();
@@ -61,59 +96,164 @@ abstract class VideoModelRunner {
         tier: tier,
       );
     }
-    return _ProcessVideoModelRunner.open(
-      modelPath,
-      device: device,
-      tier: tier,
-      cancelled: cancelled,
-    );
+    try {
+      final runner = await _ProcessVideoModelRunner.open(
+        modelPath,
+        device: device,
+        tier: tier,
+        cancelled: cancelled,
+        intraOpThreads: intraOpThreads,
+        processMemoryLimit: processMemoryLimit,
+        usePacked: usePacked,
+        onPeakCommit: onPeakCommit,
+      );
+      return usePacked ? runner : _ReferenceVideoModelRunner(runner);
+    } on GmPullMemoryFailure {
+      throw const VideoInferenceMemoryFailure();
+    }
   }
 }
 
-final class _ProcessVideoModelRunner implements VideoModelRunner {
-  _ProcessVideoModelRunner(this._worker, this.windowSize, this._tier);
+final class _ReferenceVideoModelRunner implements VideoModelRunner {
+  _ReferenceVideoModelRunner(this._runner);
+
+  final _ProcessVideoModelRunner _runner;
+
+  @override
+  int get windowSize => _runner.windowSize;
+
+  @override
+  Future<List<Float32List>> enhanceWindow({
+    required int width,
+    required int height,
+    required List<Float32List> frames,
+    required bool Function() cancelled,
+  }) => _runner.enhanceWindow(
+    width: width,
+    height: height,
+    frames: frames,
+    cancelled: cancelled,
+  );
+
+  @override
+  Future<void> close() => _runner.close();
+}
+
+final class _ProcessVideoModelRunner implements PackedVideoModelRunner {
+  _ProcessVideoModelRunner(
+    this._worker,
+    this.windowSize,
+    this._tier,
+    this._onPeakCommit,
+  );
 
   // The coordinator uses a maximum of 57,600 untiled pixels or 192²
   // pixels per overlapping tile. The same mapping holds input and 4× output.
   static const _maxModelPixels = 57600;
-  static const _mappingBytes = _maxModelPixels * 15 * 3 * (1 + 16) * 4;
+  static const _referenceMappingBytes = _maxModelPixels * 15 * 3 * (1 + 16) * 4;
+  static const _packedMappingBytes = _maxModelPixels * 15 * 3 * 16;
   final GmPullWorker _worker;
   final VideoEnhancementTier _tier;
+  final void Function(int?)? _onPeakCommit;
   @override
   final int windowSize;
+  @override
+  VideoGpuMemory? gpuMemory;
+  @override
+  int? get peakCommitBytes => _worker.peakCommitBytes;
   bool _busy = false;
+  Future<void>? _closing;
 
-  static Future<VideoModelRunner> open(
+  static Future<_ProcessVideoModelRunner> open(
     String modelPath, {
     required VideoModelDevice device,
     required VideoEnhancementTier tier,
     bool Function()? cancelled,
+    required int intraOpThreads,
+    required int? processMemoryLimit,
+    required bool usePacked,
+    required void Function(int?)? onPeakCommit,
   }) async {
-    final options = ByteData(4)..setUint32(0, device.index, Endian.little);
+    if (intraOpThreads < 0 ||
+        (device == VideoModelDevice.gpu && intraOpThreads != 0) ||
+        (processMemoryLimit != null && processMemoryLimit <= 0)) {
+      throw ArgumentError('Invalid video session options');
+    }
+    final options = ByteData(20)
+      ..setUint32(0, 1, Endian.little)
+      ..setUint32(4, device.index, Endian.little)
+      ..setUint32(8, intraOpThreads, Endian.little)
+      ..setUint64(12, processMemoryLimit ?? 0, Endian.little);
     try {
       final worker = await GmPullWorker.open(
         operation: 6,
         dllPath: _modelLibraryPath(),
         inputPath: File(modelPath).absolute.path,
         arguments: options.buffer.asUint8List(),
-        dataCapacity: _mappingBytes,
+        dataCapacity: usePacked ? _packedMappingBytes : _referenceMappingBytes,
         cancelled: cancelled,
         timeout: const Duration(minutes: 2),
       );
       final reply = worker.startup;
-      if (reply.code == 0 && reply.payload.length == 4 && reply.data.isEmpty) {
+      if (reply.code == 0 && reply.payload.length == 20 && reply.data.isEmpty) {
         final window = ByteData.sublistView(
           reply.payload,
         ).getInt32(0, Endian.little);
         if (window == 9 || window == 15) {
-          return _ProcessVideoModelRunner(worker, window, tier);
+          return _ProcessVideoModelRunner(worker, window, tier, onPeakCommit)
+            ..gpuMemory = _readGpuMemory(reply.payload, 4);
         }
       }
       await worker.close();
-      if (reply.code == 3) throw const VideoGpuUnavailable();
+      onPeakCommit?.call(worker.peakCommitBytes);
+      _checkStatus(reply.code);
       throw StateError('Video model unavailable: ${reply.diagnostic}');
     } on GmPullCancelled {
       throw const VideoInferenceCancelled();
+    }
+  }
+
+  static VideoGpuMemory? _readGpuMemory(Uint8List payload, int offset) {
+    final bytes = ByteData.sublistView(payload);
+    final usage = bytes.getUint64(offset, Endian.little);
+    final budget = bytes.getUint64(offset + 8, Endian.little);
+    return budget > 0 && usage >= 0 ? (usage: usage, budget: budget) : null;
+  }
+
+  static void _checkStatus(int status) {
+    if (status == 3) throw const VideoGpuUnavailable();
+    if (status == 4) throw const VideoInferenceMemoryFailure();
+  }
+
+  Future<GmPullReply> _request(
+    int command,
+    int width,
+    int height,
+    bool Function() cancelled, {
+    int dataLength = 0,
+  }) async {
+    try {
+      final reply = await _worker.request(
+        command,
+        first: width,
+        second: height,
+        dataLength: dataLength,
+        cancelled: cancelled,
+      );
+      _checkStatus(reply.code);
+      return reply;
+    } on GmPullCancelled {
+      throw const VideoInferenceCancelled();
+    } on GmPullMemoryFailure {
+      throw const VideoInferenceMemoryFailure();
+    }
+  }
+
+  void _validateDimensions(int width, int height) {
+    if (_busy) throw StateError('Video session busy');
+    if (!_tier.acceptsDimensions(width, height) ||
+        width * height > _maxModelPixels) {
+      throw ArgumentError('Invalid inference dimensions');
     }
   }
 
@@ -124,11 +264,7 @@ final class _ProcessVideoModelRunner implements VideoModelRunner {
     required List<Float32List> frames,
     required bool Function() cancelled,
   }) async {
-    if (_busy) throw StateError('Video session busy');
-    if (!_tier.acceptsDimensions(width, height) ||
-        width * height > _maxModelPixels) {
-      throw ArgumentError('Invalid inference dimensions');
-    }
+    _validateDimensions(width, height);
     final frameSize = width * height * 3;
     _validateVideoWindow(frames, frameSize, windowSize);
     if (cancelled()) throw const VideoInferenceCancelled();
@@ -137,13 +273,7 @@ final class _ProcessVideoModelRunner implements VideoModelRunner {
       final inputSize = frameSize * windowSize;
       final input = Float32List.sublistView(_worker.buffer, 0, inputSize * 4);
       _writeVideoWindow(input, frames, frameSize, windowSize);
-      final reply = await _worker.request(
-        1,
-        first: width,
-        second: height,
-        cancelled: cancelled,
-      );
-      if (reply.code == 3) throw const VideoGpuUnavailable();
+      final reply = await _request(1, width, height, cancelled);
       final outputFrameSize = frameSize * 16;
       if (reply.code != 0 ||
           reply.payload.isNotEmpty ||
@@ -163,15 +293,84 @@ final class _ProcessVideoModelRunner implements VideoModelRunner {
             ),
           ),
       ];
-    } on GmPullCancelled {
-      throw const VideoInferenceCancelled();
     } finally {
       _busy = false;
     }
   }
 
   @override
-  Future<void> close() => _worker.close();
+  Future<List<Uint8List>> enhancePackedWindow({
+    required int width,
+    required int height,
+    required int coreX,
+    required int coreY,
+    required int coreWidth,
+    required int coreHeight,
+    required List<Uint8List> frames,
+    required bool Function() cancelled,
+  }) async {
+    _validateDimensions(width, height);
+    if (coreX < 0 ||
+        coreY < 0 ||
+        coreWidth <= 0 ||
+        coreHeight <= 0 ||
+        coreWidth > width - coreX ||
+        coreHeight > height - coreY) {
+      throw ArgumentError('Invalid inference core');
+    }
+    final frameBytes = width * height * 3;
+    _validateVideoWindow(frames, frameBytes, windowSize);
+    if (cancelled()) throw const VideoInferenceCancelled();
+    _busy = true;
+    try {
+      final buffer = _worker.buffer;
+      ByteData.sublistView(buffer, 0, 20)
+        ..setUint32(0, coreX, Endian.little)
+        ..setUint32(4, coreY, Endian.little)
+        ..setUint32(8, coreWidth, Endian.little)
+        ..setUint32(12, coreHeight, Endian.little)
+        ..setUint32(16, frames.length, Endian.little);
+      for (var i = 0; i < frames.length; i++) {
+        buffer.setAll(20 + i * frameBytes, frames[i]);
+      }
+      final reply = await _request(
+        2,
+        width,
+        height,
+        cancelled,
+        dataLength: 20 + frames.length * frameBytes,
+      );
+      final coreBytes = coreWidth * coreHeight * 16 * 3;
+      if (reply.code != 0 ||
+          reply.payload.length != 16 ||
+          reply.data.length != coreBytes * frames.length) {
+        throw StateError(
+          'Packed video inference failed: ${reply.code} ${reply.diagnostic}',
+        );
+      }
+      gpuMemory = _readGpuMemory(reply.payload, 0);
+      return [
+        for (var i = 0; i < frames.length; i++)
+          Uint8List.fromList(
+            Uint8List.sublistView(
+              reply.data,
+              i * coreBytes,
+              (i + 1) * coreBytes,
+            ),
+          ),
+      ];
+    } finally {
+      _busy = false;
+    }
+  }
+
+  @override
+  Future<void> close() => _closing ??= _close();
+
+  Future<void> _close() async {
+    await _worker.close();
+    _onPeakCommit?.call(_worker.peakCommitBytes);
+  }
 }
 
 final class _IsolateVideoModelRunner implements VideoModelRunner {
@@ -230,6 +429,7 @@ final class _IsolateVideoModelRunner implements VideoModelRunner {
       ], onExit: exit.sendPort);
       final result = await startup.future;
       if (result is VideoGpuUnavailable) throw result;
+      if (result is VideoInferenceMemoryFailure) throw result;
       if (result is! (SendPort, int)) {
         throw StateError('Video model unavailable: $result');
       }
@@ -279,6 +479,7 @@ final class _IsolateVideoModelRunner implements VideoModelRunner {
       final result = await _request([input, width, height, frames.length]);
       if (cancelled()) throw const VideoInferenceCancelled();
       if (result is VideoGpuUnavailable) throw result;
+      if (result is VideoInferenceMemoryFailure) throw result;
       if (result is String) throw StateError(result);
       return (result as List).cast<Float32List>();
     } finally {
@@ -331,6 +532,10 @@ final class VideoInferenceCancelled implements Exception {
   const VideoInferenceCancelled();
 }
 
+final class VideoInferenceMemoryFailure implements Exception {
+  const VideoInferenceMemoryFailure();
+}
+
 Float32List padVideoWindow(
   List<Float32List> frames,
   int frameSize, {
@@ -343,7 +548,7 @@ Float32List padVideoWindow(
 }
 
 void _validateVideoWindow(
-  List<Float32List> frames,
+  List<List<num>> frames,
   int frameSize,
   int windowSize,
 ) {
@@ -419,6 +624,7 @@ void _worker(List<Object> args) {
           'upscale_video_session_create_gpu',
         );
         final handle = create(path, unavailable);
+        if (unavailable.value == 4) throw const VideoInferenceMemoryFailure();
         if (unavailable.value != 0) throw const VideoGpuUnavailable();
         return handle;
       }
@@ -460,6 +666,7 @@ void _worker(List<Object> args) {
             height,
           );
           if (status == 3) throw const VideoGpuUnavailable();
+          if (status == 4) throw const VideoInferenceMemoryFailure();
           if (status != 0) throw StateError('Video inference failed: $status');
           final pixels = output.asTypedList(outputFrameSize * windowSize);
           reply.send(
@@ -479,14 +686,19 @@ void _worker(List<Object> args) {
           calloc.free(output);
         }
       } catch (error) {
-        reply.send(error is VideoGpuUnavailable ? error : error.toString());
+        reply.send(_workerError(error));
       }
     });
   } catch (error) {
-    parent.send(error is VideoGpuUnavailable ? error : error.toString());
+    parent.send(_workerError(error));
     commands.close();
   }
 }
+
+Object _workerError(Object error) => switch (error) {
+  VideoGpuUnavailable() || VideoInferenceMemoryFailure() => error,
+  _ => error.toString(),
+};
 
 typedef _CreateNative = ffi.Pointer<ffi.Void> Function(ffi.Pointer<Utf8>);
 typedef _Create = ffi.Pointer<ffi.Void> Function(ffi.Pointer<Utf8>);

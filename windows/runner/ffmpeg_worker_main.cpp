@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <cmath>
 #include <cstring>
 #include <fcntl.h>
 #include <io.h>
@@ -264,11 +265,17 @@ void NormalizeVideo(const PullWorker& worker, HMODULE dll,
 void EnhanceVideo(const PullWorker& worker, HMODULE dll,
                   const uint8_t* options, size_t length) {
   using Create = void* (*)(const void*, size_t, int, int*);
+  using CreateV1 = void* (*)(const void*, size_t, int, int, int*);
+  using GpuMemory = int (*)(void*, uint64_t*, uint64_t*);
   using Window = int (*)(void*);
   using Run = int (*)(void*, const float*, size_t, float*, size_t, int, int);
   using Close = void (*)(void*);
   auto create = reinterpret_cast<Create>(
       GetProcAddress(dll, "upscale_video_session_create_from_bytes"));
+  auto create_v1 = reinterpret_cast<CreateV1>(
+      GetProcAddress(dll, "upscale_video_session_create_from_bytes_v1"));
+  auto gpu_memory = reinterpret_cast<GpuMemory>(
+      GetProcAddress(dll, "upscale_video_session_gpu_memory"));
   auto get_window = reinterpret_cast<Window>(
       GetProcAddress(dll, "upscale_video_session_window_size"));
   auto run = reinterpret_cast<Run>(
@@ -279,7 +286,11 @@ void EnhanceVideo(const PullWorker& worker, HMODULE dll,
     worker.Error("Video model DLL is missing required exports");
     return;
   }
-  if (length != 4 || ReadU32(options) > 1) {
+  const bool versioned = length == 20 && ReadU32(options) == 1;
+  if ((!versioned && (length != 4 || ReadU32(options) > 1)) ||
+      (versioned && (!create_v1 || !gpu_memory || ReadU32(options + 4) > 1 ||
+                     ReadU32(options + 8) > 1024 ||
+                     (ReadU32(options + 4) && ReadU32(options + 8))))) {
     worker.Error("Invalid enhancement options");
     return;
   }
@@ -292,7 +303,10 @@ void EnhanceVideo(const PullWorker& worker, HMODULE dll,
   HANDLE mapping = CreateFileMappingW(worker.file, nullptr, PAGE_READONLY,
                                       0, 0, nullptr);
   if (!mapping) {
-    worker.Error(WinError("Map video model snapshot", GetLastError()));
+    const DWORD error = GetLastError();
+    const bool memory = error == ERROR_NOT_ENOUGH_MEMORY || error == ERROR_OUTOFMEMORY ||
+                        error == ERROR_COMMITMENT_LIMIT || error == ERROR_PAGEFILE_QUOTA;
+    worker.Error(WinError("Map video model snapshot", error), memory ? 4 : kProtocolError);
     return;
   }
   std::unique_ptr<const void, decltype(&UnmapViewOfFile)> model(
@@ -300,16 +314,21 @@ void EnhanceVideo(const PullWorker& worker, HMODULE dll,
   const DWORD map_error = GetLastError();
   CloseHandle(mapping);
   if (!model) {
-    worker.Error(WinError("Read video model snapshot", map_error));
+    const bool memory = map_error == ERROR_NOT_ENOUGH_MEMORY || map_error == ERROR_OUTOFMEMORY ||
+                        map_error == ERROR_COMMITMENT_LIMIT || map_error == ERROR_PAGEFILE_QUOTA;
+    worker.Error(WinError("Read video model snapshot", map_error), memory ? 4 : kProtocolError);
     return;
   }
   int unavailable = 0;
   std::unique_ptr<void, Close> session(
-      create(model.get(), static_cast<size_t>(model_size.QuadPart),
-             static_cast<int>(ReadU32(options)), &unavailable), close);
+      versioned ? create_v1(model.get(), static_cast<size_t>(model_size.QuadPart),
+                            static_cast<int>(ReadU32(options + 4)),
+                            static_cast<int>(ReadU32(options + 8)), &unavailable)
+                : create(model.get(), static_cast<size_t>(model_size.QuadPart),
+                         static_cast<int>(ReadU32(options)), &unavailable), close);
   if (!session) {
     worker.Error("Video model session creation failed",
-                 unavailable ? 3 : kProtocolError);
+                 unavailable == 4 ? 4 : (unavailable ? 3 : kProtocolError));
     return;
   }
   const int window = get_window(session.get());
@@ -317,12 +336,22 @@ void EnhanceVideo(const PullWorker& worker, HMODULE dll,
     worker.Error("Video model reported an invalid window size");
     return;
   }
-  uint8_t metadata[4]{};
+  auto memory_metadata = [&](uint8_t* data) {
+    uint64_t usage = 0, budget = 0;
+    if (gpu_memory) gpu_memory(session.get(), &usage, &budget);
+    WriteU64(data, usage);
+    WriteU64(data + 8, budget);
+  };
+  uint8_t metadata[20]{};
   WriteI32(metadata, window);
-  if (!worker.Reply(0, metadata, sizeof(metadata))) return;
+  if (versioned) memory_metadata(metadata + 4);
+  if (!worker.Reply(0, metadata, versioned ? sizeof(metadata) : 4)) return;
+  auto release_scratch = [](float* buffer) { VirtualFree(buffer, 0, MEM_RELEASE); };
+  std::unique_ptr<float, decltype(release_scratch)> scratch(nullptr, release_scratch);
+  size_t scratch_bytes = 0;
   while (worker.WaitForRequest()) {
     const auto& control = worker.Control();
-    if (control.command != 1 || control.first <= 0 || control.first > 1280 ||
+    if ((control.command != 1 && control.command != 2) || control.first <= 0 || control.first > 1280 ||
         control.second <= 0 || control.second > 1280) {
       worker.Error("Invalid enhancement dimensions");
       return;
@@ -331,6 +360,92 @@ void EnhanceVideo(const PullWorker& worker, HMODULE dll,
     const int height = static_cast<int>(control.second);
     const size_t input_count = static_cast<size_t>(width) * height * 3 * window;
     const size_t output_count = input_count * 16;
+    if (control.command == 2) {
+      if (worker.data_capacity < 20) {
+        worker.Error("Invalid packed enhancement header");
+        return;
+      }
+      const uint32_t x = ReadU32(worker.data), y = ReadU32(worker.data + 4);
+      const uint32_t cw = ReadU32(worker.data + 8), ch = ReadU32(worker.data + 12);
+      const uint32_t real = ReadU32(worker.data + 16);
+      if (!cw || !ch || x >= static_cast<uint32_t>(width) ||
+          y >= static_cast<uint32_t>(height) || cw > width - x || ch > height - y ||
+          !real || real > static_cast<uint32_t>(window)) {
+        worker.Error("Invalid packed enhancement core");
+        return;
+      }
+      const size_t plane = static_cast<size_t>(width) * height;
+      // Small cropped replies still allocate the complete model output.
+      if (plane > 57600) {
+        worker.Error("Packed enhancement raster exceeds the model limit");
+        return;
+      }
+      const size_t source_bytes = plane * 3 * real;
+      const size_t result_bytes = static_cast<size_t>(cw) * ch * 16 * 3 * real;
+      if (source_bytes > worker.data_capacity - 20 || result_bytes > worker.data_capacity ||
+          control.data_length != source_bytes + 20) {
+        worker.Error("Packed enhancement window exceeds the shared buffer");
+        return;
+      }
+      const size_t tensor_bytes = (input_count + output_count) * sizeof(float);
+      if (tensor_bytes > scratch_bytes) {
+        scratch.reset();
+        auto* buffer = static_cast<float*>(VirtualAlloc(
+            nullptr, tensor_bytes, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE));
+        if (!buffer) {
+          const DWORD error = GetLastError();
+          if (error == ERROR_NOT_ENOUGH_MEMORY || error == ERROR_OUTOFMEMORY ||
+              error == ERROR_COMMITMENT_LIMIT || error == ERROR_NOT_ENOUGH_QUOTA) {
+            worker.Reply(4);
+          } else {
+            worker.Error(WinError("Allocate packed enhancement tensors", error));
+          }
+          return;
+        }
+        scratch.reset(buffer);
+        scratch_bytes = tensor_bytes;
+      }
+      float* packed_input = scratch.get();
+      float* packed_output = packed_input + input_count;
+      const uint8_t* source = worker.data + 20;
+      for (size_t t = 0; t < real; ++t) {
+        for (size_t i = 0; i < plane; ++i)
+          for (size_t c = 0; c < 3; ++c)
+            packed_input[(t * 3 + c) * plane + i] =
+                static_cast<float>(static_cast<double>(source[(t * plane + i) * 3 + c]) / 255.0);
+      }
+      const size_t frame_values = plane * 3;
+      for (size_t t = real; t < static_cast<size_t>(window); ++t)
+        std::copy_n(packed_input + (real - 1) * frame_values, frame_values,
+                    packed_input + t * frame_values);
+      const int status = run(session.get(), packed_input, input_count,
+                             packed_output, output_count, width, height);
+      if (status != 0) {
+        if (!worker.Reply(status, nullptr, 0, 0)) return;
+        continue;
+      }
+      const size_t out_width = static_cast<size_t>(width) * 4;
+      const size_t out_plane = plane * 16;
+      size_t target = 0;
+      for (size_t t = 0; t < real; ++t)
+        for (size_t row = 0; row < static_cast<size_t>(ch) * 4; ++row)
+          for (size_t col = 0; col < static_cast<size_t>(cw) * 4; ++col)
+            for (size_t c = 0; c < 3; ++c) {
+              const double value = packed_output[(t * 3 + c) * out_plane +
+                  (static_cast<size_t>(y) * 4 + row) * out_width + x * 4 + col];
+              if (!std::isfinite(value)) {
+                worker.Error("Nonfinite enhancement core output");
+                return;
+              }
+              worker.data[target++] = static_cast<uint8_t>(
+                  std::round(std::clamp(value, 0.0, 1.0) * 255.0));
+            }
+      uint8_t memory[16]{};
+      if (versioned) memory_metadata(memory);
+      if (!worker.Reply(0, versioned ? memory : nullptr, versioned ? sizeof(memory) : 0,
+                        static_cast<uint32_t>(result_bytes))) return;
+      continue;
+    }
     const size_t bytes = (input_count + output_count) * sizeof(float);
     if (bytes > worker.data_capacity) {
       worker.Error("Enhancement window exceeds the shared buffer");

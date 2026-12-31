@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import '../ffmpeg/video_frame_probe.dart';
 import '../ffmpeg/video_frame_writer.dart';
 import 'video_enhancement_pipeline.dart';
+import 'video_execution_policy.dart';
 import 'video_enhancement_eligibility.dart';
 import 'video_enhancement_timeline.dart';
 import 'video_model_runner.dart';
@@ -449,6 +450,10 @@ Future<void> produceVideoEnhancement({
   required bool Function() cancelled,
   required Future<void> Function(Uint8List) writeFrame,
   void Function(double frames)? onProgress,
+  void Function(Uint8List)? onPreEncodeRgb,
+  bool usePacked = true,
+  VideoExecutionPolicy? executionPolicy,
+  void Function(int?)? onPeakCommit,
   bool normalize = false,
   int? modelWidth,
   int? modelHeight,
@@ -541,37 +546,57 @@ Future<void> produceVideoEnhancement({
           _RetainedSource(replay, plan, span, geometry, normalize, spline),
     ];
     var written = 0;
+    var activeWorkers = 1;
+    VideoGpuMemory? gpuMemory;
+    final sink = _StreamSink(
+      library: libraryPath,
+      inputWidth: rasterWidth * 4,
+      inputHeight: rasterHeight * 4,
+      width: outputWidth,
+      height: outputHeight,
+      spline: spline,
+      canParallel: () =>
+          executionPolicy?.canContinue(
+            workers: activeWorkers,
+            lookahead: true,
+            gpuMemory: gpuMemory,
+          ) ??
+          false,
+      cancelled: cancelled,
+      writeFrame: (frame, rgb) async {
+        if (frame.pts != written || frame.duration != 1) {
+          throw StateError('Unexpected enhanced frame index');
+        }
+        if (cancelled()) throw const VideoInferenceCancelled();
+        onPreEncodeRgb?.call(rgb);
+        await writeFrame(rgb);
+        written++;
+        onProgress?.call(written.toDouble());
+      },
+    );
     await enhanceVideoIntervals(
       width: rasterWidth,
       height: rasterHeight,
       intervals: intervals,
-      sink: _StreamSink((frame) async {
-        if (frame.pts != written || frame.duration != 1) {
-          throw StateError('Unexpected enhanced frame index');
-        }
-        final rgb = await resampleVideoFrame(
-          libraryPath,
-          frame.rgb,
-          inputWidth: rasterWidth * 4,
-          inputHeight: rasterHeight * 4,
-          width: outputWidth,
-          height: outputHeight,
-          spline: spline,
-        );
-        if (cancelled()) throw const VideoInferenceCancelled();
-        await writeFrame(rgb);
-        written++;
-        onProgress?.call(written.toDouble());
-      }),
+      sink: sink,
       openSession: () => openVideoWindowSession(
         modelPath,
         device,
         tier: tier,
         cancelled: cancelled,
+        intraOpThreads: executionPolicy?.intraOpThreads ?? 0,
+        processMemoryLimit: executionPolicy?.processMemoryLimit,
+        usePacked: usePacked,
+        onPeakCommit: onPeakCommit,
       ),
       cancelled: cancelled,
       tileScratch: File(scratchPath),
+      executionPolicy: executionPolicy,
       onTileProgress: onProgress,
+      onWindowReady: (workers, memory) {
+        activeWorkers = workers;
+        gpuMemory = memory;
+      },
     );
     if (written != timeline.retainedFrameCount) {
       throw const PreparedVideoInvalid('Unexpected enhanced frame count');
@@ -812,13 +837,92 @@ Uint8List _sharpenLuma(Uint8List rgb, int width, int height) {
 }
 
 final class _StreamSink implements VideoEnhancementSink {
-  const _StreamSink(this._write);
-
-  final Future<void> Function(TimestampedVideoFrame) _write;
+  _StreamSink({
+    required this.library,
+    required this.inputWidth,
+    required this.inputHeight,
+    required this.width,
+    required this.height,
+    required this.spline,
+    required this.canParallel,
+    required this.cancelled,
+    required this.writeFrame,
+  });
+  final String library;
+  final int inputWidth, inputHeight, width, height;
+  final bool spline;
+  final bool Function() canParallel;
+  final bool Function() cancelled;
+  final Future<void> Function(TimestampedVideoFrame, Uint8List) writeFrame;
+  final _workers = <VideoFrameResampler>[];
+  final _pending =
+      <
+        ({
+          TimestampedVideoFrame frame,
+          int worker,
+          Future<({Uint8List? rgb, Object? error, StackTrace? stack})> result,
+        })
+      >[];
+  bool _failed = false;
 
   @override
-  Future<void> write(TimestampedVideoFrame frame) => _write(frame);
+  Future<void> write(TimestampedVideoFrame frame) async {
+    if (_failed || cancelled()) throw const VideoInferenceCancelled();
+    final limit = canParallel() ? 2 : 1;
+    if (limit == 1 && _pending.isNotEmpty) await _drainOne();
+    if (limit == 1 && _workers.length > 1) _workers.removeLast().close();
+    if (_workers.length < limit) _workers.add(await VideoFrameResampler.open());
+    final worker = _pending.isEmpty ? 0 : 1 - _pending.first.worker;
+    final result = _workers[worker]
+        .resample(
+          library,
+          frame.rgb,
+          inputWidth: inputWidth,
+          inputHeight: inputHeight,
+          width: width,
+          height: height,
+          spline: spline,
+        )
+        .then(
+          (rgb) => (rgb: rgb, error: null, stack: null),
+          onError: (Object error, StackTrace stack) =>
+              (rgb: null, error: error, stack: stack),
+        );
+    _pending.add((frame: frame, worker: worker, result: result));
+    if (_pending.length == limit) await _drainOne();
+  }
+
+  Future<void> _drainOne() async {
+    final item = _pending.removeAt(0);
+    final result = await item.result;
+    try {
+      if (result.error != null) {
+        Error.throwWithStackTrace(result.error!, result.stack!);
+      }
+      if (cancelled()) throw const VideoInferenceCancelled();
+      await writeFrame(item.frame, result.rgb!);
+    } catch (_) {
+      _failed = true;
+      rethrow;
+    }
+  }
 
   @override
-  Future<void> finish({required bool success}) async {}
+  Future<void> finish({required bool success}) async {
+    try {
+      if (success && !_failed) {
+        while (_pending.isNotEmpty) {
+          await _drainOne();
+        }
+      }
+    } finally {
+      for (final item in _pending) {
+        await item.result;
+      }
+      _pending.clear();
+      for (final worker in _workers) {
+        worker.close();
+      }
+    }
+  }
 }
