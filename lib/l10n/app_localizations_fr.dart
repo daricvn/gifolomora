@@ -1520,4 +1520,104 @@ class AppLocalizationsFr extends AppLocalizations {
   @override
   String get upscaleEncoderUnavailable =>
       'L’encodeur sélectionné n’est pas disponible sur cet appareil.';
+
+  @override
+  String get studioEnhanceVideo => 'Améliorer la vidéo';
+
+  @override
+  String get studioEnhanceVideoAi => 'Améliorer la vidéo (IA)';
+
+  @override
+  String get studioEnhanceUseCpu => 'Utiliser le CPU plutôt que le GPU';
+
+  @override
+  String get studioEnhanceOriginalSize => 'Taille d’origine';
+
+  @override
+  String get studioEnhanceHint =>
+      'Appliquer, exporter ou créer un GIF prend plus de temps. Sélectionnez Appliquer pour voir l’amélioration dans l’aperçu vidéo.';
+
+  @override
+  String studioEnhanceOutputSize(int width, int height) {
+    return 'Sortie : $width × $height px';
+  }
+
+  @override
+  String get studioEnhanceApplied =>
+      'Amélioration par IA appliquée à cette vidéo.';
+
+  @override
+  String get studioEnhanceUnavailable =>
+      'L’amélioration vidéo par IA est indisponible sur cet appareil.';
+
+  @override
+  String get studioEnhanceTimingUnsupported =>
+      'L’amélioration par IA n’a pas pu utiliser les horodatages des images de cette vidéo.';
+
+  @override
+  String get studioEnhanceContainerUnsupported =>
+      'L’amélioration par IA n’a pas pu ouvrir ce conteneur vidéo.';
+
+  @override
+  String get studioEnhanceCodecUnsupported =>
+      'Le décodeur fourni n’a pas pu ouvrir ce codec vidéo.';
+
+  @override
+  String get studioEnhancePixelAspectUnsupported =>
+      'L’amélioration par IA n’a pas pu utiliser le rapport de forme des pixels de cette vidéo.';
+
+  @override
+  String get studioEnhanceVideoFormatUnsupported =>
+      'L’amélioration par IA n’a pas pu normaliser ce format vidéo.';
+
+  @override
+  String get studioEnhanceVideoTrackUnsupported =>
+      'L’amélioration par IA n’a pas pu identifier la piste sélectionnée dans l’aperçu.';
+
+  @override
+  String get studioEnhanceReadFailed =>
+      'L’amélioration par IA n’a pas pu décoder cette vidéo. Rouvrez le fichier ou exportez-le à nouveau.';
+
+  @override
+  String get studioEnhanceInputLimit =>
+      'Vérifiez la vidéo et les modifications. L’amélioration par IA prend en charge jusqu’à 10 minutes de vidéo conservée sans texte ni boucle fluide.';
+
+  @override
+  String get studioEnhanceAudio =>
+      'L’amélioration par IA n’a pas pu préparer ou vérifier l’audio de sortie.';
+
+  @override
+  String get studioEnhanceGpuRequired =>
+      'Cette vidéo nécessite un GPU vérifié pour l’amélioration par IA.';
+
+  @override
+  String get studioEnhanceGpu => 'Amélioration de la vidéo (GPU)';
+
+  @override
+  String get studioEnhanceStorage =>
+      'Espace temporaire insuffisant pour améliorer la vidéo.';
+
+  @override
+  String get studioEnhanceFailed => 'Échec de l’amélioration de la vidéo.';
+
+  @override
+  String get studioEnhanceTrimLimit =>
+      'Raccourcissez la vidéo ou coupez des passages pour conserver au plus 10 minutes à améliorer par IA.';
+
+  @override
+  String get studioEnhanceReencodingAudio => 'Réencodage de l’audio';
+
+  @override
+  String studioEnhanceAudioStream(int index) {
+    return 'Flux audio $index';
+  }
+
+  @override
+  String get studioEnhanceSdr => 'Sortie convertie en SDR BT.709';
+
+  @override
+  String get studioEnhancePreparing => 'Préparation de la vidéo';
+
+  @override
+  String get studioEnhanceCpu => 'Amélioration de la vidéo (CPU)';
 }

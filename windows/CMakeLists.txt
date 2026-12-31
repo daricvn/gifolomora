@@ -84,16 +84,58 @@ set(INSTALL_BUNDLE_LIB_DIR "${CMAKE_INSTALL_PREFIX}")
 install(TARGETS ${BINARY_NAME} RUNTIME DESTINATION "${CMAKE_INSTALL_PREFIX}"
   COMPONENT Runtime)
 if(GM_UPSCALE_MODEL_RUNTIME)
+  set(GM_FRAME_PROBE_DLL "${CMAKE_SOURCE_DIR}/../build/gm_frame_probe.dll")
   install(TARGETS gm_upscale RUNTIME DESTINATION "${CMAKE_INSTALL_PREFIX}"
     COMPONENT Runtime)
-  install(FILES "${CMAKE_SOURCE_DIR}/../native/upscale/windows/onnxruntime.dll"
-    DESTINATION "${CMAKE_INSTALL_PREFIX}" COMPONENT Runtime)
+  if(EXISTS "${GM_FRAME_PROBE_DLL}")
+    install(FILES "${GM_FRAME_PROBE_DLL}"
+                  "${CMAKE_SOURCE_DIR}/../build/gm-video-pq.cube"
+                  "${CMAKE_SOURCE_DIR}/../build/gm-video-hlg.cube"
+                  "${CMAKE_SOURCE_DIR}/../build/gm-video-bt709.cube"
+      DESTINATION "${CMAKE_INSTALL_PREFIX}" COMPONENT Runtime)
+  else()
+    install(CODE "file(REMOVE \"${INSTALL_BUNDLE_LIB_DIR}/gm_frame_probe.dll\")"
+      COMPONENT Runtime)
+  endif()
+  if(GM_VIDEO_DIRECTML_PACKAGES)
+    set(VIDEO_DML_PACKAGES "${GM_VIDEO_DIRECTML_PACKAGES}")
+    set(VIDEO_ORT_NATIVE "${VIDEO_DML_PACKAGES}/ort/runtimes/win-x64/native")
+    install(FILES "${VIDEO_ORT_NATIVE}/onnxruntime.dll"
+                  "${VIDEO_ORT_NATIVE}/onnxruntime_providers_shared.dll"
+                  "${VIDEO_DML_PACKAGES}/dml/bin/x64-win/DirectML.dll"
+      DESTINATION "${CMAKE_INSTALL_PREFIX}" COMPONENT Runtime)
+    install(FILES "${VIDEO_DML_PACKAGES}/ort/LICENSE"
+                  "${VIDEO_DML_PACKAGES}/ort/ThirdPartyNotices.txt"
+      DESTINATION "${INSTALL_BUNDLE_DATA_DIR}/licenses/onnxruntime" COMPONENT Runtime)
+    install(FILES "${VIDEO_DML_PACKAGES}/dml/LICENSE.txt"
+                  "${VIDEO_DML_PACKAGES}/dml/LICENSE-CODE.txt"
+                  "${VIDEO_DML_PACKAGES}/dml/ThirdPartyNotices.txt"
+      DESTINATION "${INSTALL_BUNDLE_DATA_DIR}/licenses/directml" COMPONENT Runtime)
+  else()
+    install(FILES "${CMAKE_SOURCE_DIR}/../native/upscale/windows/onnxruntime.dll"
+      DESTINATION "${CMAKE_INSTALL_PREFIX}" COMPONENT Runtime)
+  endif()
 else()
   # Switching variants can leave these two generated copies in the bundle.
   install(CODE "
     file(REMOVE \"${INSTALL_BUNDLE_LIB_DIR}/gm_upscale.dll\"
-                \"${INSTALL_BUNDLE_LIB_DIR}/onnxruntime.dll\")
+                \"${INSTALL_BUNDLE_LIB_DIR}/onnxruntime.dll\"
+                \"${INSTALL_BUNDLE_LIB_DIR}/gm_frame_probe.dll\"
+                \"${INSTALL_BUNDLE_LIB_DIR}/gm-video-pq.cube\"
+                \"${INSTALL_BUNDLE_LIB_DIR}/gm-video-hlg.cube\"
+                \"${INSTALL_BUNDLE_LIB_DIR}/gm-video-bt709.cube\")
     " COMPONENT Runtime)
+endif()
+
+if(NOT GM_UPSCALE_MODEL_RUNTIME OR NOT GM_VIDEO_DIRECTML_PACKAGES)
+  install(CODE "file(REMOVE \"${INSTALL_BUNDLE_LIB_DIR}/DirectML.dll\"
+                           \"${INSTALL_BUNDLE_LIB_DIR}/onnxruntime_providers_shared.dll\"
+                           \"${INSTALL_BUNDLE_DATA_DIR}/licenses/onnxruntime/LICENSE\"
+                           \"${INSTALL_BUNDLE_DATA_DIR}/licenses/onnxruntime/ThirdPartyNotices.txt\"
+                           \"${INSTALL_BUNDLE_DATA_DIR}/licenses/directml/LICENSE.txt\"
+                           \"${INSTALL_BUNDLE_DATA_DIR}/licenses/directml/LICENSE-CODE.txt\"
+                           \"${INSTALL_BUNDLE_DATA_DIR}/licenses/directml/ThirdPartyNotices.txt\")"
+    COMPONENT Runtime)
 endif()
 
 install(FILES "${FLUTTER_ICU_DATA_FILE}" DESTINATION "${INSTALL_BUNDLE_DATA_DIR}"
@@ -136,7 +178,7 @@ install(FILES "${AOT_LIBRARY}" DESTINATION "${INSTALL_BUNDLE_DATA_DIR}"
 set(FFMPEG_SHIM_DIR "${CMAKE_SOURCE_DIR}/../assets/bin/windows")
 if(EXISTS "${FFMPEG_SHIM_DIR}")
   install(DIRECTORY "${FFMPEG_SHIM_DIR}/" DESTINATION "${INSTALL_BUNDLE_LIB_DIR}"
-    COMPONENT Runtime FILES_MATCHING PATTERN "*.dll")
+    COMPONENT Runtime FILES_MATCHING PATTERN "*.dll" PATTERN "gm_frame_probe.dll" EXCLUDE)
 else()
   message(WARNING "assets/bin/windows/ not found -- gm_shim.dll won't be bundled. See scripts/build_ffmpeg_shim.ps1.")
 endif()

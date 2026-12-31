@@ -1519,4 +1519,104 @@ class AppLocalizationsDe extends AppLocalizations {
   @override
   String get upscaleEncoderUnavailable =>
       'Der ausgewählte Encoder ist auf diesem Gerät nicht verfügbar.';
+
+  @override
+  String get studioEnhanceVideo => 'Video verbessern';
+
+  @override
+  String get studioEnhanceVideoAi => 'Video verbessern (KI)';
+
+  @override
+  String get studioEnhanceUseCpu => 'CPU statt GPU verwenden';
+
+  @override
+  String get studioEnhanceOriginalSize => 'Originalgröße';
+
+  @override
+  String get studioEnhanceHint =>
+      'Anwenden, Exportieren oder GIF-Erstellung dauert länger. Wähle Anwenden, um die Verbesserung in der Videovorschau zu sehen.';
+
+  @override
+  String studioEnhanceOutputSize(int width, int height) {
+    return 'Ausgabe: $width × $height px';
+  }
+
+  @override
+  String get studioEnhanceApplied =>
+      'KI-Verbesserung auf dieses Video angewendet.';
+
+  @override
+  String get studioEnhanceUnavailable =>
+      'Die KI-Videoverbesserung ist auf diesem Gerät nicht verfügbar.';
+
+  @override
+  String get studioEnhanceTimingUnsupported =>
+      'Die KI-Verbesserung konnte die Zeitstempel der Videobilder nicht verwenden.';
+
+  @override
+  String get studioEnhanceContainerUnsupported =>
+      'Die KI-Verbesserung konnte diesen Videocontainer nicht öffnen.';
+
+  @override
+  String get studioEnhanceCodecUnsupported =>
+      'Der mitgelieferte Decoder konnte diesen Videocodec nicht öffnen.';
+
+  @override
+  String get studioEnhancePixelAspectUnsupported =>
+      'Die KI-Verbesserung konnte das Pixelseitenverhältnis dieses Videos nicht verwenden.';
+
+  @override
+  String get studioEnhanceVideoFormatUnsupported =>
+      'Die KI-Verbesserung konnte dieses Videoformat nicht normalisieren.';
+
+  @override
+  String get studioEnhanceVideoTrackUnsupported =>
+      'Die KI-Verbesserung konnte die ausgewählte Vorschauspur nicht zuordnen.';
+
+  @override
+  String get studioEnhanceReadFailed =>
+      'Die KI-Verbesserung konnte das Video nicht decodieren. Öffne die Datei erneut oder exportiere sie noch einmal.';
+
+  @override
+  String get studioEnhanceInputLimit =>
+      'Prüfe das Video und die Bearbeitungen. Die KI-Verbesserung unterstützt bis zu 10 Minuten ausgewähltes Video ohne Text oder weichen Übergang.';
+
+  @override
+  String get studioEnhanceAudio =>
+      'Die KI-Verbesserung konnte den Ausgabeton nicht vorbereiten oder prüfen.';
+
+  @override
+  String get studioEnhanceGpuRequired =>
+      'Für die KI-Verbesserung dieses Videos ist eine geprüfte GPU erforderlich.';
+
+  @override
+  String get studioEnhanceGpu => 'Video wird verbessert (GPU)';
+
+  @override
+  String get studioEnhanceStorage =>
+      'Nicht genügend temporärer Speicher für die Videoverbesserung.';
+
+  @override
+  String get studioEnhanceFailed => 'Die Videoverbesserung ist fehlgeschlagen.';
+
+  @override
+  String get studioEnhanceTrimLimit =>
+      'Kürze das Video oder entferne Abschnitte, damit höchstens 10 Minuten für die KI-Verbesserung übrig bleiben.';
+
+  @override
+  String get studioEnhanceReencodingAudio => 'Audio wird neu codiert';
+
+  @override
+  String studioEnhanceAudioStream(int index) {
+    return 'Audiospur $index';
+  }
+
+  @override
+  String get studioEnhanceSdr => 'Ausgabe in BT.709 SDR konvertiert';
+
+  @override
+  String get studioEnhancePreparing => 'Video wird vorbereitet';
+
+  @override
+  String get studioEnhanceCpu => 'Video wird verbessert (CPU)';
 }

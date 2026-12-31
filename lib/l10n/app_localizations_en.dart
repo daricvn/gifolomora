@@ -1496,4 +1496,103 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get upscaleEncoderUnavailable =>
       'The selected encoder is unavailable on this device.';
+
+  @override
+  String get studioEnhanceVideo => 'Enhance Video';
+
+  @override
+  String get studioEnhanceVideoAi => 'Enhance Video (AI)';
+
+  @override
+  String get studioEnhanceUseCpu => 'Use CPU instead of GPU';
+
+  @override
+  String get studioEnhanceOriginalSize => 'Original Size';
+
+  @override
+  String get studioEnhanceHint =>
+      'Applying, exporting, or making a GIF takes longer. Select Apply to see enhancement in the video preview.';
+
+  @override
+  String studioEnhanceOutputSize(int width, int height) {
+    return 'Output: $width × $height px';
+  }
+
+  @override
+  String get studioEnhanceApplied => 'AI enhancement applied to this video.';
+
+  @override
+  String get studioEnhanceUnavailable =>
+      'AI video enhancement is unavailable on this device.';
+
+  @override
+  String get studioEnhanceTimingUnsupported =>
+      'AI enhancement could not use this video’s frame timestamps.';
+
+  @override
+  String get studioEnhanceContainerUnsupported =>
+      'AI enhancement could not open this video container.';
+
+  @override
+  String get studioEnhanceCodecUnsupported =>
+      'The bundled decoder could not open this video codec.';
+
+  @override
+  String get studioEnhancePixelAspectUnsupported =>
+      'AI enhancement could not use this video’s pixel aspect ratio.';
+
+  @override
+  String get studioEnhanceVideoFormatUnsupported =>
+      'AI enhancement could not normalize this video format.';
+
+  @override
+  String get studioEnhanceVideoTrackUnsupported =>
+      'AI enhancement could not match the selected preview track.';
+
+  @override
+  String get studioEnhanceReadFailed =>
+      'AI enhancement could not decode this video. Try reopening the file or exporting it again.';
+
+  @override
+  String get studioEnhanceInputLimit =>
+      'Check the video and edits. AI enhancement supports up to 10 minutes of retained video without text or Smooth Loop.';
+
+  @override
+  String get studioEnhanceAudio =>
+      'AI enhancement could not prepare or verify the output audio.';
+
+  @override
+  String get studioEnhanceGpuRequired =>
+      'This video requires a verified GPU for AI enhancement.';
+
+  @override
+  String get studioEnhanceGpu => 'Enhancing video (GPU)';
+
+  @override
+  String get studioEnhanceStorage =>
+      'Not enough temporary storage for video enhancement.';
+
+  @override
+  String get studioEnhanceFailed => 'Video enhancement failed.';
+
+  @override
+  String get studioEnhanceTrimLimit =>
+      'Trim or cut the video to keep 10 minutes or less for AI enhancement.';
+
+  @override
+  String get studioEnhanceReencodingAudio => 'Re-encoding audio';
+
+  @override
+  String studioEnhanceAudioStream(int index) {
+    return 'Audio stream $index';
+  }
+
+  @override
+  String get studioEnhanceSdr => 'Output converted to BT.709 SDR';
+
+  @override
+  String get studioEnhancePreparing => 'Preparing video';
+
+  @override
+  String get studioEnhanceCpu => 'Enhancing video (CPU)';
 }

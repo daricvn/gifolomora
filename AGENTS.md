@@ -1,7 +1,5 @@
 # AGENTS.md
 
-This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
-
 ## Communication Style
 
 Respond like compressed caveman. Rules:
@@ -17,6 +15,12 @@ Respond like compressed caveman. Rules:
 For architecture/system design questions: read ARCHITECTURE.md first, then ask.
 For state management questions: see docs/architecture/ui-and-state.md.
 For export flow: see docs/architecture/files-and-media.md.
+
+## Plan completion
+
+You MUST follow the plan and complete its GOAL. Verify each required input class through the user's normal entry point and shipped configuration before reporting completion.
+
+If a risk or blocker prevents you from reaching the goal and you cannot resolve it yourself, you MUST escalate it to the user. Explain what remains blocked, why, and what is needed to unblock it in plain language.
 
 ## Architecture
 

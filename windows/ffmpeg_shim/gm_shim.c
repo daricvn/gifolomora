@@ -27,6 +27,7 @@
 #include "gm_shim.h"
 
 extern int ffmpeg_execute(int argc, char **argv);
+__thread int gm_staged_inputs = 0;
 
 /* Storage for symbols fftools_ffmpeg.c/fftools_opt_common.c declare
  * `extern` and expect the embedding layer (us) to define -- this is the
@@ -209,17 +210,30 @@ GM_EXPORT int gm_execute(int64_t session_id, int argc, char **argv) {
     long id = (long)session_id;
     globalSessionId = id;
     gm_session_register(id);
+    gm_staged_inputs = 0;
+    for (int i = 1; i < argc; ++i) {
+        if (strcmp(argv[i], "-gm-staged-inputs") == 0) {
+            gm_staged_inputs = 1;
+            memmove(argv + i, argv + i + 1,
+                    (size_t)(argc - i - 1) * sizeof(*argv));
+            argv[--argc] = NULL;
+            break;
+        }
+        if (strcmp(argv[i], "-i") == 0) break;
+    }
 
     int rc;
     int crash_code = setjmp(gm_recover_point);
     if (crash_code != 0) {
         gm_guard_active = 0;
+        gm_staged_inputs = 0;
         return GM_ERR_CRASH;
     }
 
     gm_guard_active = 1;
     rc = ffmpeg_execute(argc, argv);
     gm_guard_active = 0;
+    gm_staged_inputs = 0;
 
     return rc;
 }

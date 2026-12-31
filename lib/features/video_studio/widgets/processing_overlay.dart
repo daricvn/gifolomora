@@ -10,10 +10,12 @@ class ProcessingOverlay extends StatelessWidget {
     required this.label,
     required this.progress,
     required this.onCancel,
+    this.details = const [],
   });
   final String label;
   final double? progress;
   final VoidCallback onCancel;
+  final List<String> details;
 
   @override
   Widget build(BuildContext context) {
@@ -34,6 +36,12 @@ class ProcessingOverlay extends StatelessWidget {
           textAlign: TextAlign.center,
           style: const TextStyle(color: AppColors.textHi, fontSize: 14),
         ),
+        if (details.isNotEmpty)
+          Text(
+            details.join(' · '),
+            textAlign: TextAlign.center,
+            style: const TextStyle(color: AppColors.textLo, fontSize: 12),
+          ),
         TextButton(
           onPressed: onCancel,
           style: TextButton.styleFrom(foregroundColor: AppColors.accentC),

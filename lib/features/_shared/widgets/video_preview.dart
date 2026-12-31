@@ -8,10 +8,12 @@ import 'package:image/image.dart' as img;
 import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 
+import '../../../core/services/upscale/video_enhancement_eligibility.dart';
 import '../../../core/theme/app_colors.dart';
 
 const _kHandleRadius = 12.0;
 const _kMinFraction = 0.08;
+
 /// Margin that keeps crop handles inside the preview's clip.
 const videoPreviewCropInset = _kHandleRadius + 4;
 // Wall-clock advance per gif playback tick (ms). Not vsync-locked — this
@@ -26,8 +28,12 @@ const _kGifEagerMaxDecodedBytes = 256 * 1024 * 1024;
 const _kGifLazyWindow = 30; // frames resident at once in lazy mode
 
 /// Layout shared by the media, crop handles and text layer.
-Rect fittedVideoMediaRect(Size size, int videoWidth, int videoHeight,
-    {double inset = 0}) {
+Rect fittedVideoMediaRect(
+  Size size,
+  int videoWidth,
+  int videoHeight, {
+  double inset = 0,
+}) {
   final aw = math.max(1.0, size.width - inset * 2);
   final ah = math.max(1.0, size.height - inset * 2);
   if (videoWidth <= 0 || videoHeight <= 0) {
@@ -46,8 +52,7 @@ enum _Handle { topLeft, topRight, bottomLeft, bottomRight, body, none }
 /// block's own length-prefix same as a hand-rolled scanner would, so it lets
 /// lazy-mode preview know the full timeline instantly instead of paying for a
 /// full ui.Codec decode pass just to read frame timing.
-({List<int> delaysMs, int width, int height})? _scanGifHeader(
-    Uint8List bytes) {
+({List<int> delaysMs, int width, int height})? _scanGifHeader(Uint8List bytes) {
   final info = img.GifDecoder().startDecode(bytes);
   if (info == null || info.frames.isEmpty) return null;
   return (
@@ -101,6 +106,7 @@ class VideoPreview extends StatefulWidget {
     this.trimStartMs = 0,
     this.trimEndMs = 0,
     this.softwareRender = false,
+    this.onLocalStreams,
   });
 
   final File file;
@@ -133,6 +139,14 @@ class VideoPreview extends StatefulWidget {
   /// changed value takes effect the next time this widget is created.
   final bool softwareRender;
 
+  /// Local FFmpeg stream identities reported by the playback demuxer.
+  final void Function(
+    String path,
+    EnhancementPreviewStream? video,
+    EnhancementPreviewStream? audio,
+  )?
+  onLocalStreams;
+
   @override
   State<VideoPreview> createState() => _VideoPreviewState();
 }
@@ -146,6 +160,7 @@ class _VideoPreviewState extends State<VideoPreview> {
   StreamSubscription<Duration>? _positionSub;
   StreamSubscription<bool>? _completedSub;
   StreamSubscription<bool>? _playingSub;
+  StreamSubscription<Track>? _trackSub;
 
   /// The last _openFile call, so dispose() can be ordered after it. Disposing
   /// while open(play:true) is still in flight orphans the native player —
@@ -256,6 +271,8 @@ class _VideoPreviewState extends State<VideoPreview> {
   }
 
   Future<void> _openFile() async {
+    _trackSub?.cancel();
+    _trackSub = null;
     // GIFs are decoded frame-by-frame below; never hand them to libmpv.
     if (_isAnimatedImage) {
       // State reused across a video->gif file swap (didUpdateWidget, same
@@ -320,9 +337,79 @@ class _VideoPreviewState extends State<VideoPreview> {
       });
       if (mounted && _activePath == widget.file.path) {
         setState(() => _initialized = true);
+        if (widget.onLocalStreams != null) {
+          final path = widget.file.path;
+          _trackSub = _player.stream.track.listen((_) {
+            unawaited(_reportLocalStreams(path));
+          });
+          unawaited(_reportLocalStreams(path));
+        }
       }
     } catch (_) {
       if (mounted) setState(() => _initialized = false);
+    }
+  }
+
+  var _streamSnapshot = 0;
+
+  Future<void> _reportLocalStreams(String path) async {
+    final native = _player.platform;
+    if (native is! NativePlayer) return;
+    final snapshot = ++_streamSnapshot;
+    try {
+      // mpv only guarantees FFmpeg indices for its libavformat demuxer.
+      final demuxer = await native.getProperty('current-demuxer');
+      Future<EnhancementPreviewStream?> selected(String type) async {
+        final audio = type == 'audio';
+        final option = await native.getProperty(
+          audio ? 'options/aid' : 'options/vid',
+        );
+        final multiple =
+            audio &&
+            _player.state.tracks.audio
+                    .where((track) => int.tryParse(track.id) != null)
+                    .length >
+                1;
+        if (option == 'no') {
+          return (
+            index: audio ? enhancementAudioDisabled : null,
+            id: null,
+            multiple: multiple,
+          );
+        }
+        final EnhancementPreviewStream? unresolved =
+            int.tryParse(option) == null
+            ? null
+            : (index: null, id: null, multiple: multiple);
+        final prefix = 'current-tracks/$type';
+        if (demuxer != 'lavf' ||
+            await native.getProperty('$prefix/external') == 'yes' ||
+            await native.getProperty('$prefix/albumart') == 'yes') {
+          return unresolved;
+        }
+        final index = int.tryParse(
+          await native.getProperty('$prefix/ff-index'),
+        );
+        if (index == null || index < 0) return unresolved;
+        return (
+          index: index,
+          id: int.tryParse(await native.getProperty('$prefix/src-id')),
+          multiple: multiple,
+        );
+      }
+
+      final video = await selected('video');
+      final audio = await selected('audio');
+      if (mounted &&
+          snapshot == _streamSnapshot &&
+          _activePath == path &&
+          widget.file.path == path) {
+        widget.onLocalStreams?.call(path, video, audio);
+      }
+    } on StateError {
+      // Disposed or replaced while the native snapshot was in flight.
+    } on AssertionError {
+      // The native player is disposed after the view closes.
     }
   }
 
@@ -338,7 +425,8 @@ class _VideoPreviewState extends State<VideoPreview> {
       // touching ui.Codec at all — a real decode pass was the actual
       // open-time stall.
       final scan = _scanGifHeader(bytes);
-      final useLazy = scan != null &&
+      final useLazy =
+          scan != null &&
           scan.delaysMs.length * scan.width * scan.height * 4 >
               _kGifEagerMaxDecodedBytes;
 
@@ -404,7 +492,9 @@ class _VideoPreviewState extends State<VideoPreview> {
       setState(() => _initialized = true);
       widget.onPositionChanged?.call(_gifPosMs);
       _gifTicker = Timer.periodic(
-          const Duration(milliseconds: _kGifTickMs), (_) => _tickGif());
+        const Duration(milliseconds: _kGifTickMs),
+        (_) => _tickGif(),
+      );
     } catch (_) {
       if (mounted) setState(() => _initialized = false);
     }
@@ -605,6 +695,7 @@ class _VideoPreviewState extends State<VideoPreview> {
 
   @override
   void dispose() {
+    _trackSub?.cancel();
     widget.controller?._detach();
     _positionSub?.cancel();
     _completedSub?.cancel();
@@ -642,11 +733,11 @@ class _VideoPreviewState extends State<VideoPreview> {
   }
 
   Rect _toPixels(Rect imgRect) => Rect.fromLTRB(
-        imgRect.left + _crop.left * imgRect.width,
-        imgRect.top + _crop.top * imgRect.height,
-        imgRect.left + _crop.right * imgRect.width,
-        imgRect.top + _crop.bottom * imgRect.height,
-      );
+    imgRect.left + _crop.left * imgRect.width,
+    imgRect.top + _crop.top * imgRect.height,
+    imgRect.left + _crop.right * imgRect.width,
+    imgRect.top + _crop.bottom * imgRect.height,
+  );
 
   _Handle _hitTest(Offset pos, Rect cropPx) {
     final corners = {
@@ -727,81 +818,91 @@ class _VideoPreviewState extends State<VideoPreview> {
 
     return AspectRatio(
       aspectRatio: ar,
-      child: LayoutBuilder(builder: (context, constraints) {
-        final sz = Size(constraints.maxWidth, constraints.maxHeight);
-        final imgRect = _imageRect(sz);
-        final cropPx = _toPixels(imgRect);
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final sz = Size(constraints.maxWidth, constraints.maxHeight);
+          final imgRect = _imageRect(sz);
+          final cropPx = _toPixels(imgRect);
 
-        final Widget media;
-        if (_isAnimatedImage) {
-          final gifImage = _gifLazy
-              ? _gifLazyShown
-              : (_gifFrames.isEmpty
-                  ? null
-                  : _gifFrames[_gifFrameIndexFor(_gifPosMs)
-                      .clamp(0, _gifFrames.length - 1)]);
-          media = gifImage == null
-              ? const ColoredBox(
-                  color: Colors.black,
-                  child: Center(
-                    child: CircularProgressIndicator(color: AppColors.accentB),
+          final Widget media;
+          if (_isAnimatedImage) {
+            final gifImage = _gifLazy
+                ? _gifLazyShown
+                : (_gifFrames.isEmpty
+                      ? null
+                      : _gifFrames[_gifFrameIndexFor(
+                          _gifPosMs,
+                        ).clamp(0, _gifFrames.length - 1)]);
+            media = gifImage == null
+                ? const ColoredBox(
+                    color: Colors.black,
+                    child: Center(
+                      child: CircularProgressIndicator(
+                        color: AppColors.accentB,
+                      ),
+                    ),
+                  )
+                : RawImage(image: gifImage, fit: BoxFit.contain);
+          } else if (_initialized) {
+            media = Video(
+              controller: _videoController,
+              controls: NoVideoControls,
+            );
+          } else {
+            media = const ColoredBox(
+              color: Colors.black,
+              child: Center(
+                child: CircularProgressIndicator(color: AppColors.accentB),
+              ),
+            );
+          }
+
+          return GestureDetector(
+            // Opaque so pans land anywhere in the box, incl. the handle margin.
+            behavior: HitTestBehavior.opaque,
+            onPanStart: showCrop && canDrag ? (d) => _panStart(d, sz) : null,
+            onPanUpdate: showCrop && canDrag ? (d) => _panUpdate(d, sz) : null,
+            onPanEnd: showCrop && canDrag ? _panEnd : null,
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                // Frame drawn exactly at imgRect so normalized crop maps 1:1 to
+                // real pixels; the inset leaves margin around the handles.
+                Positioned.fromRect(rect: imgRect, child: media),
+                if (showCrop)
+                  Positioned.fill(
+                    child: CustomPaint(
+                      painter: _VideoCropPainter(
+                        cropPx: cropPx,
+                        containerSize: sz,
+                      ),
+                    ),
                   ),
-                )
-              : RawImage(image: gifImage, fit: BoxFit.contain);
-        } else if (_initialized) {
-          media = Video(controller: _videoController, controls: NoVideoControls);
-        } else {
-          media = const ColoredBox(
-            color: Colors.black,
-            child: Center(
-              child: CircularProgressIndicator(color: AppColors.accentB),
+                // Lazy-gif fetch running past the debounce window (slow
+                // backward-seek restart) — last frame stays visible underneath.
+                if (_gifLazy && _gifLazyBusy)
+                  Positioned(
+                    right: 8,
+                    bottom: 8,
+                    child: Container(
+                      width: 20,
+                      height: 20,
+                      padding: const EdgeInsets.all(3),
+                      decoration: BoxDecoration(
+                        color: Colors.black.withValues(alpha: 0.5),
+                        shape: BoxShape.circle,
+                      ),
+                      child: const CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: AppColors.accentB,
+                      ),
+                    ),
+                  ),
+              ],
             ),
           );
-        }
-
-        return GestureDetector(
-          // Opaque so pans land anywhere in the box, incl. the handle margin.
-          behavior: HitTestBehavior.opaque,
-          onPanStart: showCrop && canDrag ? (d) => _panStart(d, sz) : null,
-          onPanUpdate: showCrop && canDrag ? (d) => _panUpdate(d, sz) : null,
-          onPanEnd: showCrop && canDrag ? _panEnd : null,
-          child: Stack(
-            fit: StackFit.expand,
-            children: [
-              // Frame drawn exactly at imgRect so normalized crop maps 1:1 to
-              // real pixels; the inset leaves margin around the handles.
-              Positioned.fromRect(rect: imgRect, child: media),
-              if (showCrop)
-                Positioned.fill(
-                  child: CustomPaint(
-                    painter:
-                        _VideoCropPainter(cropPx: cropPx, containerSize: sz),
-                  ),
-                ),
-              // Lazy-gif fetch running past the debounce window (slow
-              // backward-seek restart) — last frame stays visible underneath.
-              if (_gifLazy && _gifLazyBusy)
-                Positioned(
-                  right: 8,
-                  bottom: 8,
-                  child: Container(
-                    width: 20,
-                    height: 20,
-                    padding: const EdgeInsets.all(3),
-                    decoration: BoxDecoration(
-                      color: Colors.black.withValues(alpha: 0.5),
-                      shape: BoxShape.circle,
-                    ),
-                    child: const CircularProgressIndicator(
-                      strokeWidth: 2,
-                      color: AppColors.accentB,
-                    ),
-                  ),
-                ),
-            ],
-          ),
-        );
-      }),
+        },
+      ),
     );
   }
 }
@@ -816,26 +917,43 @@ class _VideoCropPainter extends CustomPainter {
     final overlay = Paint()..color = Colors.black.withValues(alpha: 0.55);
     canvas.drawRect(Rect.fromLTRB(0, 0, size.width, cropPx.top), overlay);
     canvas.drawRect(
-        Rect.fromLTRB(0, cropPx.top, cropPx.left, cropPx.bottom), overlay);
+      Rect.fromLTRB(0, cropPx.top, cropPx.left, cropPx.bottom),
+      overlay,
+    );
     canvas.drawRect(
-        Rect.fromLTRB(cropPx.right, cropPx.top, size.width, cropPx.bottom),
-        overlay);
+      Rect.fromLTRB(cropPx.right, cropPx.top, size.width, cropPx.bottom),
+      overlay,
+    );
     canvas.drawRect(
-        Rect.fromLTRB(0, cropPx.bottom, size.width, size.height), overlay);
+      Rect.fromLTRB(0, cropPx.bottom, size.width, size.height),
+      overlay,
+    );
 
     final grid = Paint()
       ..color = Colors.white.withValues(alpha: 0.2)
       ..strokeWidth = 0.5;
     final tw = cropPx.width / 3;
     final th = cropPx.height / 3;
-    canvas.drawLine(Offset(cropPx.left + tw, cropPx.top),
-        Offset(cropPx.left + tw, cropPx.bottom), grid);
-    canvas.drawLine(Offset(cropPx.left + tw * 2, cropPx.top),
-        Offset(cropPx.left + tw * 2, cropPx.bottom), grid);
-    canvas.drawLine(Offset(cropPx.left, cropPx.top + th),
-        Offset(cropPx.right, cropPx.top + th), grid);
-    canvas.drawLine(Offset(cropPx.left, cropPx.top + th * 2),
-        Offset(cropPx.right, cropPx.top + th * 2), grid);
+    canvas.drawLine(
+      Offset(cropPx.left + tw, cropPx.top),
+      Offset(cropPx.left + tw, cropPx.bottom),
+      grid,
+    );
+    canvas.drawLine(
+      Offset(cropPx.left + tw * 2, cropPx.top),
+      Offset(cropPx.left + tw * 2, cropPx.bottom),
+      grid,
+    );
+    canvas.drawLine(
+      Offset(cropPx.left, cropPx.top + th),
+      Offset(cropPx.right, cropPx.top + th),
+      grid,
+    );
+    canvas.drawLine(
+      Offset(cropPx.left, cropPx.top + th * 2),
+      Offset(cropPx.right, cropPx.top + th * 2),
+      grid,
+    );
 
     canvas.drawRect(
       cropPx,
@@ -852,8 +970,11 @@ class _VideoCropPainter extends CustomPainter {
       cropPx.bottomLeft,
       cropPx.bottomRight,
     ]) {
-      canvas.drawCircle(corner, _kHandleRadius,
-          Paint()..color = Colors.black.withValues(alpha: 0.4));
+      canvas.drawCircle(
+        corner,
+        _kHandleRadius,
+        Paint()..color = Colors.black.withValues(alpha: 0.4),
+      );
       canvas.drawCircle(corner, _kHandleRadius - 2, handle);
     }
   }

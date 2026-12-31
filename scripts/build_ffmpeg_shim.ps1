@@ -1,19 +1,19 @@
 # Builds windows/ffmpeg_shim/gm_shim.dll from source.
 #
 # Requires MSYS2 with the CLANG64 environment (mingw-w64-clang-x86_64-toolchain,
-# -nasm) and an FFmpeg 6.0 dev tree (headers + libavformat.dll.a etc, plus the
+# -nasm) and an FFmpeg 6.1 dev tree (headers + libavformat.dll.a etc, plus the
 # FFmpeg source checkout itself for internal headers like libavutil/internal.h
 # and the generated config.h).
 #
 # Why clang and not gcc: the MSYS2 mingw-w64-x86_64-gcc toolchain was tried
 # first and hit a reproducible GCC codegen bug ("operand type mismatch for
 # `shr`") across many unrelated libavformat/libavcodec files -- not something
-# to patch around file-by-file. clang built FFmpeg 6.0 clean with zero errors.
+# to patch around file-by-file.
 # Bonus: clang supports real __try/__except if a future revision wants that
 # instead of the AddVectoredExceptionHandler+longjmp guard gm_shim.c uses now.
 #
 # Usage:
-#   .\scripts\build_ffmpeg_shim.ps1 -FfmpegBuildDir C:\path\to\ffmpeg-n6.0-build -FfmpegSrcDir C:\path\to\ffmpeg-src
+#   .\scripts\build_ffmpeg_shim.ps1 -FfmpegBuildDir C:\path\to\ffmpeg-build -FfmpegSrcDir C:\path\to\ffmpeg-src
 #
 #   Add -BuildFFmpeg to also run FFmpeg's own configure/make/install into
 #   -FfmpegBuildDir first (GPLv3 flags per docs/architecture/ffmpeg.md, overridable via
@@ -25,6 +25,7 @@ param(
     [Parameter(Mandatory = $true)][string]$FfmpegSrcDir,
     [string]$Msys2Root = "C:\msys64",
     [string]$OutDir = "$PSScriptRoot\..\windows\ffmpeg_shim",
+    [string]$BundleDir = "$PSScriptRoot\..\assets\bin\windows",
     # Runs FFmpeg's own ./configure + make + make install into $FfmpegBuildDir
     # before linking the shim. Off by default -- most shim-only iterations
     # (editing gm_shim.c) just relink against an already-built FfmpegBuildDir;
@@ -38,8 +39,9 @@ param(
     [string[]]$ConfigureFlags = @(
         "--enable-gpl", "--enable-version3",
         "--enable-libx264", "--enable-libvpx", "--enable-libaom", "--enable-libopus",
-        "--enable-libfreetype", "--enable-zlib",
-        "--enable-avdevice", "--enable-ffmpeg"
+        "--enable-libfreetype", "--enable-libharfbuzz", "--enable-zlib",
+        "--enable-avdevice", "--enable-ffmpeg", "--enable-ffprobe",
+        "--disable-doc", "--disable-network", "--disable-debug", "--disable-autodetect"
     )
 )
 
@@ -79,7 +81,8 @@ make install
     }
 }
 
-$shimDir = Resolve-Path $OutDir
+$shimDir = (New-Item -ItemType Directory -Force -Path $OutDir).FullName
+$shimSrc = (Resolve-Path "$PSScriptRoot\..\windows\ffmpeg_shim").Path
 $buildDir = Resolve-Path $FfmpegBuildDir
 $srcDir = Resolve-Path $FfmpegSrcDir
 
@@ -89,7 +92,7 @@ $cmd = @"
 set -e
 clang -shared -O1 -std=gnu11 -Wno-everything \
   -I'$srcDir' -I'$buildDir/include' \
-  '$shimDir'/fftools/*.c '$shimDir'/gm_shim.c \
+  '$shimSrc'/fftools/*.c '$shimSrc'/gm_shim.c \
   -L'$buildDir/lib' -lavformat -lavcodec -lavutil -lavfilter -lavdevice -lswscale -lswresample \
   -lbcrypt -lole32 -luuid -lstrmiids -lsecur32 \
   -o '$shimDir/gm_shim.dll' -Wl,--out-implib,'$shimDir/gm_shim.lib'
@@ -103,37 +106,57 @@ if ($LASTEXITCODE -ne 0) {
 
 Write-Host "Built $shimDir\gm_shim.dll"
 
-# assets/bin/windows is what the app actually loads at runtime
-# (setup_windows_dev.ps1 copies from there, not from $OutDir) -- without this
-# sync a rebuilt gm_shim.dll never reaches the app, and avcodec-60.dll etc
-# (which carry any --enable-* flag change, e.g. the zlib/png-encoder fix)
-# stay stale even though gm_shim.dll itself looks freshly built.
-$assetsDir = Resolve-Path (Join-Path $PSScriptRoot "..\assets\bin\windows") -ErrorAction SilentlyContinue
-if ($assetsDir) {
-    Copy-Item "$shimDir\gm_shim.dll" $assetsDir -Force
-    $avLibs = @('avcodec-60.dll', 'avdevice-60.dll', 'avfilter-9.dll',
-        'avformat-60.dll', 'avutil-58.dll', 'swresample-4.dll', 'swscale-7.dll',
-        # hard (non-delay) import-table deps of the libs above -- missing any
-        # one fails gm_shim.dll's LoadLibrary entirely (error 126), even
-        # though nothing in the app calls into them: postproc-57.dll is
-        # avfilter's `pp` filter dep (libpostproc builds automatically once
-        # --enable-gpl is set), SDL2.dll/libva.dll are avdevice/avcodec's
-        # compiled-in SDL2 output device + VAAPI hwaccel probe, liblzma-5.dll
-        # is avcodec's lzma decompress dep.
-        'postproc-57.dll')
-    foreach ($name in $avLibs) {
-        $built = Join-Path $buildDir "bin\$name"
-        if (Test-Path $built) { Copy-Item $built $assetsDir -Force }
+$assetsDir = (New-Item -ItemType Directory -Force -Path $BundleDir).FullName
+$installBin = Join-Path $buildDir 'bin'
+$msys2Bin = Join-Path $Msys2Root 'clang64\bin'
+$objdump = Join-Path $msys2Bin 'llvm-objdump.exe'
+$pending = [Collections.Generic.Queue[string]]::new()
+$files = [Collections.Generic.Dictionary[string,string]]::new([StringComparer]::OrdinalIgnoreCase)
+$pending.Enqueue((Join-Path $shimDir 'gm_shim.dll'))
+foreach ($entry in Get-ChildItem -LiteralPath $installBin -File) {
+    if ($entry.Extension -eq '.dll' -or $entry.Name -in @('ffmpeg.exe', 'ffprobe.exe')) {
+        $pending.Enqueue($entry.FullName)
     }
-    # SDL2.dll/libva.dll/liblzma-5.dll aren't produced by the FFmpeg build
-    # itself -- they're MSYS2 packages avdevice/avcodec link against, so they
-    # live in the toolchain's own bin dir, not $buildDir\bin.
-    $msys2Bin = Join-Path $Msys2Root "clang64\bin"
-    foreach ($name in @('SDL2.dll', 'libva.dll', 'liblzma-5.dll')) {
-        $built = Join-Path $msys2Bin $name
-        if (Test-Path $built) { Copy-Item $built $assetsDir -Force }
-    }
-    Write-Host "Synced gm_shim.dll + rebuilt FFmpeg libs to $assetsDir"
-} else {
-    Write-Warning "assets\bin\windows not found -- copy gm_shim.dll and the av*.dll libs there manually (see setup_windows_dev.ps1)."
 }
+while ($pending.Count) {
+    $source = $pending.Dequeue()
+    $name = Split-Path -Leaf $source
+    if ($files.ContainsKey($name)) { continue }
+    $files.Add($name, $source)
+    $imports = & $objdump -p $source
+    if ($LASTEXITCODE) { throw "Could not inspect imports for $name" }
+    foreach ($line in $imports) {
+        if ($line -notmatch '^\s*DLL Name:\s*(\S+)') { continue }
+        $dependency = $Matches[1]
+        if ($files.ContainsKey($dependency) -or $dependency -match '^(api-ms-|ext-ms-)') { continue }
+        if (Test-Path -LiteralPath (Join-Path "$env:SystemRoot\System32" $dependency)) { continue }
+        $path = Join-Path $installBin $dependency
+        if (-not (Test-Path -LiteralPath $path)) { $path = Join-Path $msys2Bin $dependency }
+        if (-not (Test-Path -LiteralPath $path)) { throw "$name requires missing $dependency" }
+        $pending.Enqueue($path)
+    }
+}
+foreach ($source in $files.Values) {
+    Copy-Item -LiteralPath $source -Destination $assetsDir -Force
+}
+if ($files.ContainsKey('ffmpeg.exe')) {
+    $versionInfo = & (Join-Path $assetsDir 'ffmpeg.exe') -version
+    if ($LASTEXITCODE) { throw 'Bundled FFmpeg failed its version check' }
+    $commit = ''
+    if ((Test-Path -LiteralPath (Join-Path $srcDir '.git')) -and
+        -not (git -C $srcDir status --porcelain --untracked-files=no)) {
+        $commit = git -C $srcDir rev-parse HEAD
+        if ($LASTEXITCODE) { throw 'Could not identify the FFmpeg checkout' }
+    }
+    $dllHashes = [ordered]@{}
+    foreach ($name in ($files.Keys | Where-Object { $_ -like '*.dll' } | Sort-Object)) {
+        $dllHashes[$name] = (Get-FileHash -LiteralPath (Join-Path $assetsDir $name)).Hash
+    }
+    @{
+        Version = ($versionInfo[0] -split '\s+')[2]
+        Configuration = ($versionInfo | Where-Object { $_ -like 'configuration:*' })
+        Revision = $commit
+        Libraries = $dllHashes
+    } | ConvertTo-Json -Depth 3 | Set-Content -LiteralPath (Join-Path $assetsDir 'ffmpeg-build.json')
+}
+Write-Host "Synced FFmpeg and its dependencies to $assetsDir"

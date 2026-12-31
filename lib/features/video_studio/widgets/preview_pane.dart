@@ -107,7 +107,8 @@ class _PreviewPaneState extends ConsumerState<PreviewPane> {
       builder: (context, dockH, _) => LayoutBuilder(
         builder: (context, constraints) {
           final originalFile = state.originalFile ?? state.inputFile;
-          final canCompare = !state.isProcessing &&
+          final canCompare =
+              !state.isProcessing &&
               originalFile != null &&
               state.hasComparableEdit;
           if (_comparing && !canCompare) {
@@ -119,12 +120,8 @@ class _PreviewPaneState extends ConsumerState<PreviewPane> {
           final srcH = state.sourceHeight;
           final quarterTurns = _comparing ? 0 : state.rotationQuarterTurns;
           final originalInfo = state.originalMediaInfo;
-          final mediaW = _comparing
-              ? (originalInfo?.uprightWidth ?? 0)
-              : srcW;
-          final mediaH = _comparing
-              ? (originalInfo?.uprightHeight ?? 0)
-              : srcH;
+          final mediaW = _comparing ? (originalInfo?.uprightWidth ?? 0) : srcW;
+          final mediaH = _comparing ? (originalInfo?.uprightHeight ?? 0) : srcH;
 
           // At 100% the crop selection uses the requested output width.
           // Keep the whole rotated canvas visible around that selection.
@@ -136,7 +133,9 @@ class _PreviewPaneState extends ConsumerState<PreviewPane> {
               : (state.rotatedCanvasHeight ?? mediaH);
           double baseW = rotatedW.toDouble();
           double baseH = rotatedH.toDouble();
-          final tw = state.targetWidth;
+          final tw = state.enhanceVideo && state.targetWidth != null
+              ? state.enhancedVideoTargetWidth
+              : state.targetWidth;
           final cropW = state.rotatedCropWidth ?? rotatedW;
           if (!_comparing && tw != null && cropW > 0) {
             baseW = rotatedW * tw / cropW;
@@ -146,17 +145,11 @@ class _PreviewPaneState extends ConsumerState<PreviewPane> {
           // Scale that fits the output frame inside the preview pane.
           // The pane extends under the glass dock, so Fit targets the
           // area above it — zoomed frames may slide beneath the blur.
-          final visibleH = math.max(
-            1.0,
-            constraints.maxHeight - dockH,
-          );
+          final visibleH = math.max(1.0, constraints.maxHeight - dockH);
           final hasFrameSize = baseW > 0 && baseH > 0;
           double fitScale = 1.0;
           if (hasFrameSize) {
-            fitScale = math.min(
-              constraints.maxWidth / baseW,
-              visibleH / baseH,
-            );
+            fitScale = math.min(constraints.maxWidth / baseW, visibleH / baseH);
             if (!_zoomInitialized && _dockLaidOut) {
               final fitsAtActualSize =
                   baseW + 2 * _initialZoomInset <= constraints.maxWidth &&
@@ -228,6 +221,12 @@ class _PreviewPaneState extends ConsumerState<PreviewPane> {
                                   interactive: !_comparing && cropActive,
                                   onCropChanged: ctrl.setCrop,
                                   controller: widget.previewCtrl,
+                                  onLocalStreams:
+                                      ref.watch(
+                                        videoEnhancementAvailableProvider,
+                                      )
+                                      ? ctrl.setEnhancementPreviewStreams
+                                      : null,
                                   onPositionChanged: (ms) =>
                                       widget.positionMs.value = ms,
                                   trimStartMs: _comparing
@@ -280,9 +279,7 @@ class _PreviewPaneState extends ConsumerState<PreviewPane> {
                             !_comparing &&
                             !state.isGif &&
                             state.cutSegments.any(
-                              (s) =>
-                                  pos >= s.startMs &&
-                                  pos < s.endMs,
+                              (s) => pos >= s.startMs && pos < s.endMs,
                             );
                         if (!inCut) {
                           return const SizedBox.shrink();
@@ -292,32 +289,22 @@ class _PreviewPaneState extends ConsumerState<PreviewPane> {
                             child: Stack(
                               children: [
                                 const Positioned.fill(
-                                  child: ColoredBox(
-                                    color: Color(0x40FF0000),
-                                  ),
+                                  child: ColoredBox(color: Color(0x40FF0000)),
                                 ),
                                 Positioned(
                                   top: 10,
                                   left: 10,
                                   child: Container(
-                                    padding:
-                                        const EdgeInsets.symmetric(
-                                          horizontal: 8,
-                                          vertical: 4,
-                                        ),
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 8,
+                                      vertical: 4,
+                                    ),
                                     decoration: BoxDecoration(
-                                      color: Colors.red
-                                          .withValues(
-                                            alpha: 0.85,
-                                          ),
-                                      borderRadius:
-                                          BorderRadius.circular(
-                                            6,
-                                          ),
+                                      color: Colors.red.withValues(alpha: 0.85),
+                                      borderRadius: BorderRadius.circular(6),
                                     ),
                                     child: Row(
-                                      mainAxisSize:
-                                          MainAxisSize.min,
+                                      mainAxisSize: MainAxisSize.min,
                                       children: [
                                         const Icon(
                                           Icons.cut_rounded,
@@ -330,8 +317,7 @@ class _PreviewPaneState extends ConsumerState<PreviewPane> {
                                           style: const TextStyle(
                                             color: Colors.white,
                                             fontSize: 10,
-                                            fontWeight:
-                                                FontWeight.w700,
+                                            fontWeight: FontWeight.w700,
                                           ),
                                         ),
                                       ],
@@ -373,25 +359,21 @@ class _PreviewPaneState extends ConsumerState<PreviewPane> {
                     ),
                     // YouTube-style controls — videos only, and only when
                     // no canvas tool (crop/text) owns the preview gestures.
-                    if (!state.isGif &&
-                        !cropActive &&
-                        !textActive)
+                    if (!state.isGif && !cropActive && !textActive)
                       Positioned.fill(
                         child: ValueListenableBuilder<int>(
                           valueListenable: widget.positionMs,
-                          builder: (_, pos, _) =>
-                              VideoControlsOverlay(
-                                controller: widget.previewCtrl,
-                                positionMs: pos,
-                                durationMs:
-                                    state.sourceDurationMs,
-                                onSeek: (ms) {
-                                  widget.previewCtrl.seekTo(ms);
-                                  widget.positionMs.value = ms;
-                                },
-                                onVisibleChanged: (v) =>
-                                    widget.controlsVisible.value = v,
-                              ),
+                          builder: (_, pos, _) => VideoControlsOverlay(
+                            controller: widget.previewCtrl,
+                            positionMs: pos,
+                            durationMs: state.sourceDurationMs,
+                            onSeek: (ms) {
+                              widget.previewCtrl.seekTo(ms);
+                              widget.positionMs.value = ms;
+                            },
+                            onVisibleChanged: (v) =>
+                                widget.controlsVisible.value = v,
+                          ),
                         ),
                       ),
                   ],
@@ -432,8 +414,7 @@ class _PreviewPaneState extends ConsumerState<PreviewPane> {
                 // small frames center above the dock; oversized
                 // ones start under the glass but pan up until
                 // the bottom edge clears it.
-                height: math.max(
-                    renderH + dockH, constraints.maxHeight),
+                height: math.max(renderH + dockH, constraints.maxHeight),
                 child: Padding(
                   padding: EdgeInsets.only(bottom: dockH),
                   child: Center(child: preview),
@@ -449,9 +430,7 @@ class _PreviewPaneState extends ConsumerState<PreviewPane> {
                 return;
               }
               final current = _zoom ?? fitScale;
-              final next = snapZoom(
-                current - event.scrollDelta.dy * 0.0015,
-              );
+              final next = snapZoom(current - event.scrollDelta.dy * 0.0015);
               _setZoom(next);
             },
             onPointerDown: (event) {
@@ -475,9 +454,7 @@ class _PreviewPaneState extends ConsumerState<PreviewPane> {
                   startZoom != null) {
                 final pts = _zoomPointers.values.toList();
                 final dist = (pts[0] - pts[1]).distance;
-                final next = snapZoom(
-                  startZoom * dist / startDist,
-                );
+                final next = snapZoom(startZoom * dist / startDist);
                 _setZoom(next);
               }
             },
@@ -505,17 +482,13 @@ class _PreviewPaneState extends ConsumerState<PreviewPane> {
                   left: 8,
                   child: CompareButton(
                     active: _comparing,
-                    onHoldChanged: (v) =>
-                        setState(() => _comparing = v),
+                    onHoldChanged: (v) => setState(() => _comparing = v),
                   ),
                 ),
               Positioned(
                 top: 8,
                 right: 8,
-                child: ZoomControl(
-                  zoom: _zoom,
-                  onChanged: _setZoom,
-                ),
+                child: ZoomControl(zoom: _zoom, onChanged: _setZoom),
               ),
             ],
           );

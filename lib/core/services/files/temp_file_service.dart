@@ -1,4 +1,6 @@
+import 'dart:ffi';
 import 'dart:io';
+import 'package:ffi/ffi.dart';
 import 'package:image/image.dart' as img;
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
@@ -46,6 +48,33 @@ class TempFileService {
   /// Returns a unique output path under a job dir.
   Future<String> tempOutputPath(String jobDir, String ext) async {
     return p.join(jobDir, 'output.$ext');
+  }
+
+  /// Space available to the current user on the volume holding this job.
+  static int? availableWindowsBytes(String jobDir) {
+    if (!Platform.isWindows) return null;
+    final query = DynamicLibrary.open('kernel32.dll')
+        .lookupFunction<
+          Int32 Function(
+            Pointer<Utf16>,
+            Pointer<Uint64>,
+            Pointer<Uint64>,
+            Pointer<Uint64>,
+          ),
+          int Function(
+            Pointer<Utf16>,
+            Pointer<Uint64>,
+            Pointer<Uint64>,
+            Pointer<Uint64>,
+          )
+        >('GetDiskFreeSpaceExW');
+    return using((arena) {
+      final available = arena<Uint64>();
+      final path = jobDir.toNativeUtf16(allocator: arena);
+      return query(path, available, nullptr, nullptr) == 0
+          ? null
+          : available.value;
+    });
   }
 
   /// Decodes [frames] and re-writes them as BMP into [jobDir] (sequential

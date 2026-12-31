@@ -1453,4 +1453,90 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get upscaleEncoderUnavailable => '此设备不支持所选编码器。';
+
+  @override
+  String get studioEnhanceVideo => '增强视频';
+
+  @override
+  String get studioEnhanceVideoAi => '增强视频（AI）';
+
+  @override
+  String get studioEnhanceUseCpu => '使用 CPU 而不是 GPU';
+
+  @override
+  String get studioEnhanceOriginalSize => '原始尺寸';
+
+  @override
+  String get studioEnhanceHint => '应用、导出或制作 GIF 需要更长时间。选择“应用”以在视频预览中查看增强效果。';
+
+  @override
+  String studioEnhanceOutputSize(int width, int height) {
+    return '输出：$width × $height 像素';
+  }
+
+  @override
+  String get studioEnhanceApplied => '已对该视频应用 AI 增强。';
+
+  @override
+  String get studioEnhanceUnavailable => '此设备无法使用 AI 视频增强。';
+
+  @override
+  String get studioEnhanceTimingUnsupported => 'AI 增强无法使用此视频的帧时间戳。';
+
+  @override
+  String get studioEnhanceContainerUnsupported => 'AI 增强无法打开此视频容器。';
+
+  @override
+  String get studioEnhanceCodecUnsupported => '自带的解码器无法打开此视频编码格式。';
+
+  @override
+  String get studioEnhancePixelAspectUnsupported => 'AI 增强无法使用此视频的像素宽高比。';
+
+  @override
+  String get studioEnhanceVideoFormatUnsupported => 'AI 增强无法对这种视频格式进行规范化处理。';
+
+  @override
+  String get studioEnhanceVideoTrackUnsupported => 'AI 增强无法匹配预览中所选的轨道。';
+
+  @override
+  String get studioEnhanceReadFailed => 'AI 增强无法解码此视频。请重新打开文件或重新导出。';
+
+  @override
+  String get studioEnhanceInputLimit =>
+      '请检查视频与编辑内容。AI 增强支持处理最多保留 10 分钟的视频，且不能含有文字或平滑循环。';
+
+  @override
+  String get studioEnhanceAudio => 'AI 增强无法准备或验证输出音频。';
+
+  @override
+  String get studioEnhanceGpuRequired => '此视频需要经过验证的 GPU 才能进行 AI 增强。';
+
+  @override
+  String get studioEnhanceGpu => '正在增强视频（GPU）';
+
+  @override
+  String get studioEnhanceStorage => '视频增强所需的临时存储空间不足。';
+
+  @override
+  String get studioEnhanceFailed => '视频增强失败。';
+
+  @override
+  String get studioEnhanceTrimLimit => '请修剪或剪去部分视频，使保留时长不超过 10 分钟，再使用 AI 增强。';
+
+  @override
+  String get studioEnhanceReencodingAudio => '正在重新编码音频';
+
+  @override
+  String studioEnhanceAudioStream(int index) {
+    return '音频流 $index';
+  }
+
+  @override
+  String get studioEnhanceSdr => '输出已转换为 BT.709 SDR';
+
+  @override
+  String get studioEnhancePreparing => '正在准备视频';
+
+  @override
+  String get studioEnhanceCpu => '正在增强视频（CPU）';
 }

@@ -18,13 +18,13 @@ const features = [
   { ico: '✂️', hue: '35', title: 'Crop', desc: 'Trim GIF content by region with a live preview.' },
   { ico: '🔤', hue: '160', title: 'Text Overlay', desc: 'Add custom text with font and position control.' },
   { ico: '⚡', hue: '265', wide: true, title: 'Optimize', desc: 'Shrink file size via palette quantization and inter-frame transparency. Live progress, tuned for large video.' },
-  { ico: '🗜️', hue: '155', title: 'Upscale Images', desc: 'Increase image resolution while maintaining quality.' },
+  { ico: '🗜️', hue: '155', title: 'Upscale Media', desc: 'Increase media resolution while maintaining quality.' },
   { ico: '🌀', hue: '200', title: 'Effects', desc: 'Speed adjustment and frame reversal in one tap.' },
   { ico: '🎞️', hue: '230', title: 'To WebM', desc: 'Convert any video or GIF to WebM.' },
   { ico: '🕓', hue: '330', wide: true, title: 'Recent Exports', desc: 'Live previews, progress tracking with cancel, and an export history.' },
 ];
 
-const ticker = ['Video Studio', 'Images → GIF', 'Screen Record', 'Resize', 'Crop', 'Text Overlay', 'Optimize', 'Upscale Images', 'Effects', 'To WebM', 'Recent Exports'];
+const ticker = ['Video Studio', 'Images → GIF', 'Screen Record', 'Resize', 'Crop', 'Text Overlay', 'Optimize', 'Upscale Media', 'Effects', 'To WebM', 'Recent Exports'];
 
 const HEADLINE_A = ['GIF', 'magic,'];
 const HEADLINE_B = ['wrapped', 'in', 'liquid', 'glass.'];

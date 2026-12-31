@@ -1,5 +1,7 @@
 import 'dart:io' show Platform;
 
+import 'video_enhancement_audio_copy.dart' show AudioCopySpan;
+
 /// A span (absolute source ms) marked for removal from the output. start < end.
 typedef CutSegment = ({int startMs, int endMs});
 
@@ -495,6 +497,7 @@ abstract final class FfmpegCommand {
     int? cropH,
     int? scaleW,
     int? scaleH,
+    bool enhanceSpline = false,
     double speedFactor = 1.0,
     String? encoder, // h264 candidate; required unless webm is true
     bool hasAudio = false,
@@ -562,16 +565,19 @@ abstract final class FfmpegCommand {
 
     if (rotation != null) vf.add(rotation);
 
+    if (enhanceSpline) vf.add(_lightSharpen);
+    final scaler = enhanceSpline ? 'spline' : 'lanczos';
     if (scaleW != null) {
       final w = (scaleW ~/ 2) * 2;
       if (scaleH != null) {
         final h = (scaleH ~/ 2) * 2;
-        vf.add('scale=$w:$h:flags=lanczos');
+        vf.add('scale=$w:$h:flags=$scaler');
       } else {
-        vf.add('scale=$w:-2:flags=lanczos');
+        vf.add('scale=$w:-2:flags=$scaler');
       }
     } else {
-      vf.add('scale=trunc(iw/2)*2:trunc(ih/2)*2');
+      final flags = enhanceSpline ? ':flags=spline' : '';
+      vf.add('scale=trunc(iw/2)*2:trunc(ih/2)*2$flags');
     }
 
     final speedChanged = (speedFactor - 1.0).abs() > 0.001;
@@ -683,6 +689,333 @@ abstract final class FfmpegCommand {
     required String outputPath,
   }) => ['-y', '-i', inputPath, '-c', 'copy', outputPath];
 
+  static const _lightSharpen = 'unsharp=5:5:0.25:5:5:0';
+
+  /// Retains the input timestamps until they can be aligned to the video
+  /// clock. Timestamp discontinuities become silence in the normalized PCM.
+  static List<String> enhancementSourceAudio({
+    required String inputPath,
+    required String outputPath,
+    required int streamIndex,
+    required int channels,
+    required int originTicks,
+    required int timeBaseNumerator,
+    required int timeBaseDenominator,
+    required int endSample,
+    int startSample = 0,
+    bool stagedInputs = false,
+  }) {
+    final origin =
+        originTicks * timeBaseNumerator / timeBaseDenominator +
+        startSample / 48000;
+    final sampleCount = endSample - startSample;
+    final end = sampleCount / 48000;
+    // Decode from the nearest seek point with time for codec preroll and the
+    // last audio packet. Cut against the original audio timestamps.
+    final seek = origin - 1;
+    final endWithPreroll = end + 1.1;
+    final chain =
+        'asetpts=PTS-round(($originTicks*$timeBaseNumerator/'
+        '$timeBaseDenominator+$startSample/48000)/TB),'
+        'atrim=start=0:end=${end.toStringAsFixed(9)},'
+        'aresample=48000:async=1:min_hard_comp=0.0000208333333333333:first_pts=0,'
+        'atrim=end_sample=$sampleCount';
+    return [
+      if (stagedInputs) '-gm-staged-inputs',
+      '-y',
+      '-nostdin',
+      '-xerror',
+      '-copyts',
+      '-seek_timestamp',
+      '1',
+      '-ss',
+      seek.toStringAsFixed(9),
+      '-noaccurate_seek',
+      '-t',
+      endWithPreroll.toStringAsFixed(9),
+      '-i',
+      inputPath,
+      '-map',
+      '0:$streamIndex',
+      '-af',
+      chain,
+      '-c:a',
+      'pcm_s16le',
+      '-ac',
+      '$channels',
+      '-f',
+      's16le',
+      outputPath,
+    ];
+  }
+
+  static List<String> enhancementAudioManifest({
+    required String inputPath,
+    required String outputPath,
+    required String stream,
+    required int limitSamples,
+  }) => [
+    '-gm-staged-inputs',
+    '-y',
+    '-nostdin',
+    '-xerror',
+    '-copyts',
+    '-i',
+    inputPath,
+    '-map',
+    '0:$stream',
+    '-copyinkf',
+    '-c:a',
+    'copy',
+    '-avoid_negative_ts',
+    'disabled',
+    '-t',
+    (limitSamples / 48000).toStringAsFixed(9),
+    '-fs',
+    '16777216',
+    '-f',
+    'framehash',
+    outputPath,
+  ];
+
+  static List<String> remuxEnhancementAudio({
+    required String videoPath,
+    required String audioPath,
+    required String outputPath,
+    required bool webm,
+    required int sampleCount,
+    int? copyStreamIndex,
+    List<AudioCopySpan>? copySpans,
+    int? channels,
+    int speedNumerator = 1,
+    int speedDenominator = 1,
+    double volume = 1,
+    bool stagedInputs = true,
+  }) => [
+    if (stagedInputs) '-gm-staged-inputs',
+    '-y',
+    '-nostdin',
+    '-xerror',
+    if (copyStreamIndex != null) '-copyts',
+    '-i',
+    videoPath,
+    if (copyStreamIndex == null) ...[
+      '-f',
+      's16le',
+      '-ar',
+      '48000',
+      '-ac',
+      '$channels',
+    ] else ...[
+      '-t',
+      ((copySpans?.last.end ?? sampleCount) / 48000).toStringAsFixed(9),
+    ],
+    '-i',
+    audioPath,
+    '-map',
+    '0:v:0',
+    '-map',
+    '1:${copyStreamIndex ?? 'a:0'}',
+    '-c:v',
+    'copy',
+    if (copyStreamIndex == null)
+      ..._enhancementAudioEncode(
+        webm,
+        sampleCount,
+        speedNumerator,
+        speedDenominator,
+        volume,
+      )
+    else ...[
+      '-c:a',
+      'copy',
+      if (copySpans != null &&
+          (copySpans.length > 1 || copySpans.first.start != 0)) ...[
+        '-bsf:a',
+        _copyEnhancementPackets(copySpans),
+      ],
+      '-avoid_negative_ts',
+      'disabled',
+    ],
+    '-map_metadata',
+    '-1',
+    '-map_chapters',
+    '-1',
+    outputPath,
+  ];
+
+  static String _copyEnhancementPackets(List<AudioCopySpan> spans) {
+    // Packet boundaries have already passed integer sample checks. Compare at
+    // half-sample offsets to tolerate rounding in FFmpeg's expression VM.
+    final retained = [
+      for (final span in spans)
+        'between(pts*tb*48000,${span.start - .5},${span.end - .5})',
+    ].join('+');
+    var shift = 0;
+    final offsets = <String>[];
+    for (final span in spans) {
+      final nextShift = span.start - span.outputStart;
+      offsets.add('${nextShift - shift}*gte(TS*TB*48000,${span.start - .5})');
+      shift = nextShift;
+    }
+    // Amount zero copies packet payload unchanged. Rebase only timestamps.
+    return "noise=amount=0:drop='not($retained)',"
+        "setts=ts='TS-(${offsets.join('+')})/(48000*TB)'";
+  }
+
+  static List<String> _enhancementAudioEncode(
+    bool webm,
+    int sampleCount,
+    int speedNumerator,
+    int speedDenominator,
+    double volume,
+  ) {
+    final speed = speedNumerator / speedDenominator;
+    return [
+      '-af',
+      [
+        if (volume != 1) 'volume=$volume',
+        if (speedNumerator != speedDenominator) ...[
+          // Short clips can be smaller than atempo's analysis window.
+          'apad=pad_len=${(4096 * speed.clamp(1.0, 10.0)).ceil()}',
+          _atempoChain(speed, digits: 12),
+        ],
+        'apad=whole_len=$sampleCount',
+        'atrim=end_sample=$sampleCount',
+        'asetpts=N/SR/TB',
+      ].join(','),
+      '-c:a',
+      webm ? 'libopus' : 'aac',
+      '-b:a',
+      webm ? '128k' : '160k',
+    ];
+  }
+
+  /// Feeds a single RGB stream and optionally the joined, pre-speed PCM
+  /// track. Frame index is the output clock; the rawvideo header rate supplies
+  /// the last frame's duration as well as the inter-frame period.
+  static List<String> streamVideoEnhancement({
+    required String outputPath,
+    required int width,
+    required int height,
+    required int frameRateNumerator,
+    required int frameRateDenominator,
+    int? replayFps,
+    int speedNumerator = 1,
+    int speedDenominator = 1,
+    bool webm = false,
+    String? audioPath,
+    int? audioChannels,
+    int? audioSampleCount,
+    double volume = 1.0,
+    bool tagBt709 = false,
+  }) {
+    final replay = replayFps != null;
+    final rateNum = replayFps ?? frameRateNumerator * speedNumerator;
+    final rateDen = replay ? 1 : frameRateDenominator * speedDenominator;
+    final divisor = rateNum.gcd(rateDen);
+    final timeBase = '${rateDen ~/ divisor}/${rateNum ~/ divisor}';
+    final sourceDivisor = frameRateNumerator.gcd(frameRateDenominator);
+    final inputRate = replay
+        ? '${frameRateNumerator ~/ sourceDivisor}/'
+              '${frameRateDenominator ~/ sourceDivisor}'
+        : '${rateNum ~/ divisor}/${rateDen ~/ divisor}';
+    final filters = [
+      if (replay) 'fps=$replayFps',
+      'settb=expr=$timeBase',
+      'setpts=N',
+      'setsar=1',
+      if (tagBt709 && !replay) 'scale=out_color_matrix=bt709',
+    ];
+    final audible = !replay && audioPath != null;
+    // libx264 requires even dimensions for 4:2:0. Keep odd Original Size
+    // exports at their actual geometry using its 4:4:4 profile.
+    final pixelFormat = !webm && (width.isOdd || height.isOdd)
+        ? 'yuv444p'
+        : 'yuv420p';
+    return [
+      '-y',
+      '-nostdin',
+      '-xerror',
+      '-filter_threads',
+      '1',
+      '-thread_queue_size',
+      '1',
+      '-f',
+      'rawvideo',
+      '-pixel_format',
+      'rgb24',
+      '-video_size',
+      '${width}x$height',
+      '-framerate',
+      inputRate,
+      '-i',
+      'pipe:0',
+      if (audible) ...[
+        '-f',
+        's16le',
+        '-ar',
+        '48000',
+        '-ac',
+        '$audioChannels',
+        '-i',
+        audioPath,
+      ],
+      '-map',
+      '0:v:0',
+      '-vf',
+      filters.join(','),
+      if (replay) ...[
+        '-c:v',
+        'png',
+        '-pix_fmt',
+        'rgb24',
+        '-threads',
+        '1',
+      ] else if (webm)
+        ..._webmEncoderArgs(crf: 32, cpuUsed: 4, av1: false, threads: 4)
+      else ...[
+        ..._encoderArgs('libx264'),
+        '-threads',
+        '4',
+      ],
+      if (!replay) ...['-pix_fmt', pixelFormat],
+      if (tagBt709 && !replay) ...[
+        '-colorspace',
+        'bt709',
+        '-color_primaries',
+        'bt709',
+        '-color_trc',
+        'bt709',
+        '-color_range',
+        'tv',
+      ],
+      if (audible) ...[
+        '-map',
+        '1:a:0',
+        ..._enhancementAudioEncode(
+          webm,
+          audioSampleCount!,
+          speedNumerator,
+          speedDenominator,
+          volume,
+        ),
+      ] else
+        '-an',
+      '-fps_mode',
+      'passthrough',
+      '-enc_time_base:v',
+      timeBase,
+      if (replay || !webm) ...[
+        '-video_track_timescale',
+        '${rateNum ~/ divisor}',
+      ],
+      '-progress',
+      'pipe:1',
+      outputPath,
+    ];
+  }
+
   /// Bakes the video layers (crop · resize · speed · trim · cut) into a GIF in
   /// two passes sharing one filter chain: the palette pass writes palettegen's
   /// output to [palettePath], the render pass maps frames through it. Two
@@ -700,8 +1033,10 @@ abstract final class FfmpegCommand {
     int? cropW,
     int? cropH,
     int? scaleW,
+    bool enhanceSpline = false,
     double speedFactor = 1.0,
     int fps = 15,
+    bool alreadySampled = false,
     int? startMs,
     int? durationMs,
     List<CutSegment>? keepRanges,
@@ -724,7 +1059,8 @@ abstract final class FfmpegCommand {
       pre.add('crop=$cropW:$cropH:$cropX:$cropY$exact');
     }
     if (rotation != null) pre.add(rotation);
-    pre.add('fps=$fps');
+    if (enhanceSpline) pre.add(_lightSharpen);
+    if (!alreadySampled) pre.add('fps=$fps');
     // -2, not -1, and an even width: keeps both scaled dimensions divisible
     // by 2 (same idiom screenCapture already uses). GIF itself is happy with
     // odd dimensions, but swscale's SIMD kernels are the part of this chain
@@ -732,12 +1068,13 @@ abstract final class FfmpegCommand {
     // that class of bug lives. Costs at most one pixel of output.
     if (scaleW != null) {
       final evenWidth = (scaleW ~/ 2) * 2;
-      pre.add('scale=${evenWidth < 1 ? 1 : evenWidth}:-2:flags=lanczos');
+      final scaler = enhanceSpline ? 'spline' : 'lanczos';
+      pre.add('scale=${evenWidth < 1 ? 1 : evenWidth}:-2:flags=$scaler');
     }
     if ((speedFactor - 1.0).abs() > 0.001) {
       pre.add('setpts=${(1.0 / speedFactor).toStringAsFixed(6)}*PTS');
     }
-    final chain = pre.join(',');
+    final chain = pre.isEmpty ? 'null' : pre.join(',');
 
     final inputOpts = <String>[];
     if (!hasCut && startMs != null && startMs > 0) {
@@ -927,7 +1264,7 @@ abstract final class FfmpegCommand {
     return args;
   }
 
-  static String _atempoChain(double factor) {
+  static String _atempoChain(double factor, {int digits = 4}) {
     final filters = <String>[];
     var f = factor;
     while (f > 2.0) {
@@ -938,7 +1275,7 @@ abstract final class FfmpegCommand {
       filters.add('atempo=0.5');
       f /= 0.5;
     }
-    filters.add('atempo=${f.toStringAsFixed(4)}');
+    filters.add('atempo=${f.toStringAsFixed(digits)}');
     return filters.join(',');
   }
 

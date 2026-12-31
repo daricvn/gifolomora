@@ -1,13 +1,12 @@
-import 'dart:ffi';
 import 'dart:io';
 import 'dart:isolate';
 import 'dart:typed_data';
 
-import 'package:ffi/ffi.dart';
 import 'package:flutter/services.dart' show MethodChannel;
 import 'package:image/image.dart' as img;
 
 import '../../../features/upscale_image/model/upscale_models.dart';
+import '../files/temp_file_service.dart';
 
 /// Limits applied before allocating decoded pixels. Scratch estimates include
 /// source, destination, and (for model runs) the native 4x image.
@@ -201,34 +200,8 @@ abstract final class UpscaleInspector {
       ).invokeMethod<int>('availableBytes', {'path': directory});
     }
     if (!Platform.isWindows) return null;
-    final query = DynamicLibrary.open('kernel32.dll')
-        .lookupFunction<
-          Int32 Function(
-            Pointer<Utf16>,
-            Pointer<Uint64>,
-            Pointer<Uint64>,
-            Pointer<Uint64>,
-          ),
-          int Function(
-            Pointer<Utf16>,
-            Pointer<Uint64>,
-            Pointer<Uint64>,
-            Pointer<Uint64>,
-          )
-        >('GetDiskFreeSpaceExW');
-    return using((arena) {
-      final free = arena<Uint64>();
-      if (query(
-            directory.toNativeUtf16(allocator: arena),
-            free,
-            nullptr,
-            nullptr,
-          ) ==
-          0) {
-        throw UpscaleProblem.access;
-      }
-      return free.value;
-    });
+    return TempFileService.availableWindowsBytes(directory) ??
+        (throw UpscaleProblem.access);
   }
 
   static String? _format(List<int> b) {

@@ -12,7 +12,7 @@ import 'ffmpeg_progress.dart';
 import 'gm_shim_ffi.dart';
 import 'gm_worker.dart';
 
-class FfmpegDllBackend implements FfmpegBackend {
+class FfmpegDllBackend implements FfmpegBackend, FfmpegStreamingBackend {
   /// Direct in-process binding retained for legacy tests and diagnostics.
   FfmpegDllBackend({required this.dllPath, FfmpegJobPool? pool})
     : _pool = pool ?? FfmpegJobPool(),
@@ -63,6 +63,55 @@ class FfmpegDllBackend implements FfmpegBackend {
     void Function(FfmpegProgress)? onProgress,
     int? totalFrames,
     int? totalMs,
+  }) => _run(
+    args,
+    outputPath,
+    onProgress: onProgress,
+    totalFrames: totalFrames,
+    totalMs: totalMs,
+  );
+
+  @override
+  Future<Result<File, FfmpegError>> runStreaming(
+    List<String> args,
+    String outputPath, {
+    required int frameBytes,
+    required int frameCount,
+    required FfmpegFrameProducer produce,
+    void Function()? onWorkerExit,
+    void Function(FfmpegProgress)? onProgress,
+    int? totalMs,
+  }) async {
+    final worker = _worker;
+    if (worker == null) {
+      return const Err(
+        FfmpegError(message: 'Raw frame streaming requires a Windows worker.'),
+      );
+    }
+    return _run(
+      args,
+      outputPath,
+      onProgress: onProgress,
+      totalFrames: frameCount,
+      totalMs: totalMs,
+      execute: (sessionId, argv) => worker.executeStreaming(
+        sessionId,
+        argv,
+        frameBytes: frameBytes,
+        frameCount: frameCount,
+        produce: produce,
+        onWorkerExit: onWorkerExit,
+      ),
+    );
+  }
+
+  Future<Result<File, FfmpegError>> _run(
+    List<String> args,
+    String outputPath, {
+    void Function(FfmpegProgress)? onProgress,
+    int? totalFrames,
+    int? totalMs,
+    Future<GmExecResult> Function(int, List<String>)? execute,
   }) async {
     if (_disposed || _cancelInFlight != null) {
       return const Err(FfmpegError.cancelled());
@@ -139,7 +188,8 @@ class FfmpegDllBackend implements FfmpegBackend {
           return Future.value(const GmExecResult(gmCancelledExitCode, ''));
         }
         _activeSessions.add(sessionId);
-        return _worker?.execute(sessionId, argv) ??
+        return execute?.call(sessionId, argv) ??
+            _worker?.execute(sessionId, argv) ??
             _shim!.execute(sessionId, argv);
       });
 
@@ -219,6 +269,9 @@ class FfmpegDllBackend implements FfmpegBackend {
         _tag,
         'session $sessionId failed (rc=${result.rc})\n${result.logs}',
       );
+      if (execute != null && canDeleteOutput) {
+        await _deletePartialOutput(outputFile);
+      }
       return Err(
         FfmpegError(
           message: 'FFmpeg exited with code ${result.rc}',
@@ -226,6 +279,12 @@ class FfmpegDllBackend implements FfmpegBackend {
           stderr: result.logs,
         ),
       );
+    } on GmFrameProducerFailure catch (failure) {
+      if (canDeleteOutput) await _deletePartialOutput(outputFile);
+      if (_cancelRequested.contains(sessionId)) {
+        return const Err(FfmpegError.cancelled());
+      }
+      Error.throwWithStackTrace(failure.error, failure.stackTrace);
     } catch (e, st) {
       Log.e(_tag, 'session $sessionId: backend transport failed', e, st);
       if (canDeleteOutput) await _deletePartialOutput(outputFile);

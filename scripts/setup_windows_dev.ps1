@@ -42,6 +42,15 @@ $required = @(
     'libpcre2-8-0.dll', 'libiconv-2.dll'
 )
 
+$manifestPath = Join-Path $src 'ffmpeg-build.json'
+if (Test-Path -LiteralPath $manifestPath) {
+    $manifest = Get-Content -LiteralPath $manifestPath -Raw | ConvertFrom-Json
+    $required = @($manifest.Libraries.PSObject.Properties.Name)
+    if ('gm_shim.dll' -notin $required -or ($required -notmatch '^[A-Za-z0-9_.+-]+\.dll$')) {
+        throw 'Invalid FFmpeg build manifest library list'
+    }
+}
+
 $missing = $required | Where-Object { -not (Test-Path (Join-Path $src $_)) }
 if ($missing.Count -gt 0) {
     Write-Error "Missing from $src : $($missing -join ', '). See PLAN.md §6 for the file list and scripts/build_ffmpeg_shim.ps1 for building gm_shim.dll."

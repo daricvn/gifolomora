@@ -1461,4 +1461,94 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get upscaleEncoderUnavailable => '選択したエンコーダーはこのデバイスで利用できません。';
+
+  @override
+  String get studioEnhanceVideo => '動画を高画質化';
+
+  @override
+  String get studioEnhanceVideoAi => '動画を高画質化（AI）';
+
+  @override
+  String get studioEnhanceUseCpu => 'GPU の代わりに CPU を使用';
+
+  @override
+  String get studioEnhanceOriginalSize => '元のサイズ';
+
+  @override
+  String get studioEnhanceHint =>
+      '適用、書き出し、GIF 作成には時間がかかります。動画プレビューで高画質化を確認するには「適用」を選択してください。';
+
+  @override
+  String studioEnhanceOutputSize(int width, int height) {
+    return '出力: $width × $height px';
+  }
+
+  @override
+  String get studioEnhanceApplied => 'この動画にAI高画質化を適用しました。';
+
+  @override
+  String get studioEnhanceUnavailable => 'このデバイスではAI動画高画質化を利用できません。';
+
+  @override
+  String get studioEnhanceTimingUnsupported => 'AI補正で動画のフレーム時刻を使用できませんでした。';
+
+  @override
+  String get studioEnhanceContainerUnsupported => 'AI補正でこの動画コンテナを開けませんでした。';
+
+  @override
+  String get studioEnhanceCodecUnsupported => '同梱のデコーダーでこの動画コーデックを開けませんでした。';
+
+  @override
+  String get studioEnhancePixelAspectUnsupported =>
+      'AI補正でこの動画のピクセル縦横比を使用できませんでした。';
+
+  @override
+  String get studioEnhanceVideoFormatUnsupported => 'AI補正でこの動画形式を正規化できませんでした。';
+
+  @override
+  String get studioEnhanceVideoTrackUnsupported =>
+      'AI補正でプレビューで選択したトラックを特定できませんでした。';
+
+  @override
+  String get studioEnhanceReadFailed =>
+      'AI補正で動画をデコードできませんでした。ファイルを開き直すか、書き出し直してください。';
+
+  @override
+  String get studioEnhanceInputLimit =>
+      '動画と編集内容を確認してください。AI補正で処理できるのは、テキストやスムーズループを含まない、残した部分が10分以内の動画です。';
+
+  @override
+  String get studioEnhanceAudio => 'AI補正で出力音声を準備または確認できませんでした。';
+
+  @override
+  String get studioEnhanceGpuRequired => 'この動画のAI高画質化には検証済みGPUが必要です。';
+
+  @override
+  String get studioEnhanceGpu => '動画を高画質化中（GPU）';
+
+  @override
+  String get studioEnhanceStorage => '動画の高画質化に必要な一時ストレージが不足しています。';
+
+  @override
+  String get studioEnhanceFailed => '動画の高画質化に失敗しました。';
+
+  @override
+  String get studioEnhanceTrimLimit => 'AI補正を行うには、トリミングやカットで残す動画を10分以内にしてください。';
+
+  @override
+  String get studioEnhanceReencodingAudio => '音声を再エンコード中';
+
+  @override
+  String studioEnhanceAudioStream(int index) {
+    return '音声ストリーム $index';
+  }
+
+  @override
+  String get studioEnhanceSdr => 'BT.709 SDRに変換して出力';
+
+  @override
+  String get studioEnhancePreparing => '動画を準備中';
+
+  @override
+  String get studioEnhanceCpu => '動画を高画質化中（CPU）';
 }

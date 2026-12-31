@@ -6,6 +6,7 @@ import 'dart:typed_data';
 import 'package:ffi/ffi.dart';
 
 import '../../utils/logger.dart';
+import 'ffmpeg_backend.dart';
 import 'ffmpeg_progress.dart' show MediaInfo;
 import 'gm_shim_ffi.dart';
 
@@ -33,6 +34,70 @@ typedef _SignalNative = Uint32 Function(Pointer<Void>);
 typedef _SignalDart = int Function(Pointer<Void>);
 typedef _CloseNative = Void Function(Pointer<Void>);
 typedef _CloseDart = void Function(Pointer<Void>);
+typedef _WriteFrameNative =
+    Uint32 Function(Pointer<Void>, Pointer<Uint8>, Uint32);
+typedef _WriteFrameDart = int Function(Pointer<Void>, Pointer<Uint8>, int);
+typedef _PollFrameNative = Int32 Function(Pointer<Void>, Pointer<Uint32>);
+typedef _PollFrameDart = int Function(Pointer<Void>, Pointer<Uint32>);
+typedef _StartPullNative =
+    Pointer<Void> Function(
+      Pointer<Uint8>,
+      Uint32,
+      Pointer<Utf16>,
+      Uint32,
+      Pointer<Pointer<Uint8>>,
+      Pointer<Uint32>,
+    );
+typedef _StartPullDart =
+    Pointer<Void> Function(
+      Pointer<Uint8>,
+      int,
+      Pointer<Utf16>,
+      int,
+      Pointer<Pointer<Uint8>>,
+      Pointer<Uint32>,
+    );
+typedef _SubmitPullNative =
+    Uint32 Function(Pointer<Void>, Uint32, Int64, Int64);
+typedef _SubmitPullDart = int Function(Pointer<Void>, int, int, int);
+typedef _PollPullNative =
+    Int32 Function(
+      Pointer<Void>,
+      Pointer<Pointer<Uint8>>,
+      Pointer<Uint32>,
+      Pointer<Uint32>,
+      Pointer<Uint32>,
+    );
+typedef _PollPullDart =
+    int Function(
+      Pointer<Void>,
+      Pointer<Pointer<Uint8>>,
+      Pointer<Uint32>,
+      Pointer<Uint32>,
+      Pointer<Uint32>,
+    );
+
+class _FramePipeFailure implements Exception {
+  const _FramePipeFailure(this.message);
+
+  final String message;
+}
+
+class GmFrameProducerFailure implements Exception {
+  const GmFrameProducerFailure(this.error, this.stackTrace);
+
+  final Object error;
+  final StackTrace stackTrace;
+}
+
+class _FrameInput {
+  const _FrameInput(this.bytes, this.count, this.produce, this.onWorkerExit);
+
+  final int bytes;
+  final int count;
+  final FfmpegFrameProducer produce;
+  final void Function()? onWorkerExit;
+}
 
 class _WorkerProcess {
   _WorkerProcess(this.handle);
@@ -40,6 +105,9 @@ class _WorkerProcess {
   final Pointer<Void> handle;
   Timer? cancelTimer;
   bool forced = false;
+  bool streaming = false;
+  bool exited = false;
+  bool inputFinished = false;
 }
 
 class _Reply {
@@ -89,13 +157,16 @@ class GmWorker {
   /// budget. App exit still closes job handles. Skip the temp wipe in that case.
   static Future<bool> shutdown() async {
     _shuttingDown = true;
+    for (final worker in GmPullWorker._active.toList(growable: false)) {
+      unawaited(worker.close());
+    }
     for (final worker in _active) {
       for (final id in worker._processes.keys) {
         worker.cancel(id);
       }
     }
     final budget = Stopwatch()..start();
-    while (_active.isNotEmpty) {
+    while (_active.isNotEmpty || GmPullWorker._active.isNotEmpty) {
       if (budget.elapsed >= const Duration(seconds: 3)) return false;
       await Future<void>.delayed(const Duration(milliseconds: 20));
     }
@@ -118,9 +189,38 @@ class GmWorker {
   static final _close = _host.lookupFunction<_CloseNative, _CloseDart>(
     'gm_worker_close',
   );
+  static final _writeFrame = _host
+      .lookupFunction<_WriteFrameNative, _WriteFrameDart>(
+        'gm_worker_write_frame',
+      );
+  static final _pollFrame = _host
+      .lookupFunction<_PollFrameNative, _PollFrameDart>('gm_worker_poll_frame');
+  static final _finishInput = _host.lookupFunction<_SignalNative, _SignalDart>(
+    'gm_worker_finish_input',
+  );
 
   Future<GmExecResult> execute(int sessionId, List<String> argv) async {
     final reply = await _run(1, sessionId, argv, sessionId: sessionId);
+    return GmExecResult(reply.rc, reply.text, isolated: true);
+  }
+
+  Future<GmExecResult> executeStreaming(
+    int sessionId,
+    List<String> argv, {
+    required int frameBytes,
+    required int frameCount,
+    required FfmpegFrameProducer produce,
+    void Function()? onWorkerExit,
+  }) async {
+    RangeError.checkValueInInterval(frameBytes, 1, 0xffffffff, 'frameBytes');
+    if (frameCount <= 0) throw ArgumentError.value(frameCount, 'frameCount');
+    final reply = await _run(
+      4,
+      sessionId,
+      argv,
+      sessionId: sessionId,
+      input: _FrameInput(frameBytes, frameCount, produce, onWorkerExit),
+    );
     return GmExecResult(reply.rc, reply.text, isolated: true);
   }
 
@@ -175,6 +275,11 @@ class GmWorker {
       return;
     }
     _cancelledIds.add(id);
+    if (process.exited) return;
+    if (process.streaming) {
+      _abortStream(process);
+      return;
+    }
     if (process.cancelTimer != null) return;
     final error = _cancel(process.handle);
     if (error != 0) Log.e(_tag, 'Could not cancel worker $id (Win32 $error)');
@@ -187,11 +292,116 @@ class GmWorker {
     });
   }
 
+  void _abortStream(_WorkerProcess process) {
+    if (process.exited || process.forced) return;
+    final error = _terminate(process.handle);
+    process.forced = error == 0;
+    if (error != 0) Log.e(_tag, 'Could not abort frame stream (Win32 $error)');
+  }
+
+  Future<void> _sendFrame(_WorkerProcess process, Uint8List frame) async {
+    final buffer = calloc<Uint8>(frame.length);
+    final error = calloc<Uint32>();
+    try {
+      buffer.asTypedList(frame.length).setAll(0, frame);
+      final submit = _writeFrame(process.handle, buffer, frame.length);
+      if (submit != 0) {
+        throw _FramePipeFailure('Could not submit raw frame (Win32 $submit).');
+      }
+      while (true) {
+        final status = _pollFrame(process.handle, error);
+        if (status > 0) return;
+        if (status < 0) {
+          throw _FramePipeFailure(
+            'Could not write raw frame (Win32 ${error.value}).',
+          );
+        }
+        await Future<void>.delayed(const Duration(milliseconds: 2));
+      }
+    } finally {
+      calloc.free(buffer);
+      calloc.free(error);
+    }
+  }
+
+  Future<Object?> _produceFrames(
+    _WorkerProcess process,
+    _FrameInput input,
+  ) async {
+    var frames = 0;
+    var acceptingFrames = true;
+    Future<void>? writing;
+    Future<void> write(Uint8List frame) async {
+      if (process.exited || process.forced) {
+        throw const _FramePipeFailure('FFmpeg frame stream ended early.');
+      }
+      if (!acceptingFrames ||
+          writing != null ||
+          frames >= input.count ||
+          frame.length != input.bytes) {
+        throw StateError(
+          'Invalid frame count, size, or concurrent frame write.',
+        );
+      }
+      writing = _sendFrame(process, frame);
+      try {
+        await writing;
+        frames++;
+      } finally {
+        writing = null;
+      }
+    }
+
+    try {
+      if (process.exited || process.forced) {
+        throw const _FramePipeFailure('FFmpeg frame stream ended at startup.');
+      }
+      await input.produce(write);
+      if (writing != null || frames != input.count) {
+        throw StateError(
+          'Frame producer sent $frames of ${input.count} frames.',
+        );
+      }
+      if (process.exited || process.forced) {
+        throw const _FramePipeFailure('FFmpeg frame stream ended before EOF.');
+      }
+      final error = _finishInput(process.handle);
+      if (error != 0) {
+        throw _FramePipeFailure(
+          'Could not finish raw frame input (Win32 $error).',
+        );
+      }
+      process.inputFinished = true;
+      return null;
+    } on _FramePipeFailure catch (failure) {
+      // The child may still be publishing an error after closing its input.
+      // Bound the wait so a pipe failure cannot leave cleanup stalled.
+      if (!process.exited && !process.forced) {
+        process.cancelTimer = Timer(
+          const Duration(milliseconds: 900),
+          () => _abortStream(process),
+        );
+      }
+      return failure;
+    } catch (error, stack) {
+      _abortStream(process);
+      return GmFrameProducerFailure(error, stack);
+    } finally {
+      acceptingFrames = false;
+      try {
+        await writing;
+      } on _FramePipeFailure {
+        // The original producer or pipe failure is reported above.
+      }
+    }
+  }
+
   Future<_Reply> _run(
     int operation,
     int id,
     List<String> args, {
     int sessionId = 0,
+    _FrameInput? input,
   }) async {
     if (_shuttingDown) return const _Reply.failure(gmForcedCancelExitCode);
     _pendingIds.add(id);
@@ -209,9 +419,14 @@ class GmWorker {
         final handle = _start(request, bytes.length, winError);
         if (handle == nullptr) {
           final error = winError.value;
-          if (!retried && !_shuttingDown && !_cancelledIds.contains(id) &&
+          if (!retried &&
+              !_shuttingDown &&
+              !_cancelledIds.contains(id) &&
               _isTransientLaunchError(error)) {
-            Log.e(_tag, 'Transient worker launch failure (Win32 $error); retrying once.');
+            Log.e(
+              _tag,
+              'Transient worker launch failure (Win32 $error); retrying once.',
+            );
             retried = true;
             await Future<void>.delayed(const Duration(milliseconds: 60));
             continue;
@@ -221,8 +436,40 @@ class GmWorker {
             'Could not start FFmpeg worker (Win32 $error).',
           );
         }
-        final reply = await _wait(id, _WorkerProcess(handle));
-        if (reply.retryableStartupCrash && !retried && !_shuttingDown &&
+        final process = _WorkerProcess(handle)..streaming = input != null;
+        final production = input == null
+            ? null
+            : Future<Object?>.microtask(() => _produceFrames(process, input));
+        final reply = await _wait(
+          id,
+          process,
+          beforeClose: production,
+          onWorkerExit: input?.onWorkerExit,
+        );
+        final failure = await production;
+        if (input != null) {
+          if (_cancelledIds.contains(id)) {
+            return const _Reply.failure(gmForcedCancelExitCode);
+          }
+          if (reply.rc == 0 && !process.inputFinished && !process.forced) {
+            return const _Reply.failure(
+              gmWorkerErrorExitCode,
+              'FFmpeg worker exited before accepting all video frames.',
+            );
+          }
+          if (failure is GmFrameProducerFailure &&
+              (reply.rc == 0 || reply.rc == gmForcedCancelExitCode)) {
+            throw failure;
+          }
+          if (failure is _FramePipeFailure &&
+              (reply.rc == 0 || reply.rc == gmForcedCancelExitCode)) {
+            return _Reply.failure(gmWorkerErrorExitCode, failure.message);
+          }
+          return reply;
+        }
+        if (reply.retryableStartupCrash &&
+            !retried &&
+            !_shuttingDown &&
             !_cancelledIds.contains(id)) {
           Log.e(_tag, 'Worker startup failed; retrying once: ${reply.text}');
           retried = true;
@@ -239,7 +486,12 @@ class GmWorker {
     }
   }
 
-  Future<_Reply> _wait(int id, _WorkerProcess process) async {
+  Future<_Reply> _wait(
+    int id,
+    _WorkerProcess process, {
+    Future<Object?>? beforeClose,
+    void Function()? onWorkerExit,
+  }) async {
     _active.add(this);
     _processes[id] = process;
     final code = calloc<Uint32>();
@@ -254,6 +506,7 @@ class GmWorker {
           continue;
         }
         if (status < 0) {
+          if (process.streaming) _abortStream(process);
           return _Reply.failure(
             gmWorkerErrorExitCode,
             'Could not read FFmpeg worker result (Win32 ${code.value}).',
@@ -281,13 +534,22 @@ class GmWorker {
       }
     } finally {
       process.cancelTimer?.cancel();
-      _processes.remove(id);
-      if (_processes.isEmpty) _active.remove(this);
-      _close(process.handle);
-      calloc.free(code);
-      calloc.free(ready);
-      calloc.free(response);
-      calloc.free(length);
+      process.exited = true;
+      try {
+        try {
+          if (!process.inputFinished) onWorkerExit?.call();
+        } finally {
+          if (beforeClose != null) await beforeClose;
+        }
+      } finally {
+        _processes.remove(id);
+        if (_processes.isEmpty) _active.remove(this);
+        _close(process.handle);
+        calloc.free(code);
+        calloc.free(ready);
+        calloc.free(response);
+        calloc.free(length);
+      }
     }
   }
 
@@ -319,5 +581,207 @@ class GmWorker {
       offset += string.length;
     }
     return bytes;
+  }
+}
+
+final class GmPullCancelled implements Exception {
+  const GmPullCancelled();
+}
+
+final class GmPullReply {
+  const GmPullReply(this.code, this.payload, this.data);
+
+  final int code;
+  final Uint8List payload;
+
+  /// Borrowed bytes. Consume before submitting another credit or closing.
+  final Uint8List data;
+
+  String get diagnostic => utf8.decode(payload, allowMalformed: true);
+}
+
+/// One credit at a time with a reusable data mapping and a separate control
+/// response. Native submits and polls only signal/query events on this isolate.
+final class GmPullWorker {
+  GmPullWorker._(this._handle, this._data, this.dataCapacity, this._timeout);
+
+  static final Set<GmPullWorker> _active = {};
+  static final _start = GmWorker._host
+      .lookupFunction<_StartPullNative, _StartPullDart>('gm_worker_start_pull');
+  static final _submit = GmWorker._host
+      .lookupFunction<_SubmitPullNative, _SubmitPullDart>(
+        'gm_worker_submit_pull',
+      );
+  static final _poll = GmWorker._host
+      .lookupFunction<_PollPullNative, _PollPullDart>('gm_worker_poll_pull');
+
+  final Pointer<Void> _handle;
+  final Pointer<Uint8> _data;
+  final int dataCapacity;
+  final Duration _timeout;
+  Future<void>? _closing;
+  bool _requesting = false;
+  late final GmPullReply startup;
+
+  /// View remains valid until close. Callers own reads/writes between credits.
+  Uint8List get buffer {
+    if (_closing != null || _requesting) {
+      throw StateError('Worker buffer is unavailable');
+    }
+    return _data.asTypedList(dataCapacity);
+  }
+
+  static Future<GmPullWorker> open({
+    required int operation,
+    required String dllPath,
+    required String inputPath,
+    required Uint8List arguments,
+    required int dataCapacity,
+    bool Function()? cancelled,
+    Duration timeout = const Duration(seconds: 30),
+  }) async {
+    if (GmWorker._shuttingDown || (cancelled?.call() ?? false)) {
+      throw const GmPullCancelled();
+    }
+    final path = utf8.encode(dllPath);
+    final size = 16 + path.length + arguments.length;
+    if ((operation != 5 && operation != 6) ||
+        dataCapacity <= 0 ||
+        dataCapacity > 256 * 1024 * 1024 ||
+        size > 65536 ||
+        inputPath.contains('\u0000')) {
+      throw ArgumentError('Invalid worker startup request');
+    }
+    final worker = using((arena) {
+      final request = arena<Uint8>(size);
+      final bytes = request.asTypedList(size);
+      ByteData.sublistView(bytes)
+        ..setUint32(0, operation, Endian.little)
+        ..setUint32(4, 1, Endian.little)
+        ..setUint32(8, path.length, Endian.little)
+        ..setUint32(12, arguments.length, Endian.little);
+      bytes
+        ..setAll(16, path)
+        ..setAll(16 + path.length, arguments);
+      final data = arena<Pointer<Uint8>>();
+      final error = arena<Uint32>();
+      final handle = _start(
+        request,
+        size,
+        inputPath.toNativeUtf16(allocator: arena),
+        dataCapacity,
+        data,
+        error,
+      );
+      if (handle == nullptr) {
+        throw StateError('Could not start video worker (Win32 ${error.value})');
+      }
+      return GmPullWorker._(handle, data.value, dataCapacity, timeout);
+    });
+    _active.add(worker);
+    try {
+      worker.startup = await worker._wait(cancelled);
+      return worker;
+    } catch (_) {
+      await worker.close();
+      rethrow;
+    }
+  }
+
+  Future<GmPullReply> request(
+    int command, {
+    int first = 0,
+    int second = 0,
+    bool Function()? cancelled,
+  }) async {
+    if (_closing != null) throw const GmPullCancelled();
+    if (_requesting) throw StateError('Concurrent worker credit');
+    final error = _submit(_handle, command, first, second);
+    if (error != 0) {
+      throw StateError('Could not submit video worker credit (Win32 $error)');
+    }
+    _requesting = true;
+    try {
+      return await _wait(cancelled);
+    } finally {
+      _requesting = false;
+    }
+  }
+
+  Future<GmPullReply> _wait(bool Function()? cancelled) async {
+    final response = calloc<Pointer<Uint8>>();
+    final length = calloc<Uint32>();
+    final dataLength = calloc<Uint32>();
+    final error = calloc<Uint32>();
+    final watch = Stopwatch()..start();
+    try {
+      while (true) {
+        if (_closing != null || (cancelled?.call() ?? false)) {
+          await close();
+          throw const GmPullCancelled();
+        }
+        final result = _poll(_handle, response, length, dataLength, error);
+        if (result == 1) {
+          final control = response.value.asTypedList(length.value);
+          return GmPullReply(
+            ByteData.sublistView(control).getInt32(0, Endian.little),
+            Uint8List.fromList(Uint8List.sublistView(control, 4)),
+            _data.asTypedList(dataLength.value),
+          );
+        }
+        if (result < 0) {
+          final code = error.value.toRadixString(16).padLeft(8, '0');
+          throw StateError(
+            result == -2
+                ? 'Video worker exited without a response (Windows exit code 0x$code)'
+                : 'Invalid video worker response (Win32 ${error.value})',
+          );
+        }
+        if (watch.elapsed >= _timeout) {
+          await close();
+          throw TimeoutException('Video worker did not complete its credit');
+        }
+        await Future<void>.delayed(const Duration(milliseconds: 1));
+      }
+    } finally {
+      calloc.free(response);
+      calloc.free(length);
+      calloc.free(dataLength);
+      calloc.free(error);
+    }
+  }
+
+  Future<void> close() => _closing ??= _close();
+
+  Future<void> _close() async {
+    final code = calloc<Uint32>();
+    final response = calloc<Pointer<Uint8>>();
+    final length = calloc<Uint32>();
+    final ready = calloc<Uint32>();
+    try {
+      GmWorker._cancel(_handle);
+      final watch = Stopwatch()..start();
+      var terminated = false;
+      while (GmWorker._poll(_handle, code, response, length, ready) == 0) {
+        if (!terminated && watch.elapsedMilliseconds >= 900) {
+          terminated = true;
+          final error = GmWorker._terminate(_handle);
+          if (error != 0) {
+            Log.e(
+              GmWorker._tag,
+              'Could not terminate video worker (Win32 $error)',
+            );
+          }
+        }
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+      }
+    } finally {
+      GmWorker._close(_handle);
+      _active.remove(this);
+      calloc.free(code);
+      calloc.free(response);
+      calloc.free(length);
+      calloc.free(ready);
+    }
   }
 }

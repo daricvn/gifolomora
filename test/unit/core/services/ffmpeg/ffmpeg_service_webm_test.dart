@@ -115,6 +115,26 @@ void main() {
     });
 
     test(
+      'Spline enhancement encodes same-size video and keeps audio',
+      () async {
+        final backend = FakeFfmpegBackend();
+        final service = FakeFfmpegService(backend);
+        await service.editVideo(
+          input: File('/input.mp4'),
+          enhanceSpline: true,
+          hasAudio: true,
+        );
+        final args = backend.lastRunArgs!;
+        expect(args, isNot(contains('copy')));
+        expect(args, contains('aac'));
+        expect(
+          args[args.indexOf('-vf') + 1],
+          'unsharp=5:5:0.25:5:5:0,scale=trunc(iw/2)*2:trunc(ih/2)*2:flags=spline',
+        );
+      },
+    );
+
+    test(
       'pending rotation disables stream-copy and reaches video filter graph',
       () async {
         final backend = FakeFfmpegBackend();

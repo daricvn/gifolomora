@@ -393,14 +393,14 @@ void main() {
 
       final tagged = await backend.run([
         '-y',
+        '-display_rotation:v:0',
+        '90',
         '-i',
         sourcePath,
         '-map',
         '0',
         '-c',
         'copy',
-        '-metadata:s:v:0',
-        'rotate=90',
         taggedPath,
       ], taggedPath);
       expect(

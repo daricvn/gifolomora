@@ -2,12 +2,16 @@ import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter/rendering.dart' show RenderProxyBox;
 
+import '../../../core/services/providers.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../core/services/upscale/video_enhancement_eligibility.dart';
 import '../../_shared/widgets/option_slider.dart';
 import '../../../l10n/app_localizations.dart';
 import '../controller/video_studio_controller.dart';
+import '../controller/windows_video_enhancement_job.dart';
 import '../view/studio_format.dart';
 import 'action_bar.dart';
 import 'cut_panel.dart';
@@ -41,8 +45,13 @@ class ControlDock extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
+    final enhancement = switch (state.progress) {
+      final VideoEnhancementProgress value => value,
+      _ => null,
+    };
     final bottomInset = MediaQuery.of(context).padding.bottom;
     final processing = state.isProcessing;
+    final previewAudio = state.enhancementAudioStream;
     // Glassy overlay (GlassAppBar-style blur): the dock floats over the
     // preview pane, so an oversized video's bottom edge stays visible,
     // blurred, behind it.
@@ -87,10 +96,55 @@ class ControlDock extends StatelessWidget {
                               toast: toast,
                             ),
                           ),
+                          if (state.enhanceVideo &&
+                              previewAudio?.multiple == true &&
+                              (previewAudio?.index ?? -1) >= 0)
+                            Text(
+                              l10n.studioEnhanceAudioStream(
+                                previewAudio!.index!,
+                              ),
+                              style: const TextStyle(
+                                color: AppColors.textLo,
+                                fontSize: 12,
+                              ),
+                            ),
                           if (state.error != null) ...[
                             const SizedBox(height: 10),
                             ErrorCard(
-                              message: state.error!,
+                              message: [
+                                switch (state.error!) {
+                                  videoEnhancementUnavailableError =>
+                                    l10n.studioEnhanceUnavailable,
+                                  videoEnhancementInputError =>
+                                    l10n.studioEnhanceInputLimit,
+                                  videoEnhancementTimingError =>
+                                    l10n.studioEnhanceTimingUnsupported,
+                                  videoEnhancementContainerError =>
+                                    l10n.studioEnhanceContainerUnsupported,
+                                  videoEnhancementCodecError =>
+                                    l10n.studioEnhanceCodecUnsupported,
+                                  videoEnhancementPixelAspectError =>
+                                    l10n.studioEnhancePixelAspectUnsupported,
+                                  videoEnhancementFormatError =>
+                                    l10n.studioEnhanceVideoFormatUnsupported,
+                                  videoEnhancementTrackError =>
+                                    l10n.studioEnhanceVideoTrackUnsupported,
+                                  videoEnhancementReadError =>
+                                    l10n.studioEnhanceReadFailed,
+                                  videoEnhancementAudioError =>
+                                    l10n.studioEnhanceAudio,
+                                  videoEnhancementGpuRequiredError =>
+                                    l10n.studioEnhanceGpuRequired,
+                                  videoEnhancementStorageError =>
+                                    l10n.studioEnhanceStorage,
+                                  videoEnhancementFailedError =>
+                                    l10n.studioEnhanceFailed,
+                                  videoEnhancementDurationError =>
+                                    l10n.studioEnhanceTrimLimit,
+                                  final message => message,
+                                },
+                                ?state.errorDetail,
+                              ].join('\n'),
                               onRetry: ctrl.canRetryExport
                                   ? ctrl.retryExport
                                   : null,
@@ -109,9 +163,35 @@ class ControlDock extends StatelessWidget {
                 Padding(
                   padding: EdgeInsets.fromLTRB(16, 8, 16, 8 + bottomInset),
                   child: ProcessingOverlay(
-                    label: state.isGif
-                        ? l10n.studioRenderingGif
-                        : l10n.studioEncoding,
+                    label: switch (state.progress) {
+                      VideoEnhancementProgress(
+                        phase: VideoEnhancementPhase.preparing,
+                      ) =>
+                        l10n.studioEnhancePreparing,
+                      VideoEnhancementProgress(
+                        phase: VideoEnhancementPhase.cpu,
+                      ) =>
+                        l10n.studioEnhanceCpu,
+                      VideoEnhancementProgress(
+                        phase: VideoEnhancementPhase.gpu,
+                      ) =>
+                        l10n.studioEnhanceGpu,
+                      VideoEnhancementProgress(
+                        phase: VideoEnhancementPhase.audio,
+                      ) =>
+                        l10n.studioEnhanceReencodingAudio,
+                      _ =>
+                        state.isGif
+                            ? l10n.studioRenderingGif
+                            : l10n.studioEncoding,
+                    },
+                    details: [
+                      if (enhancement?.outputSize case final size?)
+                        l10n.studioEnhanceOutputSize(size.width, size.height),
+                      if (enhancement?.audioStreamIndex case final index?)
+                        l10n.studioEnhanceAudioStream(index),
+                      if (enhancement?.sdr == true) l10n.studioEnhanceSdr,
+                    ],
                     progress: state.progress?.fraction,
                     onCancel: ctrl.cancel,
                   ),
@@ -217,7 +297,10 @@ class _ToolPanel extends StatelessWidget {
                 ),
                 label: Text(
                   l10n.commonReset,
-                  style: const TextStyle(color: AppColors.accentB, fontSize: 12),
+                  style: const TextStyle(
+                    color: AppColors.accentB,
+                    fontSize: 12,
+                  ),
                 ),
               ),
           ],
@@ -226,12 +309,44 @@ class _ToolPanel extends StatelessWidget {
         return ValueListenableBuilder<double?>(
           key: const ValueKey('resize'),
           valueListenable: previewZoom,
-          builder: (context, zoom, _) => ResizeChips(
-            sourceWidth: state.rotatedCropWidth ?? state.sourceWidth,
-            targetWidth: state.targetWidth,
-            showFitHint: zoom == null,
-            onSetZoomToActualSize: () => previewZoom.value = 1.0,
-            onChanged: ctrl.setResize,
+          builder: (context, zoom, _) => Consumer(
+            builder: (context, ref, _) {
+              final runnerAvailable = ref.watch(
+                videoEnhancementAvailableProvider,
+              );
+              final tier = ref.watch(
+                videoEnhancementTierProvider(state.useCpuForVideoEnhancement),
+              );
+              final settings = ref.watch(appSettingsProvider).valueOrNull;
+              final available = runnerAvailable && state.supportsEnhancement;
+              return ResizeChips(
+                sourceWidth: state.rotatedCropWidth ?? state.sourceWidth,
+                targetWidth: state.targetWidth,
+                showFitHint: zoom == null,
+                onSetZoomToActualSize: () => previewZoom.value = 1.0,
+                onChanged: ctrl.setResize,
+                splineAvailable:
+                    !state.isGif && ref.watch(videoSplineAvailableProvider),
+                enhanceSpline: state.enhanceSpline,
+                onSplineChanged: ctrl.setEnhanceSpline,
+                enhancementAvailable: available,
+                enhanceVideo: !state.isGif && state.enhanceVideo,
+                enhancementBaked: !state.isGif && state.enhancementBaked,
+                useCpu: state.useCpuForVideoEnhancement,
+                showCpuOverride:
+                    available &&
+                    settings?.softwareVideoPreview == false &&
+                    (tier == VideoEnhancementTier.gpu ||
+                        state.useCpuForVideoEnhancement) &&
+                    !state.enhancementBaked,
+                outputWidth: state.enhancedVideoTargetWidth,
+                maxEnhanceWidth: state.enhancementMaxWidth,
+                outputHeight: state.enhancedVideoTargetHeight,
+                enhancementNeedsTrim: state.enhancementNeedsTrim,
+                onEnhanceChanged: ctrl.setEnhanceVideo,
+                onUseCpuChanged: ctrl.setUseCpuForVideoEnhancement,
+              );
+            },
           ),
         );
       case StudioTool.rotate:
@@ -359,8 +474,10 @@ class _RotatePanel extends StatelessWidget {
             icon: const Icon(Icons.rotate_left_rounded),
           ),
         ),
-        Text(l10n.studioRotateQuarterTurns(degrees),
-            style: const TextStyle(color: AppColors.textHi, fontSize: 13)),
+        Text(
+          l10n.studioRotateQuarterTurns(degrees),
+          style: const TextStyle(color: AppColors.textHi, fontSize: 13),
+        ),
         Tooltip(
           message: l10n.studioRotateRight,
           child: IconButton.filledTonal(
@@ -369,7 +486,9 @@ class _RotatePanel extends StatelessWidget {
           ),
         ),
         TextButton.icon(
-          onPressed: state.rotationQuarterTurns == 0 ? null : ctrl.resetRotation,
+          onPressed: state.rotationQuarterTurns == 0
+              ? null
+              : ctrl.resetRotation,
           icon: const Icon(Icons.refresh_rounded, size: 16),
           label: Text(l10n.commonReset),
         ),

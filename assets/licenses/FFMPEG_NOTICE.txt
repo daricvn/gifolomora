@@ -1,7 +1,7 @@
 This software uses code of FFmpeg (https://ffmpeg.org) licensed under the
 GNU General Public License, version 2 or later. This distribution's FFmpeg
-components are built with additional GPL-licensed libraries (libx264,
-libvpx, libaom, libopus), so the combined binaries you have are distributed
+components are built with GPL-licensed libx264 and include libvpx, libaom
+and libopus. The combined binaries are distributed
 under the terms of the GNU General Public License, version 3 or later
 (see FFMPEG_GPLv3.txt in this app / the LICENSE file at
 https://github.com/daricvn/gifolomora).
@@ -12,6 +12,10 @@ FFmpeg name and logo are not used as branding for this application.
 Corresponding source for the exact FFmpeg build used in this release is
 available at https://github.com/daricvn/gifolomora (see the release tag
 matching this build's version for the FFmpeg tag/patches it bundles).
+
+Windows builds using the qualified FFmpeg bundle use upstream tag n6.1.7,
+commit 64f08760e20e4b48b5278f1cc1f8829f3c198f5c, with the vendored command
+shim and build recipe in the Gifolomora source repository.
 
 Bundled license texts:
   - FFMPEG_GPLv3.txt      -- GNU General Public License v3, applies to the

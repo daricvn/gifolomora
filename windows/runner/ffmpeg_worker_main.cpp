@@ -5,18 +5,23 @@
 #include <algorithm>
 #include <cstdint>
 #include <cstring>
+#include <fcntl.h>
+#include <io.h>
 #include <limits>
+#include <memory>
 #include <string>
 #include <thread>
 #include <vector>
 
 #include "../ffmpeg_shim/gm_shim.h"
+#include "../ffmpeg_shim/gm_video_normalizer.h"
 
 namespace {
 constexpr char kSwitch[] = "--gifolomora-ffmpeg-worker";
 constexpr int32_t kProtocolError = -1001;
 using ffmpeg_worker::kHeaderSize;
 using ffmpeg_worker::kResponseLimit;
+using ffmpeg_worker::kStreamFrames;
 
 uint32_t ReadU32(const uint8_t* bytes) {
   return static_cast<uint32_t>(bytes[0]) |
@@ -97,8 +102,12 @@ bool Utf8ToWide(const std::string& input, std::wstring* output) {
                                             input.data(), input_size, nullptr, 0);
   if (required <= 0) return false;
   output->resize(static_cast<size_t>(required));
-  return MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, input.data(),
-                             input_size, output->data(), required) == required;
+  if (MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, input.data(),
+                          input_size, output->data(), required) != required) {
+    return false;
+  }
+  std::replace(output->begin(), output->end(), L'/', L'\\');
+  return true;
 }
 
 bool IsAbsoluteWindowsPath(const std::wstring& path) {
@@ -112,6 +121,294 @@ bool IsAbsoluteWindowsPath(const std::wstring& path) {
   return drive_path || unc_path;
 }
 
+struct PullWorker {
+  uint8_t* control_view;
+  size_t control_size;
+  uint8_t* data;
+  uint32_t data_capacity;
+  HANDLE file, cancel, request, response;
+
+  ffmpeg_worker::PullControl& Control() const {
+    return *reinterpret_cast<ffmpeg_worker::PullControl*>(
+        control_view + ffmpeg_worker::kPullControlOffset);
+  }
+
+  bool Reply(int32_t code, const void* payload = nullptr,
+             size_t length = 0, uint32_t data_length = 0) const {
+    Control().data_length = data_length;
+    Publish(control_view, control_size, code,
+            static_cast<const uint8_t*>(payload), length);
+    return SetEvent(response) != FALSE;
+  }
+
+  bool Error(const std::string& message, int32_t code = kProtocolError) const {
+    return Reply(code, message.data(), message.size());
+  }
+
+  bool WaitForRequest() const {
+    HANDLE events[] = {cancel, request};
+    return WaitForMultipleObjects(2, events, FALSE, INFINITE) ==
+           WAIT_OBJECT_0 + 1;
+  }
+};
+
+constexpr size_t kTimingRecordSize = 32;
+
+void WriteTimingRecord(uint8_t* record, int64_t pts, int64_t duration,
+                       int32_t stream, uint32_t generation, uint32_t bytes) {
+  WriteU64(record, static_cast<uint64_t>(pts));
+  WriteU64(record + 8, static_cast<uint64_t>(duration));
+  WriteU32(record + 16, 2);
+  WriteI32(record + 20, stream);
+  WriteU32(record + 24, generation);
+  WriteU32(record + 28, bytes);
+}
+
+void NormalizeVideo(const PullWorker& worker, HMODULE dll,
+                    const uint8_t* options, size_t length) {
+  static_assert(sizeof(GmVideoNormalizeOptions) == 48);
+  static_assert(sizeof(GmVideoNormalizeInfo) == 136);
+  auto open = reinterpret_cast<decltype(&gm_video_normalizer_open)>(
+      GetProcAddress(dll, "gm_video_normalizer_open"));
+  auto next = reinterpret_cast<decltype(&gm_video_normalizer_next)>(
+      GetProcAddress(dll, "gm_video_normalizer_next"));
+  auto frame_format = reinterpret_cast<decltype(&gm_video_normalizer_frame_format)>(
+      GetProcAddress(dll, "gm_video_normalizer_frame_format"));
+  auto measure = reinterpret_cast<decltype(&gm_video_normalizer_measure)>(
+      GetProcAddress(dll, "gm_video_normalizer_measure"));
+  auto seek = reinterpret_cast<decltype(&gm_video_normalizer_seek)>(
+      GetProcAddress(dll, "gm_video_normalizer_seek"));
+  auto close = reinterpret_cast<decltype(&gm_video_normalizer_close)>(
+      GetProcAddress(dll, "gm_video_normalizer_close"));
+  if (!open || !next || !frame_format || !seek || !close) {
+    worker.Error("Video normalizer DLL is missing required exports");
+    return;
+  }
+  if (length != sizeof(GmVideoNormalizeOptions)) {
+    worker.Error("Invalid video normalization options");
+    return;
+  }
+  GmVideoNormalizeOptions settings{};
+  std::memcpy(&settings, options, sizeof(settings));
+  GmVideoNormalizeInfo info{};
+  GmVideoNormalizer* handle = nullptr;
+  constexpr int kErrorSize = 8192;
+  char error[kErrorSize]{};
+  int rc = open(worker.file, worker.cancel, &settings, &handle, &info,
+                error, kErrorSize);
+  error[kErrorSize - 1] = 0;
+  std::unique_ptr<GmVideoNormalizer, decltype(close)> session(handle, close);
+  if (rc != 0 || !session) {
+    worker.Error(error[0] ? error : "Video normalizer failed to open",
+                 rc != 0 ? rc : kProtocolError);
+    return;
+  }
+  const uint64_t rgb_size =
+      static_cast<uint64_t>(info.output_width) * info.output_height * 3;
+  if (info.output_width < 0 || info.output_height < 0 ||
+      rgb_size > worker.data_capacity) {
+    worker.Error("Video normalizer dimensions exceed the shared buffer");
+    return;
+  }
+  if (!worker.Reply(0, &info, sizeof(info))) return;
+  while (worker.WaitForRequest()) {
+    const auto& control = worker.Control();
+    error[0] = 0;
+    if (control.command == 3) {
+      rc = seek(session.get(), control.first, error, kErrorSize);
+      error[kErrorSize - 1] = 0;
+      if (!worker.Reply(rc, error, std::strlen(error))) return;
+      continue;
+    }
+    if (control.command == 5 && measure) {
+      GmVideoDecodeMetrics metrics{};
+      rc = measure(session.get(), &metrics);
+      if (!worker.Reply(rc, &metrics, sizeof(metrics))) return;
+      continue;
+    }
+    const bool pixels = control.command == 1;
+    const bool batch = control.command == 4;
+    constexpr int kMaxBatch = 128;
+    if ((!pixels && control.command != 2 && !batch) ||
+        (pixels && rgb_size == 0) ||
+        (batch && (control.first <= 0 || control.first > kMaxBatch))) {
+      worker.Error("Invalid normalization read request");
+      return;
+    }
+    const int count = batch ? static_cast<int>(control.first) : 1;
+    uint8_t records[kMaxBatch * kTimingRecordSize];
+    size_t record_bytes = 0;
+    for (int index = 0; index < count; ++index) {
+      int64_t pts = 0, duration = 0;
+      rc = next(session.get(), pixels ? worker.data : nullptr,
+                pixels ? static_cast<int>(rgb_size) : 0, &pts, &duration,
+                error, kErrorSize);
+      error[kErrorSize - 1] = 0;
+      if (rc < 0) {
+        worker.Error(error[0] ? error : "Video normalization failed", rc);
+        return;
+      }
+      if (rc == 0) break;
+      WriteTimingRecord(records + record_bytes, pts, duration, info.video_index,
+                        frame_format(session.get()),
+                        pixels ? static_cast<uint32_t>(rgb_size) : 0);
+      record_bytes += kTimingRecordSize;
+    }
+    if (!worker.Reply(record_bytes == 0 ? 0 : 1, records, record_bytes,
+        pixels && record_bytes != 0 ? static_cast<uint32_t>(rgb_size) : 0)) {
+      return;
+    }
+  }
+}
+
+void EnhanceVideo(const PullWorker& worker, HMODULE dll,
+                  const uint8_t* options, size_t length) {
+  using Create = void* (*)(const void*, size_t, int, int*);
+  using Window = int (*)(void*);
+  using Run = int (*)(void*, const float*, size_t, float*, size_t, int, int);
+  using Close = void (*)(void*);
+  auto create = reinterpret_cast<Create>(
+      GetProcAddress(dll, "upscale_video_session_create_from_bytes"));
+  auto get_window = reinterpret_cast<Window>(
+      GetProcAddress(dll, "upscale_video_session_window_size"));
+  auto run = reinterpret_cast<Run>(
+      GetProcAddress(dll, "upscale_video_session_run"));
+  auto close = reinterpret_cast<Close>(
+      GetProcAddress(dll, "upscale_video_session_close"));
+  if (!create || !get_window || !run || !close) {
+    worker.Error("Video model DLL is missing required exports");
+    return;
+  }
+  if (length != 4 || ReadU32(options) > 1) {
+    worker.Error("Invalid enhancement options");
+    return;
+  }
+  LARGE_INTEGER model_size{};
+  if (!GetFileSizeEx(worker.file, &model_size) || model_size.QuadPart <= 0 ||
+      model_size.QuadPart > 64 * 1024 * 1024) {
+    worker.Error("Invalid video model snapshot size");
+    return;
+  }
+  HANDLE mapping = CreateFileMappingW(worker.file, nullptr, PAGE_READONLY,
+                                      0, 0, nullptr);
+  if (!mapping) {
+    worker.Error(WinError("Map video model snapshot", GetLastError()));
+    return;
+  }
+  std::unique_ptr<const void, decltype(&UnmapViewOfFile)> model(
+      MapViewOfFile(mapping, FILE_MAP_READ, 0, 0, 0), UnmapViewOfFile);
+  const DWORD map_error = GetLastError();
+  CloseHandle(mapping);
+  if (!model) {
+    worker.Error(WinError("Read video model snapshot", map_error));
+    return;
+  }
+  int unavailable = 0;
+  std::unique_ptr<void, Close> session(
+      create(model.get(), static_cast<size_t>(model_size.QuadPart),
+             static_cast<int>(ReadU32(options)), &unavailable), close);
+  if (!session) {
+    worker.Error("Video model session creation failed",
+                 unavailable ? 3 : kProtocolError);
+    return;
+  }
+  const int window = get_window(session.get());
+  if (window != 9 && window != 15) {
+    worker.Error("Video model reported an invalid window size");
+    return;
+  }
+  uint8_t metadata[4]{};
+  WriteI32(metadata, window);
+  if (!worker.Reply(0, metadata, sizeof(metadata))) return;
+  while (worker.WaitForRequest()) {
+    const auto& control = worker.Control();
+    if (control.command != 1 || control.first <= 0 || control.first > 1280 ||
+        control.second <= 0 || control.second > 1280) {
+      worker.Error("Invalid enhancement dimensions");
+      return;
+    }
+    const int width = static_cast<int>(control.first);
+    const int height = static_cast<int>(control.second);
+    const size_t input_count = static_cast<size_t>(width) * height * 3 * window;
+    const size_t output_count = input_count * 16;
+    const size_t bytes = (input_count + output_count) * sizeof(float);
+    if (bytes > worker.data_capacity) {
+      worker.Error("Enhancement window exceeds the shared buffer");
+      return;
+    }
+    auto* pixels = reinterpret_cast<float*>(worker.data);
+    const int status = run(session.get(), pixels, input_count,
+                           pixels + input_count, output_count, width, height);
+    if (!worker.Reply(status, nullptr, 0,
+                      status == 0 ? static_cast<uint32_t>(bytes) : 0)) return;
+  }
+}
+
+int RunPullWorker(uint8_t* view, size_t capacity, HANDLE cancel,
+                  const std::vector<std::string>& arguments) {
+  if (capacity < ffmpeg_worker::kPullControlOffset +
+                     sizeof(ffmpeg_worker::PullControl)) return 2;
+  const auto& control = *reinterpret_cast<const ffmpeg_worker::PullControl*>(
+      view + ffmpeg_worker::kPullControlOffset);
+  PullWorker worker{view, capacity, nullptr, control.data_capacity,
+                    nullptr, cancel, nullptr, nullptr};
+  HANDLE mapping = nullptr;
+  if (!ParseHandle(arguments[3], &worker.file) ||
+      !ParseHandle(arguments[4], &worker.request) ||
+      !ParseHandle(arguments[5], &worker.response) ||
+      !ParseHandle(arguments[6], &mapping)) return 2;
+  const uint32_t request_size = ReadU32(view);
+  if (request_size < 16 || request_size > kResponseLimit ||
+      worker.data_capacity == 0 ||
+      worker.data_capacity > ffmpeg_worker::kPullDataLimit ||
+      GetFileType(worker.file) != FILE_TYPE_DISK) {
+    worker.Error("Invalid pull worker request envelope");
+    return 0;
+  }
+  const uint8_t* request = view + kHeaderSize;
+  const uint32_t operation = ReadU32(request);
+  const uint32_t version = ReadU32(request + 4);
+  const uint32_t path_length = ReadU32(request + 8);
+  const uint32_t options_length = ReadU32(request + 12);
+  if (version != ffmpeg_worker::kPullVersion ||
+      (operation != ffmpeg_worker::kNormalizeVideo &&
+       operation != ffmpeg_worker::kEnhanceVideo) ||
+      path_length > request_size - 16 ||
+      options_length != request_size - 16 - path_length ||
+      std::memchr(request + 16, 0, path_length) != nullptr) {
+    worker.Error("Invalid pull worker request");
+    return 0;
+  }
+  std::wstring dll_path;
+  if (!Utf8ToWide(std::string(reinterpret_cast<const char*>(request + 16),
+                              path_length), &dll_path) ||
+      !IsAbsoluteWindowsPath(dll_path)) {
+    worker.Error("Pull worker DLL path must be valid UTF-8 and absolute");
+    return 0;
+  }
+  auto dll = LoadLibraryExW(dll_path.c_str(), nullptr,
+      LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_SYSTEM32);
+  if (dll == nullptr) {
+    worker.Error(WinError("Load pull worker DLL", GetLastError()));
+    return 0;
+  }
+  worker.data = static_cast<uint8_t*>(MapViewOfFile(
+      mapping, FILE_MAP_ALL_ACCESS, 0, 0, worker.data_capacity));
+  if (worker.data == nullptr) {
+    worker.Error(WinError("Map pull worker buffer", GetLastError()));
+    return 0;
+  }
+  MarkReady(view);
+  const uint8_t* options = request + 16 + path_length;
+  if (operation == ffmpeg_worker::kNormalizeVideo) {
+    NormalizeVideo(worker, dll, options, options_length);
+  } else {
+    EnhanceVideo(worker, dll, options, options_length);
+  }
+  UnmapViewOfFile(worker.data);
+  return 0;
+}
+
 }  // namespace
 
 std::optional<int> RunFfmpegWorker(
@@ -120,7 +417,7 @@ std::optional<int> RunFfmpegWorker(
 
   SetErrorMode(SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX |
                SEM_NOOPENFILEERRORBOX);
-  if (arguments.size() != 3) return 2;
+  if (arguments.size() != 3 && arguments.size() != 7) return 2;
 
   HANDLE mapping = nullptr;
   HANDLE cancel = nullptr;
@@ -140,6 +437,11 @@ std::optional<int> RunFfmpegWorker(
     return 2;
   }
   const size_t capacity = memory_info.RegionSize;
+  if (arguments.size() == 7) {
+    const int result = RunPullWorker(view, capacity, cancel, arguments);
+    UnmapViewOfFile(raw_view);
+    return result;
+  }
 
   DWORD handle_flags = 0;
   if (!GetHandleInformation(cancel, &handle_flags)) {
@@ -245,9 +547,10 @@ std::optional<int> RunFfmpegWorker(
     return result;
   }
 
-  if ((operation == 1 && strings.size() < 2) ||
+  const bool streaming = operation == kStreamFrames;
+  if (((operation == 1 || streaming) && strings.size() < 2) ||
       ((operation == 2 || operation == 3) && strings.size() != 2) ||
-      operation < 1 || operation > 3) {
+      operation < 1 || operation > kStreamFrames) {
     const int result = Fail(view, capacity,
                             "invalid operation or string count");
     UnmapViewOfFile(raw_view);
@@ -260,16 +563,25 @@ std::optional<int> RunFfmpegWorker(
     return 0;
   }
 
-  if (operation == 1) {
+  if (streaming && (GetFileType(GetStdHandle(STD_INPUT_HANDLE)) != FILE_TYPE_PIPE ||
+                    _setmode(0, _O_BINARY) == -1)) {
+    const int result = Fail(view, capacity, "raw frame input pipe is unavailable");
+    UnmapViewOfFile(raw_view);
+    return result;
+  }
+
+  if (operation == 1 || streaming) {
     std::vector<std::vector<char>> storage;
     std::vector<char*> argv;
     storage.reserve(strings.size() - 1);
-    argv.reserve(strings.size());
+    argv.reserve(strings.size() + 1);
     for (size_t i = 1; i < strings.size(); ++i) {
       storage.emplace_back(strings[i].begin(), strings[i].end());
       storage.back().push_back('\0');
     }
     for (auto& arg : storage) argv.push_back(arg.data());
+    char no_stdin[] = "-nostdin";
+    if (streaming) argv.insert(argv.begin() + 1, no_stdin);
     argv.push_back(nullptr);
 
     const size_t log_capacity = std::min(capacity - kHeaderSize,

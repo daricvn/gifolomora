@@ -1,17 +1,78 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gifolomora/core/services/ffmpeg/ffmpeg_progress.dart';
+import 'package:gifolomora/core/services/ffmpeg/ffmpeg_service.dart';
+import 'package:gifolomora/core/services/files/temp_file_service.dart';
 import 'package:gifolomora/core/services/providers.dart';
 import 'package:gifolomora/core/utils/result.dart';
 import 'package:gifolomora/features/video_studio/controller/video_studio_controller.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:path/path.dart' as p;
 
 import '../../helpers/fakes.dart';
 
 VideoStudioState _state(ProviderContainer c) =>
     c.read(videoStudioControllerProvider).value!;
+
+class _TrackingFfmpeg extends FakeFfmpegService {
+  _TrackingFfmpeg(super.backend);
+  final detached = <String>[];
+  final cleaned = <String>[];
+
+  @override
+  void detachJob(String jobDir) {
+    detached.add(jobDir);
+    super.detachJob(jobDir);
+  }
+
+  @override
+  Future<void> cleanJobAt(String jobDir) async {
+    cleaned.add(jobDir);
+    await super.cleanJobAt(jobDir);
+  }
+}
+
+class _WaitingExport extends FakeExportService {
+  final opened = Completer<void>();
+  final result = Completer<File?>();
+
+  @override
+  Future<File?> saveVideo(
+    File tempFile, {
+    String defaultName = 'edited.mp4',
+    String extension = 'mp4',
+  }) {
+    opened.complete();
+    return result.future;
+  }
+}
+
+class _TrackingTemp extends TempFileService {
+  final cleaned = <String>[];
+
+  @override
+  Future<String> createJobDir({String? baseDirOverride}) async =>
+      p.join('fake', 'job');
+  @override
+  Future<String> tempOutputPath(String jobDir, String ext) async =>
+      p.join(jobDir, 'output.$ext');
+  @override
+  Future<void> cleanJob(String jobDir) async => cleaned.add(jobDir);
+}
+
+class _OutputBackend extends FakeFfmpegBackend {
+  @override
+  Future<Result<File, FfmpegError>> run(
+    List<String> args,
+    String outputPath, {
+    void Function(FfmpegProgress)? onProgress,
+    int? totalFrames,
+    int? totalMs,
+  }) async => Ok(File(outputPath));
+}
 
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
@@ -41,6 +102,73 @@ void main() {
   });
 
   tearDown(() => c.dispose());
+
+  test(
+    'encoded output survives save dialog and is cleaned after dismissal or error',
+    () async {
+      for (final throws in [false, true]) {
+        final service = _TrackingFfmpeg(backend);
+        final dialog = _WaitingExport();
+        final container = ProviderContainer(
+          overrides: [
+            ffmpegServiceProvider.overrideWithValue(service),
+            exportServiceProvider.overrideWithValue(dialog),
+            recentsServiceProvider.overrideWithValue(FakeRecentsService()),
+          ],
+        );
+        await container.read(videoStudioControllerProvider.future);
+        final ctrl = container.read(videoStudioControllerProvider.notifier);
+        await ctrl.setInput(File('/input.mp4'));
+        final saving = ctrl.exportVideo();
+        await dialog.opened.future;
+        final dir = File('/fake/output.webm').parent.path;
+        expect(service.detached, contains(dir));
+        expect(service.cleaned, isEmpty);
+        if (throws) {
+          dialog.result.completeError(StateError('save failed'));
+          await expectLater(saving, throwsStateError);
+        } else {
+          dialog.result.complete(null);
+          expect(await saving, isFalse);
+        }
+        expect(service.cleaned, [dir]);
+        expect(
+          (container.read(recentsServiceProvider) as FakeRecentsService).items,
+          isEmpty,
+        );
+        container.dispose();
+      }
+    },
+  );
+
+  test('clear during save keeps encoded output until dialog closes', () async {
+    final temp = _TrackingTemp();
+    final backend = _OutputBackend()
+      ..nextProbeResult = const MediaInfo(
+        durationMs: 5000,
+        width: 320,
+        height: 240,
+      );
+    final dialog = _WaitingExport();
+    final container = ProviderContainer(
+      overrides: [
+        ffmpegServiceProvider.overrideWithValue(FfmpegService(backend, temp)),
+        exportServiceProvider.overrideWithValue(dialog),
+        recentsServiceProvider.overrideWithValue(FakeRecentsService()),
+      ],
+    );
+    addTearDown(container.dispose);
+    await container.read(videoStudioControllerProvider.future);
+    final ctrl = container.read(videoStudioControllerProvider.notifier);
+    await ctrl.setInput(File('/input.mp4'));
+    final saving = ctrl.exportVideo();
+    await dialog.opened.future;
+    ctrl.clear();
+    expect(temp.cleaned, isEmpty);
+    dialog.result.complete(null);
+    expect(await saving, isFalse);
+    expect(temp.cleaned, [p.join('fake', 'job')]);
+  });
 
   group('exportVideo(format: webm) — editsApplied fast path', () {
     test('after Apply, WebM export reuses the baked source via convertToWebm (real encode, not stream-copy)',

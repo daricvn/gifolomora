@@ -1498,4 +1498,103 @@ class AppLocalizationsVi extends AppLocalizations {
   @override
   String get upscaleEncoderUnavailable =>
       'Bộ mã hóa đã chọn không có trên thiết bị này.';
+
+  @override
+  String get studioEnhanceVideo => 'Tăng chất lượng video';
+
+  @override
+  String get studioEnhanceVideoAi => 'Tăng chất lượng video (AI)';
+
+  @override
+  String get studioEnhanceUseCpu => 'Dùng CPU thay vì GPU';
+
+  @override
+  String get studioEnhanceOriginalSize => 'Kích thước gốc';
+
+  @override
+  String get studioEnhanceHint =>
+      'Áp dụng, xuất hoặc tạo GIF sẽ mất nhiều thời gian hơn. Chọn Áp dụng để xem video đã cải thiện trong bản xem trước.';
+
+  @override
+  String studioEnhanceOutputSize(int width, int height) {
+    return 'Đầu ra: $width × $height px';
+  }
+
+  @override
+  String get studioEnhanceApplied => 'Đã tăng chất lượng video này bằng AI.';
+
+  @override
+  String get studioEnhanceUnavailable =>
+      'Thiết bị này không hỗ trợ tăng chất lượng video bằng AI.';
+
+  @override
+  String get studioEnhanceTimingUnsupported =>
+      'Tính năng tăng cường AI không thể sử dụng dấu thời gian của các khung hình trong video này.';
+
+  @override
+  String get studioEnhanceContainerUnsupported =>
+      'Tính năng tăng cường AI không thể mở tệp chứa video này.';
+
+  @override
+  String get studioEnhanceCodecUnsupported =>
+      'Bộ giải mã đi kèm không thể mở codec video này.';
+
+  @override
+  String get studioEnhancePixelAspectUnsupported =>
+      'Tính năng tăng cường AI không thể sử dụng tỷ lệ điểm ảnh của video này.';
+
+  @override
+  String get studioEnhanceVideoFormatUnsupported =>
+      'Tính năng tăng cường AI không thể chuẩn hóa định dạng video này.';
+
+  @override
+  String get studioEnhanceVideoTrackUnsupported =>
+      'Tính năng tăng cường AI không thể xác định luồng đã chọn trong bản xem trước.';
+
+  @override
+  String get studioEnhanceReadFailed =>
+      'AI không giải mã được video này. Hãy mở lại tệp hoặc xuất lại video.';
+
+  @override
+  String get studioEnhanceInputLimit =>
+      'Hãy kiểm tra video và các chỉnh sửa. Tính năng tăng cường AI hỗ trợ tối đa 10 phút video được giữ lại, không có văn bản hoặc vòng lặp mượt.';
+
+  @override
+  String get studioEnhanceAudio =>
+      'Tính năng tăng cường AI không thể chuẩn bị hoặc xác minh âm thanh đầu ra.';
+
+  @override
+  String get studioEnhanceGpuRequired =>
+      'Video này cần GPU đã xác minh để tăng chất lượng bằng AI.';
+
+  @override
+  String get studioEnhanceGpu => 'Đang cải thiện video (GPU)';
+
+  @override
+  String get studioEnhanceStorage =>
+      'Không đủ dung lượng tạm để cải thiện video.';
+
+  @override
+  String get studioEnhanceFailed => 'Không thể cải thiện video.';
+
+  @override
+  String get studioEnhanceTrimLimit =>
+      'Cắt bớt video hoặc xóa đoạn để giữ lại tối đa 10 phút cho tính năng tăng cường AI.';
+
+  @override
+  String get studioEnhanceReencodingAudio => 'Đang mã hóa lại âm thanh';
+
+  @override
+  String studioEnhanceAudioStream(int index) {
+    return 'Luồng âm thanh $index';
+  }
+
+  @override
+  String get studioEnhanceSdr => 'Đầu ra đã chuyển sang SDR BT.709';
+
+  @override
+  String get studioEnhancePreparing => 'Đang chuẩn bị video';
+
+  @override
+  String get studioEnhanceCpu => 'Đang cải thiện video (CPU)';
 }

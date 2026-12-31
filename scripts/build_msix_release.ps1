@@ -18,14 +18,9 @@
 #   [ ] About-screen "Open-source licenses" section (assets/licenses/*.txt) is
 #       present and matches the actually-bundled FFmpeg build.
 #   [ ] FFMPEG_NOTICE.txt's corresponding-source pointer matches this release's
-#       FFmpeg version/tag (currently n6.0) and this repo's tag/commit.
-#   [ ] Bundled DLLs (avcodec/avformat/.../libx264/libvpx/libaom/libopus/
-#       libwinpthread/libfreetype + its harfbuzz/glib/png/zlib/brotli/pcre2/
-#       iconv chain, plus postproc-57/SDL2/libva/liblzma-5 -- hard import-table
-#       deps of the above, or gm_shim.dll fails to load entirely (error 126) --
-#       see scripts/setup_windows_dev.ps1's $required list) are the versions
-#       actually built by scripts/build_ffmpeg_shim.ps1 for this release, not
-#       stale dev-machine copies.
+#       FFmpeg version and revision in ffmpeg-build.json and this repo's tag.
+#   [ ] Bundled DLLs match the import closure recorded by
+#       scripts/build_ffmpeg_shim.ps1 in ffmpeg-build.json.
 
 param(
     [switch]$Sign,
@@ -37,8 +32,8 @@ $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
 
 # ── 1. Build ────────────────────────────────────────────────────────────────
-Write-Host "[1/3] Building Flutter Windows release..." -ForegroundColor Cyan
-flutter build windows --release
+Write-Host "[1/3] Building Flutter Windows release with DirectML..." -ForegroundColor Cyan
+& "$PSScriptRoot\build_upscale_model.ps1" -Platform windows -FlutterArgs @('--release')
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
 # ── 2. Bundle FFmpeg binaries ────────────────────────────────────────────────

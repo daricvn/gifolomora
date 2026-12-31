@@ -2793,6 +2793,168 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'The selected encoder is unavailable on this device.'**
   String get upscaleEncoderUnavailable;
+
+  /// No description provided for @studioEnhanceVideo.
+  ///
+  /// In en, this message translates to:
+  /// **'Enhance Video'**
+  String get studioEnhanceVideo;
+
+  /// No description provided for @studioEnhanceVideoAi.
+  ///
+  /// In en, this message translates to:
+  /// **'Enhance Video (AI)'**
+  String get studioEnhanceVideoAi;
+
+  /// No description provided for @studioEnhanceUseCpu.
+  ///
+  /// In en, this message translates to:
+  /// **'Use CPU instead of GPU'**
+  String get studioEnhanceUseCpu;
+
+  /// No description provided for @studioEnhanceOriginalSize.
+  ///
+  /// In en, this message translates to:
+  /// **'Original Size'**
+  String get studioEnhanceOriginalSize;
+
+  /// No description provided for @studioEnhanceHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Applying, exporting, or making a GIF takes longer. Select Apply to see enhancement in the video preview.'**
+  String get studioEnhanceHint;
+
+  /// No description provided for @studioEnhanceOutputSize.
+  ///
+  /// In en, this message translates to:
+  /// **'Output: {width} × {height} px'**
+  String studioEnhanceOutputSize(int width, int height);
+
+  /// No description provided for @studioEnhanceApplied.
+  ///
+  /// In en, this message translates to:
+  /// **'AI enhancement applied to this video.'**
+  String get studioEnhanceApplied;
+
+  /// No description provided for @studioEnhanceUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'AI video enhancement is unavailable on this device.'**
+  String get studioEnhanceUnavailable;
+
+  /// No description provided for @studioEnhanceTimingUnsupported.
+  ///
+  /// In en, this message translates to:
+  /// **'AI enhancement could not use this video’s frame timestamps.'**
+  String get studioEnhanceTimingUnsupported;
+
+  /// No description provided for @studioEnhanceContainerUnsupported.
+  ///
+  /// In en, this message translates to:
+  /// **'AI enhancement could not open this video container.'**
+  String get studioEnhanceContainerUnsupported;
+
+  /// No description provided for @studioEnhanceCodecUnsupported.
+  ///
+  /// In en, this message translates to:
+  /// **'The bundled decoder could not open this video codec.'**
+  String get studioEnhanceCodecUnsupported;
+
+  /// No description provided for @studioEnhancePixelAspectUnsupported.
+  ///
+  /// In en, this message translates to:
+  /// **'AI enhancement could not use this video’s pixel aspect ratio.'**
+  String get studioEnhancePixelAspectUnsupported;
+
+  /// No description provided for @studioEnhanceVideoFormatUnsupported.
+  ///
+  /// In en, this message translates to:
+  /// **'AI enhancement could not normalize this video format.'**
+  String get studioEnhanceVideoFormatUnsupported;
+
+  /// No description provided for @studioEnhanceVideoTrackUnsupported.
+  ///
+  /// In en, this message translates to:
+  /// **'AI enhancement could not match the selected preview track.'**
+  String get studioEnhanceVideoTrackUnsupported;
+
+  /// No description provided for @studioEnhanceReadFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'AI enhancement could not decode this video. Try reopening the file or exporting it again.'**
+  String get studioEnhanceReadFailed;
+
+  /// No description provided for @studioEnhanceInputLimit.
+  ///
+  /// In en, this message translates to:
+  /// **'Check the video and edits. AI enhancement supports up to 10 minutes of retained video without text or Smooth Loop.'**
+  String get studioEnhanceInputLimit;
+
+  /// No description provided for @studioEnhanceAudio.
+  ///
+  /// In en, this message translates to:
+  /// **'AI enhancement could not prepare or verify the output audio.'**
+  String get studioEnhanceAudio;
+
+  /// No description provided for @studioEnhanceGpuRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'This video requires a verified GPU for AI enhancement.'**
+  String get studioEnhanceGpuRequired;
+
+  /// No description provided for @studioEnhanceGpu.
+  ///
+  /// In en, this message translates to:
+  /// **'Enhancing video (GPU)'**
+  String get studioEnhanceGpu;
+
+  /// No description provided for @studioEnhanceStorage.
+  ///
+  /// In en, this message translates to:
+  /// **'Not enough temporary storage for video enhancement.'**
+  String get studioEnhanceStorage;
+
+  /// No description provided for @studioEnhanceFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Video enhancement failed.'**
+  String get studioEnhanceFailed;
+
+  /// No description provided for @studioEnhanceTrimLimit.
+  ///
+  /// In en, this message translates to:
+  /// **'Trim or cut the video to keep 10 minutes or less for AI enhancement.'**
+  String get studioEnhanceTrimLimit;
+
+  /// No description provided for @studioEnhanceReencodingAudio.
+  ///
+  /// In en, this message translates to:
+  /// **'Re-encoding audio'**
+  String get studioEnhanceReencodingAudio;
+
+  /// No description provided for @studioEnhanceAudioStream.
+  ///
+  /// In en, this message translates to:
+  /// **'Audio stream {index}'**
+  String studioEnhanceAudioStream(int index);
+
+  /// No description provided for @studioEnhanceSdr.
+  ///
+  /// In en, this message translates to:
+  /// **'Output converted to BT.709 SDR'**
+  String get studioEnhanceSdr;
+
+  /// No description provided for @studioEnhancePreparing.
+  ///
+  /// In en, this message translates to:
+  /// **'Preparing video'**
+  String get studioEnhancePreparing;
+
+  /// No description provided for @studioEnhanceCpu.
+  ///
+  /// In en, this message translates to:
+  /// **'Enhancing video (CPU)'**
+  String get studioEnhanceCpu;
 }
 
 class _AppLocalizationsDelegate

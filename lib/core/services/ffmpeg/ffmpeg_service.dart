@@ -14,6 +14,8 @@ import 'ffmpeg_command.dart';
 import 'ffmpeg_progress.dart';
 import 'gm_shim_ffi.dart' show gmWorkerFailureMessage;
 import 'video_encoder.dart';
+import 'video_enhancement_audio_copy.dart';
+import 'video_enhancement_pcm.dart';
 
 class FfmpegService {
   FfmpegService(this._backend, this._temp);
@@ -68,6 +70,11 @@ class FfmpegService {
     if (dir != null) await _temp.cleanJob(dir);
   }
 
+  /// Transfers cleanup of this job to its caller without deleting its output.
+  void detachJob(String jobDir) {
+    if (jobDir == _currentJobDir) _currentJobDir = null;
+  }
+
   Future<Result<File, FfmpegError>> videoToGif({
     required File input,
     Duration? start,
@@ -103,6 +110,299 @@ class FfmpegService {
   }
 
   Future<MediaInfo?> probe(File file) => _backend.probe(file.path);
+
+  Future<bool> supportsEnhancementEncoder({
+    required bool webm,
+    required bool gif,
+    required bool audible,
+  }) async {
+    if (_backend is! FfmpegStreamingBackend) return false;
+    final video = gif
+        ? 'png'
+        : webm
+        ? 'libvpx-vp9'
+        : 'libx264';
+    if (!await _backend.supportsEncoder(video)) return false;
+    if (gif) {
+      return await _backend.supportsEncoder('bmp') &&
+          await _backend.supportsEncoder('gif');
+    }
+    if (!audible) return true;
+    return await _backend.supportsEncoder('pcm_s16le') &&
+        await _backend.supportsEncoder(webm ? 'libopus' : 'aac');
+  }
+
+  /// The retained PCM always spans the complete timeline. Remove the private
+  /// normalized scratch after joining, including on errors and cancellation.
+  Future<Result<File, FfmpegError>> prepareEnhancementAudio({
+    required File input,
+    required String scratchPath,
+    required String outputPath,
+    required int streamIndex,
+    required int channels,
+    required int originTicks,
+    required int timeBaseNumerator,
+    required int timeBaseDenominator,
+    required int framePeriodNumerator,
+    required int framePeriodDenominator,
+    required List<({int start, int end})> retainedRanges,
+    required bool Function() cancelled,
+    List<EnhancementAudioSpan>? retainedSamples,
+    bool stagedInputs = false,
+  }) async {
+    if (cancelled()) return const Err(FfmpegError.cancelled());
+    if (channels != 1 && channels != 2) {
+      return const Err(FfmpegError(message: 'Unsupported enhancement audio'));
+    }
+    int samplesAtFrame(int frame) => enhancementSamplesAtFrame(
+      frame,
+      framePeriodNumerator,
+      framePeriodDenominator,
+    );
+    var frames = 0;
+    final spans =
+        retainedSamples ??
+        [
+          for (final range in retainedRanges)
+            (
+              sourceStart: samplesAtFrame(range.start),
+              sourceEnd: samplesAtFrame(range.end),
+              outputStart: samplesAtFrame(frames),
+              outputEnd: samplesAtFrame(frames += range.end - range.start),
+            ),
+        ];
+    if (spans.isEmpty) {
+      return const Err(FfmpegError(message: 'No retained audio'));
+    }
+    final scratch = File(scratchPath);
+    try {
+      final output = File(outputPath);
+      Future<Result<File, FfmpegError>> decode(int start, int end) =>
+          _backend.run(
+            FfmpegCommand.enhancementSourceAudio(
+              inputPath: input.path,
+              outputPath: scratchPath,
+              streamIndex: streamIndex,
+              channels: channels,
+              originTicks: originTicks,
+              timeBaseNumerator: timeBaseNumerator,
+              timeBaseDenominator: timeBaseDenominator,
+              startSample: start,
+              endSample: end,
+              stagedInputs: stagedInputs,
+            ),
+            scratchPath,
+          );
+      if (retainedSamples != null) {
+        for (var index = 0; index < spans.length; index++) {
+          if (cancelled()) return const Err(FfmpegError.cancelled());
+          final span = spans[index];
+          // Positive sub-sample selections can have coincident rounded
+          // boundaries. They contribute no PCM before final packet padding.
+          if (span.outputStart == span.outputEnd) continue;
+          final Result<File, FfmpegError> normalized;
+          if (span.sourceStart == span.sourceEnd) {
+            normalized = Ok(await scratch.writeAsBytes(const []));
+          } else {
+            normalized = await decode(span.sourceStart, span.sourceEnd);
+          }
+          if (normalized.isErr) return Err(normalized.error);
+          final joined = await joinEnhancementPcm(
+            input: normalized.value,
+            output: output,
+            spans: [
+              (
+                sourceStart: 0,
+                sourceEnd: span.sourceEnd - span.sourceStart,
+                outputStart: span.outputStart,
+                outputEnd: span.outputEnd,
+              ),
+            ],
+            channels: channels,
+            cancelled: cancelled,
+            append: index != 0,
+          );
+          if (!joined) return const Err(FfmpegError.cancelled());
+        }
+        if (!await output.exists()) await output.create();
+        return Ok(output);
+      }
+      final normalized = await decode(0, spans.last.sourceEnd);
+      if (normalized.isErr) return Err(normalized.error);
+      if (cancelled()) return const Err(FfmpegError.cancelled());
+      final joined = await joinEnhancementPcm(
+        input: normalized.value,
+        output: output,
+        spans: spans,
+        channels: channels,
+        cancelled: cancelled,
+      );
+      return joined ? Ok(output) : const Err(FfmpegError.cancelled());
+    } finally {
+      if (await scratch.exists()) await scratch.delete();
+    }
+  }
+
+  Future<EnhancementAudioCopy?> inspectEnhancementAudioCopy({
+    required File input,
+    required String scratchPath,
+    required String stream,
+    required int sampleCount,
+    required bool webm,
+    required bool Function() cancelled,
+    bool exact = false,
+    List<AudioCopySpan>? selection,
+  }) async {
+    if (cancelled()) return null;
+    if (selection != null &&
+        !EnhancementAudioCopy.validSpans(selection, sampleCount)) {
+      return null;
+    }
+    final scratch = File(scratchPath);
+    try {
+      final result = await _backend.run(
+        FfmpegCommand.enhancementAudioManifest(
+          inputPath: input.path,
+          outputPath: scratchPath,
+          stream: stream,
+          limitSamples: (selection?.last.end ?? sampleCount) + 24000,
+        ),
+        scratchPath,
+      );
+      if (result.isErr || cancelled()) return null;
+      return await EnhancementAudioCopy.read(
+        result.value,
+        endSample: sampleCount,
+        webm: webm,
+        exact: exact,
+        cancelled: cancelled,
+        selection: selection,
+      );
+    } on IOException catch (error) {
+      Log.d(_tag, 'Could not read audio packet manifest: $error');
+      return null;
+    } on FormatException catch (error) {
+      Log.d(_tag, 'Invalid audio packet manifest: $error');
+      return null;
+    } finally {
+      if (await scratch.exists()) await scratch.delete();
+    }
+  }
+
+  Future<Result<File, FfmpegError>> remuxEnhancementAudio({
+    required File video,
+    required File audio,
+    required String outputPath,
+    required bool webm,
+    required int sampleCount,
+    int? streamIndex,
+    EnhancementAudioCopy? copySelection,
+    int? channels,
+    int speedNumerator = 1,
+    int speedDenominator = 1,
+    double volume = 1,
+    bool stagedInputs = true,
+  }) => _backend.run(
+    FfmpegCommand.remuxEnhancementAudio(
+      videoPath: video.path,
+      audioPath: audio.path,
+      outputPath: outputPath,
+      webm: webm,
+      sampleCount: sampleCount,
+      copyStreamIndex: streamIndex,
+      copySpans: copySelection?.spans,
+      channels: channels,
+      speedNumerator: speedNumerator,
+      speedDenominator: speedDenominator,
+      volume: volume,
+      stagedInputs: stagedInputs,
+    ),
+    outputPath,
+  );
+
+  Future<Result<File, FfmpegError>> streamEnhancement({
+    required String outputPath,
+    required int width,
+    required int height,
+    required int frameCount,
+    required int frameRateNumerator,
+    required int frameRateDenominator,
+    required FfmpegFrameProducer produce,
+    void Function()? onWorkerExit,
+    int? replayFps,
+    int speedNumerator = 1,
+    int speedDenominator = 1,
+    bool webm = false,
+    File? audio,
+    int? audioChannels,
+    int? audioSampleCount,
+    double volume = 1.0,
+    bool tagBt709 = false,
+    void Function(FfmpegProgress)? onProgress,
+    int? totalMs,
+  }) async {
+    final backend = _backend;
+    if (backend is! FfmpegStreamingBackend) {
+      return const Err(FfmpegError(message: 'Frame streaming is unavailable'));
+    }
+    return (backend as FfmpegStreamingBackend).runStreaming(
+      FfmpegCommand.streamVideoEnhancement(
+        outputPath: outputPath,
+        width: width,
+        height: height,
+        frameRateNumerator: frameRateNumerator,
+        frameRateDenominator: frameRateDenominator,
+        replayFps: replayFps,
+        speedNumerator: speedNumerator,
+        speedDenominator: speedDenominator,
+        webm: webm,
+        audioPath: audio?.path,
+        audioChannels: audioChannels,
+        audioSampleCount: audioSampleCount,
+        volume: volume,
+        tagBt709: tagBt709,
+      ),
+      outputPath,
+      frameBytes: width * height * 3,
+      frameCount: frameCount,
+      produce: produce,
+      onWorkerExit: onWorkerExit,
+      onProgress: onProgress,
+      totalMs: totalMs,
+    );
+  }
+
+  /// Palette and output paths belong to caller, including on failure.
+  Future<Result<File, FfmpegError>> encodeNanoVsrGif({
+    required File input,
+    required String outputPath,
+    required String palettePath,
+    int fps = 15,
+    bool alreadySampled = false,
+    double speedFactor = 1.0,
+    void Function(FfmpegProgress)? onProgress,
+    int? totalMs,
+    bool Function()? cancelled,
+  }) async {
+    final commands = FfmpegCommand.videoEditToGif(
+      inputPath: input.path,
+      outputPath: outputPath,
+      palettePath: palettePath,
+      fps: fps,
+      alreadySampled: alreadySampled,
+      speedFactor: speedFactor,
+    );
+    if (cancelled?.call() == true) return const Err(FfmpegError.cancelled());
+    final palette = await _backend.run(commands.palettePass, palettePath);
+    if (palette.isErr) return Err(palette.error);
+    if (cancelled?.call() == true) return const Err(FfmpegError.cancelled());
+    return _backend.run(
+      commands.renderPass,
+      outputPath,
+      onProgress: onProgress,
+      totalMs: totalMs,
+    );
+  }
 
   /// Run a still-image command against caller-owned input/output paths.
   /// Unlike editing jobs, this never assigns or cleans [_currentJobDir].
@@ -425,6 +725,7 @@ class FfmpegService {
     int? cropH,
     int? scaleW,
     int? scaleH,
+    bool enhanceSpline = false,
     double speedFactor = 1.0,
     bool hasAudio = false,
     double volume = 1.0,
@@ -466,6 +767,7 @@ class FfmpegService {
     final hasCutRanges = keepRanges != null && keepRanges.length >= 2;
     final isNoOp =
         !webm &&
+        !enhanceSpline &&
         cropX == null &&
         scaleW == null &&
         rotation == 0 &&
@@ -519,6 +821,7 @@ class FfmpegService {
           cropH: cropH,
           scaleW: scaleW,
           scaleH: scaleH,
+          enhanceSpline: enhanceSpline,
           speedFactor: speedFactor,
           hasAudio: hasAudio,
           volume: volume,
@@ -556,6 +859,7 @@ class FfmpegService {
           cropH: cropH,
           scaleW: scaleW,
           scaleH: scaleH,
+          enhanceSpline: enhanceSpline,
           speedFactor: speedFactor,
           encoder: encoder,
           hasAudio: hasAudio,
@@ -602,6 +906,7 @@ class FfmpegService {
     int? cropW,
     int? cropH,
     int? scaleW,
+    bool enhanceSpline = false,
     double speedFactor = 1.0,
     int fps = 15,
     void Function(FfmpegProgress)? onProgress,
@@ -637,6 +942,7 @@ class FfmpegService {
         cropW: cropW,
         cropH: cropH,
         scaleW: scaleW,
+        enhanceSpline: enhanceSpline,
         speedFactor: speedFactor,
         fps: fps,
         startMs: startMs,

@@ -1,27 +1,38 @@
 ---
 name: plan
-description: Create accurate, actionable implementation plans; skip trivial single-file edits.
+description: Create dense, executable implementation plans with concrete hows for non-trivial work; skip single-file edits.
 ---
 
 # Planner
 
-Skip trivial single-file edits. For other plans, keep discovery read-only and own design, sequencing, and final plan.
+Skip trivial single-file edits. Discovery is read-only. Own design, sequencing, and the final plan.
 
 ## Discover
 
-Split independent codebase discovery across parallel read-only `GPT-6 Luna` sub-agents. Ask for concise evidence only: relevant file:line anchors, symbols, conventions, dependencies, constraints, tests, and unknowns. No edits, architecture proposals, filler, or full-file dumps. If agents or model unavailable, inspect inline. Verify critical claims directly before planning.
+Split independent discovery across parallel read-only sub-agents. Request only: file:line anchors, key symbols, conventions, deps, constraints, tests, unknowns. No proposals or file dumps. Verify critical claims yourself.
 
 ## Plan
 
-Resolve scope and non-goals, contracts/data flow, breaking changes, dependency order, edge cases, risks, and blockers. Ask the user only for decisions discovery cannot resolve.
+Resolve scope/non-goals, contracts, data flow, breaking changes, order, edges, risks. Make reasonable assumptions when safe; ask the user only for true blockers.
 
 ## Output
 
-Write for the implementing agent: concise, imperative, no user-facing narrative. Save Markdown in `.plans/<feature-kebab-name>.md`; create `.plans` if needed. If path exists, use an unused numeric suffix. Link the file in the final response.
+Write for a weaker agent. Concise, imperative, zero narrative. Save to `.plans/<feature-kebab-name>.md` (numeric suffix if exists). Link the file.
 
-Use these headings in order:
+Aim for the shortest plan that remains fully executable.
 
-1. `## Goal and scope` — brief goal and non-goals.
-2. `## Findings` — verified file:line anchors and constraints.
-3. `## Steps` — ordered edits; each gives target files, dependencies/parallelism, and narrow verification.
-4. `## Risks and open questions` — material risks and blocking questions only; omit if none.
+**Hard limits**: Each step ≤ 180 words. Verification = 1-3 short line.
+
+Headings (exact order):
+
+1. `## Goal and scope` — goal + explicit non-goals (1–3 sentences).
+2. `## Findings` — verified file:line anchors + hard constraints only.
+3. `## Steps` — ordered. Each step:
+   - files
+   - `[P]` if parallelizable with previous
+   - **concrete how** for any non-obvious logic (signatures, transforms, algorithm/pseudocode, exact edits, edges), stay compacted, concise.
+   - verification (specific test/command/assertion)
+   Never write “implement X”. Split if a step exceeds the word limit.
+4. `## Risks and open questions` — material only; omit if none.
+
+Rules: no filler, no repetition, no full code unless the how requires a short snippet. Prefer bullets. Prefer assumptions over questions when the choice is low-risk.

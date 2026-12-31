@@ -12,6 +12,19 @@ Worker marks readiness just before entering FFmpeg. Transient launch errors and 
 
 `scripts/build_ffmpeg_shim.ps1` builds shim and FFmpeg libraries; runtime DLLs sit beside executable and stay uncommitted. FFmpeg uses explicit feature set; missing codec or filter can return normal FFmpeg error. Diagnose failures from full FFmpeg `-report` log; shim log buffer is limited. Enable `drawtext`, codecs, and muxers used by app commands in native build.
 
+The qualified Windows build uses FFmpeg tag `n6.1.7`. To reproduce the SDK and package the matched model build, run the following from the repository root in PowerShell.
+
+~~~powershell
+git clone --depth 1 --branch n6.1.7 https://github.com/FFmpeg/FFmpeg.git build/ffmpeg-6.1.7/upstream
+.\scripts\build_ffmpeg_shim.ps1 -BuildFFmpeg `
+  -FfmpegSrcDir build/ffmpeg-6.1.7/upstream -FfmpegBuildDir build/ffmpeg-6.1.7/install
+.\scripts\build_upscale_model.ps1 -Platform windows
+~~~
+
+The shim build captures its DLL imports and copies their dependency closure into the Windows assets bundle. Its manifest records the source revision, configuration and DLL hashes. The model build checks the shared libraries against the manifest and verifies the decoder SDK matches. Python 3 generates the model build's HDR transfer tables. Studio uses the normalizer in Windows model builds. The decoder worker checks its loaded FFmpeg release before it parses input.
+
+The Windows model build script verifies the pinned DirectML packages and records their directory in the Windows CMake cache. Subsequent Flutter builds in the same build tree use that directory for both linking and packaging. A classic build omits the model runtime and DirectML files.
+
 ## Commands and models
 
 Upscale Image supplies its own job directory to the still-image methods on `FfmpegService`. They leave the current editing job untouched. Input orientation is baked before filtering and autorotation is disabled. Classic enlargement uses bicubic, Lanczos or spline on premultiplied colours and alpha. Sharpen applies a luma unsharp mask and restores the original alpha plane. The output is a single square-pixel frame. Exact encoder checks distinguish missing WebP support from failed probes. The engine decodes the result to verify format and dimensions before export.

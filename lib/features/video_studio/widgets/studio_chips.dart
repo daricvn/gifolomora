@@ -104,31 +104,121 @@ class ResizeChips extends StatelessWidget {
     required this.showFitHint,
     required this.onSetZoomToActualSize,
     required this.onChanged,
+    this.splineAvailable = false,
+    this.enhanceSpline = false,
+    this.onSplineChanged,
+    this.enhancementAvailable = false,
+    this.enhanceVideo = false,
+    this.enhancementBaked = false,
+    this.useCpu = false,
+    this.showCpuOverride = false,
+    this.outputHeight,
+    this.outputWidth,
+    this.maxEnhanceWidth,
+    this.onEnhanceChanged,
+    this.onUseCpuChanged,
+    this.enhancementNeedsTrim = false,
   });
   final int sourceWidth;
   final int? targetWidth;
   final bool showFitHint;
   final VoidCallback onSetZoomToActualSize;
   final void Function(int?) onChanged;
+  final bool splineAvailable;
+  final bool enhanceSpline;
+  final ValueChanged<bool>? onSplineChanged;
+  final bool enhancementAvailable;
+  final bool enhanceVideo;
+  final bool enhancementBaked;
+  final bool useCpu;
+  final bool showCpuOverride;
+  final int? outputHeight;
+  final int? outputWidth;
+  final int? maxEnhanceWidth;
+  final ValueChanged<bool>? onEnhanceChanged;
+  final ValueChanged<bool>? onUseCpuChanged;
+  final bool enhancementNeedsTrim;
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     final presets = <(String, int?)>[
-      (l10n.commonOriginal, null),
-      ('1080p', 1920),
-      ('720p', 1280),
-      ('480p', 854),
-      ('320p', 480),
+      (
+        enhanceVideo ? l10n.studioEnhanceOriginalSize : l10n.commonOriginal,
+        null,
+      ),
+      if (!enhanceVideo) ...[
+        ('1080p', 1920),
+        ('720p', 1280),
+        ('480p', 854),
+        ('320p', 480),
+      ],
     ];
-    final pct = (targetWidth != null && sourceWidth > 0)
-        ? (targetWidth! / sourceWidth * 100).round()
+    final resultW =
+        (enhanceVideo ? outputWidth : targetWidth) ??
+        (sourceWidth > 0 ? sourceWidth : null);
+    final pct = (resultW != null && sourceWidth > 0)
+        ? (resultW / sourceWidth * 100).round()
         : 100;
-    final sliderPct = pct.clamp(10, 200).toDouble();
-    final resultW = targetWidth ?? (sourceWidth > 0 ? sourceWidth : null);
+    final maxWidth = maxEnhanceWidth ?? sourceWidth;
+    final minWidth = ((sourceWidth / 20).round() * 2).clamp(
+      2,
+      maxWidth < 2 ? 2 : maxWidth,
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        if (splineAvailable)
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            dense: true,
+            title: Text(l10n.studioEnhanceVideo),
+            value: enhanceSpline,
+            onChanged: onSplineChanged,
+          ),
+        if (enhancementAvailable || enhanceVideo)
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            dense: true,
+            title: Text(l10n.studioEnhanceVideoAi),
+            value: enhanceVideo,
+            onChanged: enhancementBaked ? null : onEnhanceChanged,
+          ),
+        if (enhancementAvailable || enhanceVideo || enhancementBaked) ...[
+          if (enhancementBaked)
+            Text(
+              l10n.studioEnhanceApplied,
+              style: const TextStyle(color: AppColors.textLo, fontSize: 12),
+            ),
+          if (enhancementAvailable && showCpuOverride)
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              dense: true,
+              title: Text(l10n.studioEnhanceUseCpu),
+              value: useCpu,
+              onChanged: onUseCpuChanged,
+            ),
+          if (enhanceVideo && enhancementAvailable) ...[
+            Text(
+              enhancementNeedsTrim
+                  ? l10n.studioEnhanceTrimLimit
+                  : l10n.studioEnhanceHint,
+              style: TextStyle(
+                color: Theme.of(context).colorScheme.error,
+                fontSize: 12,
+              ),
+            ),
+            if (resultW != null && outputHeight != null)
+              Text(
+                l10n.studioEnhanceOutputSize(
+                  outputWidth ?? resultW,
+                  outputHeight!,
+                ),
+                style: const TextStyle(color: AppColors.textLo, fontSize: 12),
+              ),
+          ],
+          const SizedBox(height: 8),
+        ],
         Wrap(
           spacing: 8,
           runSpacing: 8,
@@ -187,22 +277,27 @@ class ResizeChips extends StatelessWidget {
             ],
           ),
         ],
-        if (sourceWidth > 0) ...[
+        if (sourceWidth > 0 && (!enhanceVideo || maxWidth > minWidth)) ...[
           const SizedBox(height: 16),
           OptionSlider(
             label: l10n.studioScaleLabel,
-            value: sliderPct,
-            min: 10,
-            max: 200,
-            divisions: 38,
+            value: enhanceVideo
+                ? (resultW ?? sourceWidth).toDouble()
+                : pct.toDouble(),
+            min: enhanceVideo ? minWidth.toDouble() : 10,
+            max: enhanceVideo ? maxWidth.toDouble() : 200,
+            divisions: enhanceVideo
+                ? ((maxWidth - minWidth) ~/ 2).clamp(1, 1920)
+                : 38,
             displayValue: resultW != null ? '$pct% · ${resultW}px' : '$pct%',
             onChanged: (v) {
-              final p = v.round();
-              if (p == 100) {
-                onChanged(null);
-              } else {
-                onChanged((sourceWidth * p / 100).round());
+              if (enhanceVideo) {
+                final width = v.round();
+                onChanged(width == sourceWidth ? null : width);
+                return;
               }
+              final p = v.round();
+              onChanged(p == 100 ? null : (sourceWidth * p / 100).round());
             },
           ),
           Row(

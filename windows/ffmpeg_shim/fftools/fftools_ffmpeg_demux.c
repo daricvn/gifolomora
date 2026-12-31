@@ -55,6 +55,23 @@
 
 #include "libavformat/avformat.h"
 
+extern __thread int gm_staged_inputs;
+
+static int deny_secondary_input(AVFormatContext *ctx, AVIOContext **pb,
+                                const char *url, int flags, AVDictionary **opts)
+{
+    return AVERROR(EACCES);
+}
+
+static int open_staged_input(AVFormatContext *ctx, AVIOContext **pb,
+                             const char *url, int flags, AVDictionary **opts)
+{
+    ctx->io_open = deny_secondary_input;
+    if (flags != AVIO_FLAG_READ)
+        return AVERROR(EACCES);
+    return avio_open2(pb, url, flags, &ctx->interrupt_callback, opts);
+}
+
 static const char *const opt_name_discard[]                   = {"discard", NULL};
 static const char *const opt_name_reinit_filters[]            = {"reinit_filter", NULL};
 static const char *const opt_name_fix_sub_duration[]          = {"fix_sub_duration", NULL};
@@ -271,6 +288,13 @@ static void *input_thread(void *arg)
         DemuxMsg msg = { NULL };
 
         ret = av_read_frame(f->ctx, pkt);
+        if (ret >= 0 && f->ctx->io_open == deny_secondary_input &&
+            ((pkt->flags & AV_PKT_FLAG_CORRUPT) ||
+             av_packet_get_side_data(pkt, AV_PKT_DATA_ENCRYPTION_INFO, NULL))) {
+            av_log(f->ctx, AV_LOG_ERROR, "Corrupt or encrypted staged input packet\n");
+            av_packet_unref(pkt);
+            ret = AVERROR_INVALIDDATA;
+        }
 
         if (ret == AVERROR(EAGAIN)) {
             av_usleep(10000);
@@ -971,6 +995,15 @@ int ifile_open(const OptionsContext *o, const char *filename)
     if (o->bitexact)
         ic->flags |= AVFMT_FLAG_BITEXACT;
     ic->interrupt_callback = int_cb;
+    if (gm_staged_inputs) {
+        ic->io_open = open_staged_input;
+        ic->max_streams = 128;
+        ic->probesize = 8 * 1024 * 1024;
+        ic->max_analyze_duration = 3 * AV_TIME_BASE;
+        av_dict_set(&o->g->format_opts, "protocol_whitelist", "file", 0);
+        av_dict_set(&o->g->format_opts, "format_whitelist",
+                    "mov,matroska,webm,avi,s16le", 0);
+    }
 
     if (!av_dict_get(o->g->format_opts, "scan_all_pmts", NULL, AV_DICT_MATCH_CASE)) {
         av_dict_set(&o->g->format_opts, "scan_all_pmts", "1", AV_DICT_DONT_OVERWRITE);
@@ -988,6 +1021,19 @@ int ifile_open(const OptionsContext *o, const char *filename)
         av_dict_set(&o->g->format_opts, "scan_all_pmts", NULL, AV_DICT_MATCH_CASE);
     remove_avoptions(&o->g->format_opts, o->g->codec_opts);
     assert_avoptions(o->g->format_opts);
+
+    if (gm_staged_inputs) {
+        for (i = 0; i < ic->nb_streams; i++) {
+            const AVStream *stream = ic->streams[i];
+            const unsigned int tag = stream->codecpar->codec_tag;
+            if (tag == MKTAG('e','n','c','a') || tag == MKTAG('e','n','c','v') ||
+                av_stream_get_side_data(stream, AV_PKT_DATA_ENCRYPTION_INIT_INFO, NULL)) {
+                av_log(ic, AV_LOG_ERROR, "Encrypted staged input stream\n");
+                avformat_close_input(&ic);
+                exit_program(1);
+            }
+        }
+    }
 
     /* apply forced codec ids */
     for (i = 0; i < ic->nb_streams; i++)
