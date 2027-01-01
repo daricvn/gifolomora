@@ -1,6 +1,11 @@
 // Opt-in integration checks against the same shim and runtime shipped with
 // the Windows runner. Set GM_SHIM_DLL_PATH and put its directory on PATH.
 // Model tests also need UPSCALE_NATIVE_DLL_PATH and UPSCALE_ORT_DLL_PATH.
+// Set UPSCALE_PIPELINE_BENCHMARK=1 to run the optional timing probe. Set
+// UPSCALE_BENCHMARK_WIDTH and UPSCALE_BENCHMARK_HEIGHT (default 256), and
+// UPSCALE_BENCHMARK_REPEATS (default 15).
+// This measures the Flutter test runner with the selected DLLs, not a release
+// application; use release application timings for the performance gate.
 import 'dart:convert';
 import 'dart:io';
 
@@ -216,6 +221,141 @@ void main() {
           timeout: const Timeout(Duration(minutes: 3)),
         );
       }
+    }
+
+    for (final model in UpscaleModel.values) {
+      test(
+        'opaque 512px $model preview matches direct export',
+        () async {
+          final input = File(p.join(job.path, 'opaque.png'));
+          final source = img.Image(width: 512, height: 512, numChannels: 3);
+          for (final pixel in source) {
+            pixel.setRgb(
+              pixel.x % 256,
+              pixel.y % 256,
+              (pixel.x ^ pixel.y) % 256,
+            );
+          }
+          await input.writeAsBytes(img.encodePng(source));
+          final options = UpscaleOptions(
+            method: UpscaleMethod.model,
+            model: model,
+            size: const Multiply(2),
+            outputFormat: UpscaleOutputFormat.png,
+            modelStrength: 100,
+            sharpen: false,
+          );
+          final prepared = await engine.prepare(
+            input.path,
+            job.path,
+            options,
+            () => false,
+          );
+          final preview = await engine.finish(
+            prepared,
+            options,
+            p.join(job.path, 'preview'),
+            const PreviewRevision(1),
+            () => false,
+          );
+          final directJob = await Directory(
+            p.join(job.path, 'direct'),
+          ).create();
+          final direct = await engine.process(
+            input.path,
+            directJob.path,
+            options,
+            () => false,
+          );
+          expect(direct.actual, const ImageSize(1024, 1024));
+          expect(
+            await File(direct.path!).readAsBytes(),
+            await File(preview.path).readAsBytes(),
+          );
+        },
+        skip: !models,
+        timeout: const Timeout(Duration(minutes: 3)),
+      );
+
+      test(
+        'pipeline timing probe $model',
+        () async {
+          final width = int.parse(
+            Platform.environment['UPSCALE_BENCHMARK_WIDTH'] ?? '256',
+          );
+          final height = int.parse(
+            Platform.environment['UPSCALE_BENCHMARK_HEIGHT'] ?? '256',
+          );
+          final repeats = int.parse(
+            Platform.environment['UPSCALE_BENCHMARK_REPEATS'] ?? '15',
+          );
+          expect(width, inInclusiveRange(1, 1024));
+          expect(height, inInclusiveRange(1, 1024));
+          expect(repeats, greaterThan(0));
+          final source = img.Image(
+            width: width,
+            height: height,
+            numChannels: 4,
+          );
+          for (final pixel in source) {
+            pixel.setRgba(
+              (pixel.x * 53 + pixel.y * 19) % 256,
+              (pixel.x * 7 + pixel.y * 47) % 256,
+              (pixel.x * 23 + pixel.y * 11) % 256,
+              255,
+            );
+          }
+          final input = File(p.join(job.path, 'benchmark-input.png'));
+          await input.writeAsBytes(img.encodePng(source));
+          final options = UpscaleOptions(
+            method: UpscaleMethod.model,
+            model: model,
+            size: const Multiply(2),
+            outputFormat: UpscaleOutputFormat.png,
+            modelStrength: 100,
+            sharpen: false,
+          );
+          final timesUs = <int>[];
+          int? outputBytes;
+          for (var i = 0; i <= repeats; i++) {
+            final owner = await Directory(p.join(job.path, 'run-$i')).create();
+            final watch = Stopwatch()..start();
+            final result = await engine.process(
+              input.path,
+              owner.path,
+              options,
+              () => false,
+            );
+            watch.stop();
+            expect(result.path, isNotNull);
+            expect(result.actual, ImageSize(width * 2, height * 2));
+            expect(result.extension, 'png');
+            expect(result.outputBytes, greaterThan(0));
+            outputBytes ??= result.outputBytes;
+            final bytes = await File(result.path!).readAsBytes();
+            final decoded = img.decodePng(bytes);
+            expect(decoded, isNotNull);
+            expect(decoded!.width, width * 2);
+            expect(decoded.height, height * 2);
+            timesUs.add(watch.elapsedMicroseconds);
+          }
+          stdout.writeln(
+            jsonEncode({
+              'probe': 'windows_pipeline',
+              'model': model.name,
+              'width': width,
+              'height': height,
+              'first_us': timesUs.first,
+              'repeated_us': timesUs.sublist(1),
+              'output_bytes': outputBytes,
+            }),
+          );
+        },
+        skip:
+            !models ||
+            Platform.environment['UPSCALE_PIPELINE_BENCHMARK'] != '1',
+        timeout: const Timeout(Duration(minutes: 30)),
+      );
     }
 
     test('hidden RGB does not tint transparent edges', () async {

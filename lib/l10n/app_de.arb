@@ -118,7 +118,7 @@
   "toolToWebmDesc": "Video oder GIF in WebM umwandeln",
   "settingsScreenTitle": "Einstellungen",
   "settingsSoftwarePreviewTitle": "Software-Vorschau-Rendering",
-  "settingsSoftwarePreviewDesc": "Behebt seltenes schwarzes Flackern in der Video Studio-Vorschau auf einigen GPUs. Verbraucht mehr CPU und begrenzt die Vorschau auf 1080p. Exporte sind nie betroffen. Wird beim nächsten Öffnen des Editors wirksam.",
+  "settingsSoftwarePreviewDesc": "Behebt seltenes schwarzes Flackern in der Video Studio-Vorschau auf einigen GPUs. Verbraucht mehr CPU und begrenzt die Vorschau auf 1080p. Video Studio-Exporte bleiben unverändert. Wird beim nächsten Öffnen des Editors wirksam. Image Upscale führt Modelle auf der CPU aus.",
   "settingsLanguageTitle": "Sprache",
   "settingsLanguageDesc": "Wähle die Anzeigesprache der App.",
   "settingsLanguageSystemDefault": "Systemstandard",

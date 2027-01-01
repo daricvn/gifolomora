@@ -505,7 +505,7 @@ abstract class AppLocalizations {
   /// No description provided for @settingsSoftwarePreviewDesc.
   ///
   /// In en, this message translates to:
-  /// **'Fixes rare black flickering in the Video Studio preview on some GPUs. Uses more CPU and caps the preview at 1080p. Exports are never affected. Takes effect the next time you open the editor.'**
+  /// **'Fixes rare black flickering in the Video Studio preview on some GPUs. Uses more CPU and caps the preview at 1080p. Video Studio exports are unaffected. Takes effect the next time you open the editor. Image Upscale runs model inference on the CPU.'**
   String get settingsSoftwarePreviewDesc;
 
   /// No description provided for @settingsLanguageTitle.

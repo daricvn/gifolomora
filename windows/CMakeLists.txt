@@ -57,6 +57,12 @@ if(DEFINED ENV{GM_UPSCALE_MODEL_RUNTIME})
 else()
   set(GM_UPSCALE_MODEL_RUNTIME ON CACHE BOOL "Build model inference adapter" FORCE)
 endif()
+if(DEFINED ENV{GM_UPSCALE_DIRECTML})
+  set(GM_UPSCALE_DIRECTML "$ENV{GM_UPSCALE_DIRECTML}" CACHE BOOL
+    "Use DirectML-enabled ONNX Runtime" FORCE)
+else()
+  set(GM_UPSCALE_DIRECTML ON CACHE BOOL "Use DirectML-enabled ONNX Runtime" FORCE)
+endif()
 if(GM_UPSCALE_MODEL_RUNTIME)
   add_subdirectory("../native/upscale" "${CMAKE_CURRENT_BINARY_DIR}/gm_upscale")
 endif()
@@ -81,19 +87,22 @@ endif()
 set(INSTALL_BUNDLE_DATA_DIR "${CMAKE_INSTALL_PREFIX}/data")
 set(INSTALL_BUNDLE_LIB_DIR "${CMAKE_INSTALL_PREFIX}")
 
+# Clear variant DLLs before installation. CMake can skip copying a different
+# binary when its timestamp matches the installed file.
+install(CODE "
+  file(REMOVE \"${INSTALL_BUNDLE_LIB_DIR}/DirectML.dll\"
+              \"${INSTALL_BUNDLE_LIB_DIR}/onnxruntime.dll\")
+  " COMPONENT Runtime)
+
 install(TARGETS ${BINARY_NAME} RUNTIME DESTINATION "${CMAKE_INSTALL_PREFIX}"
   COMPONENT Runtime)
 if(GM_UPSCALE_MODEL_RUNTIME)
   install(TARGETS gm_upscale RUNTIME DESTINATION "${CMAKE_INSTALL_PREFIX}"
     COMPONENT Runtime)
-  install(FILES "${CMAKE_SOURCE_DIR}/../native/upscale/windows/onnxruntime.dll"
+  install(FILES "$<TARGET_FILE:onnxruntime>"
     DESTINATION "${CMAKE_INSTALL_PREFIX}" COMPONENT Runtime)
 else()
-  # Switching variants can leave these two generated copies in the bundle.
-  install(CODE "
-    file(REMOVE \"${INSTALL_BUNDLE_LIB_DIR}/gm_upscale.dll\"
-                \"${INSTALL_BUNDLE_LIB_DIR}/onnxruntime.dll\")
-    " COMPONENT Runtime)
+  install(CODE "file(REMOVE \"${INSTALL_BUNDLE_LIB_DIR}/gm_upscale.dll\")" COMPONENT Runtime)
 endif()
 
 install(FILES "${FLUTTER_ICU_DATA_FILE}" DESTINATION "${INSTALL_BUNDLE_DATA_DIR}"
@@ -139,4 +148,11 @@ if(EXISTS "${FFMPEG_SHIM_DIR}")
     COMPONENT Runtime FILES_MATCHING PATTERN "*.dll")
 else()
   message(WARNING "assets/bin/windows/ not found -- gm_shim.dll won't be bundled. See scripts/build_ffmpeg_shim.ps1.")
+endif()
+
+# Install the qualified DirectML version after optional FFmpeg DLLs.
+if(GM_UPSCALE_MODEL_RUNTIME AND GM_UPSCALE_DIRECTML)
+  install(CODE "file(REMOVE \"${INSTALL_BUNDLE_LIB_DIR}/DirectML.dll\")" COMPONENT Runtime)
+  install(FILES "${CMAKE_SOURCE_DIR}/../native/upscale/windows-directml/DirectML.dll"
+    DESTINATION "${CMAKE_INSTALL_PREFIX}" COMPONENT Runtime)
 endif()

@@ -1,0 +1,23 @@
+## Goal and scope
+
+Reduce median elapsed time by **more than 20%** for Windows x64 Model Upscaler jobs on opaque 256×256 images. Qualify Photo M and Illustration separately. Use one FP32 pass for eligible inputs that fit inside the existing maximum padded tile. Keep larger images, transparent inputs, Android, classic methods, model assets, output formats and public APIs unchanged.
+
+## Findings
+
+- `native/upscale/model_runner.cpp:55-88,132-146` caches CPU sessions and runs 192×192 cores with 32 pixels of context per side. A 256×256 input runs four tensors (224×224, 96×224, 224×96, 96×96). One 256×256 tensor removes 36% of inferred pixels (102,400 → 65,536) without exceeding the largest existing interior tensor. Leave thread defaults and graph optimization unchanged per [ONNX Runtime threading documentation](https://onnxruntime.ai/docs/performance/tune-performance/threading.html).
+- Read-only Windows probe on i9-13900HX used bundled ONNX Runtime 1.22 and both packaged FP32 weights. Extend the opaque pattern at `test/native/upscale/check_tiles.cpp:21-36` to 256×256. Warm each layout once, alternate order over seven pairs per model in one session, sum only Run calls per image. Median Photo M fell from 602.33 to 377.51 ms (37.3%). Illustration fell from 203.49 to 139.89 ms (31.3%). First pair matched exactly after cropping and rounding RGB to bytes for both models.
+- These timings exclude preparation, I/O, stitching, FFmpeg and final encoding (`lib/core/services/upscale/upscale_engine.dart:140-158,190-224,250-284`). If other costs stay fixed, a 20% total time reduction requires other work below 521.77 ms for Photo M or 114.51 ms for Illustration at these medians. Measure complete jobs before shipping. Historical 321×197 numbers in `docs/upscale-image-verification.md:27-36` cover a different workload.
+- `native/upscale/model_runner.cpp:89-131` fills invisible RGB using tile-local neighbors. Changing tile extent can change transparent edges. Cancellation relies on tile boundaries and a post-call check in `lib/core/services/upscale/model_runner.dart:72-103`.
+
+## Steps
+
+1. Capture baseline before changing native code. Parameterize `test/native/upscale/check_tiles.cpp` and `test/native/upscale/CMakeLists.txt` for 192², 193², 224², 256², 257² and existing 321×197. Preserve independent full-frame reference and error limits. Record native latency, peak working set in fresh processes and output bytes for each model. Confirm 256² uses four calls before optimization.
+2. In parallel with step 1, add an opt-in release benchmark alongside `test/features/upscale_image/windows_pipeline_test.dart:178-215`. Time identical local PNG inputs through verified output, including decode and encode, excluding picker and user time. Use 2× PNG, 100% strength, sharpening off. Record first use separately from repeated jobs using production session lifetimes. Capture baseline release binaries and results before step 3.
+3. In `native/upscale/model_runner.cpp:77-98`, on Windows only, select a single core covering both axes when max side is 193–256 and all source alpha bytes are 255. Bound the alpha scan to eligible sizes, check reads, rewind before normal processing and preserve cancellation. Reuse tensor conversion, inference, quantization and writing. Keep the original core and halo everywhere else. Verify call counts, including 256×193, 193×256 and a single transparent pixel near the last row. Require unchanged fallback bytes and no extra reads for larger inputs.
+4. Run Release CTest for both models and the model-enabled Windows pipeline per `docs/upscale-image-verification.md:38-55`. Require exact alpha, maximum RGB error ≤2 and mean ≤0.01 against reference. Exercise cancellation during a single pass and between tiles, cleanup, transparent edges and preview/direct parity. Check peak memory against existing admission budgets.
+5. Alternate baseline and candidate release runs on the same host for at least 15 paired jobs per model and size. Report median, p95, peak memory and cancellation delay in `docs/upscale-image-verification.md`. Require candidate median below 0.80 × baseline for each enabled model on 256², with no material regressions on other eligible sizes or controls. Narrow eligibility to qualifying cases or drop the change if neither model clears the gate.
+
+## Risks and open questions
+
+- A single pass delays cancellation until inference returns. Compare against existing worst-case padded tiles. A larger first allocation can raise memory for small images despite the unchanged maximum tensor size.
+- Speedup for large photos and Android remains unproven. Keep both outside this change.

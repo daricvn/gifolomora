@@ -118,7 +118,7 @@
   "toolToWebmDesc": "Chuyển đổi video hoặc GIF sang WebM",
   "settingsScreenTitle": "Cài đặt",
   "settingsSoftwarePreviewTitle": "Kết xuất xem trước phần mềm",
-  "settingsSoftwarePreviewDesc": "Sửa lỗi nhấp nháy đen hiếm gặp trong xem trước Studio Video trên một số GPU. Sử dụng nhiều CPU hơn và giới hạn xem trước ở 1080p. Các bản xuất không bị ảnh hưởng. Có hiệu lực vào lần tiếp theo bạn mở trình chỉnh sửa.",
+  "settingsSoftwarePreviewDesc": "Sửa lỗi nhấp nháy đen hiếm gặp trong xem trước Studio Video trên một số GPU. Sử dụng nhiều CPU hơn và giới hạn xem trước ở 1080p. Không ảnh hưởng đến bản xuất của Studio Video. Có hiệu lực vào lần tiếp theo bạn mở trình chỉnh sửa. Công cụ nâng cấp ảnh chạy mô hình trên CPU.",
   "settingsLanguageTitle": "Ngôn ngữ",
   "settingsLanguageDesc": "Chọn ngôn ngữ hiển thị của ứng dụng.",
   "settingsLanguageSystemDefault": "Theo hệ thống",

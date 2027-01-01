@@ -118,7 +118,7 @@
   "toolToWebmDesc": "将视频或 GIF 转换为 WebM",
   "settingsScreenTitle": "设置",
   "settingsSoftwarePreviewTitle": "软件预览渲染",
-  "settingsSoftwarePreviewDesc": "修复某些 GPU 上视频工作室预览中罕见的黑色闪烁问题。会使用更多 CPU 并将预览限制在 1080p。导出不受影响。下次打开编辑器时生效。",
+  "settingsSoftwarePreviewDesc": "修复某些 GPU 上视频工作室预览中罕见的黑色闪烁问题。会使用更多 CPU 并将预览限制在 1080p。视频工作室的导出不受影响。下次打开编辑器时生效。图像放大使用 CPU 运行模型。",
   "settingsLanguageTitle": "语言",
   "settingsLanguageDesc": "选择应用显示语言。",
   "settingsLanguageSystemDefault": "跟随系统",

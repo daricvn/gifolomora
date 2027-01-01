@@ -232,7 +232,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get settingsSoftwarePreviewDesc =>
-      'Corrige les rares scintillements noirs dans l\'aperçu du Studio Vidéo sur certains GPU. Utilise plus de CPU et limite l\'aperçu à 1080p. Les exportations ne sont jamais affectées. Prend effet à la prochaine ouverture de l\'éditeur.';
+      'Corrige les rares scintillements noirs dans l\'aperçu du Studio Vidéo sur certains GPU. Utilise plus de CPU et limite l\'aperçu à 1080p. Les exportations de Studio Vidéo restent inchangées. Prend effet à la prochaine ouverture de l\'éditeur. Image Upscale exécute les modèles sur le processeur.';
 
   @override
   String get settingsLanguageTitle => 'Langue';

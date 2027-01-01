@@ -144,6 +144,15 @@ void main() {
     tester,
   ) async {
     await show(tester, models: false);
+    final sections = find.byType(ExpansionTile);
+    void checkGap() {
+      final gap =
+          tester.getTopLeft(sections.last).dy -
+          tester.getBottomLeft(sections.first).dy;
+      expect(gap, greaterThanOrEqualTo(12));
+    }
+
+    checkGap();
     await press(tester, 'Fine adjustments');
     await press(tester, 'Finishing sharpen');
     expect(find.text('Sharpen amount'), findsOneWidget);
@@ -151,6 +160,7 @@ void main() {
     await press(tester, 'Original format');
     await press(tester, 'JPEG');
     expect(find.text('JPEG quality'), findsOneWidget);
+    checkGap();
     expect(find.text('Sharpen amount'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });

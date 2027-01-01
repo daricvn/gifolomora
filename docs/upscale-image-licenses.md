@@ -28,6 +28,18 @@ Runtime integration targets ONNX Runtime 1.22.0. The MIT license and matching up
 
 The runtime archives were downloaded from the official ONNX Runtime v1.22.0 GitHub release and Maven Central coordinates. `native/upscale/CMakeLists.txt` links the C++ adapter against these exact ABI binaries. Model inference is enabled by default in standard builds. Use `scripts/build_upscale_model.ps1 -Platform windows` or `-Platform android` for an explicit model-enabled build. Build classic packages with `scripts/build_classic.ps1 -Platform windows` or `-Platform android`. The classic script temporarily omits model assets from `pubspec.yaml` and excludes the native adapter and runtime. Run it separately from other Flutter commands in this checkout.
 
+The standard Windows x64 model build ships one ONNX Runtime with both DirectML and CPU inference. Opaque images can use DirectML on compatible hardware adapters. Jobs use CPU when DirectML is unavailable, an input has transparency or Software preview rendering is enabled. Set `GM_UPSCALE_DIRECTML=OFF` for a CPU-only development build. The build uses the official NuGet packages [Microsoft.ML.OnnxRuntime.DirectML 1.22.0](https://www.nuget.org/packages/Microsoft.ML.OnnxRuntime.DirectML/1.22.0) and [Microsoft.AI.DirectML 1.15.4](https://www.nuget.org/packages/Microsoft.AI.DirectML/1.15.4). The license terms, code license and notices are in `assets/licenses/DIRECTML_LICENSE.txt`, `DIRECTML_CODE_LICENSE.txt` and `DIRECTML_THIRD_PARTY_NOTICES.txt`.
+The DirectML-enabled ONNX Runtime package's own license and third-party notices are bundled as `assets/licenses/ONNXRUNTIME_DIRECTML_LICENSE.txt` and `ONNXRUNTIME_DIRECTML_THIRD_PARTY_NOTICES.txt`.
+
+| DirectML build artifact | SHA-256 |
+|---|---|
+| `windows-directml/onnxruntime.dll` | `95366724919f4e95ecc60010912ed538ad9804b6683fbd0aad389749102834b9` |
+| `windows-directml/onnxruntime.lib` | `c322f92e38e117147be6a87e6be7293de0105b9291120c9ac168201e7c1e8c0b` |
+| `windows-directml/DirectML.dll` | `9c9e6d822561c6c41b90e6994b3e8857cf1d66dbfb1e0c4c799c7c89b4e92da1` |
+| `include/dml_provider_factory.h` | `e0eca38f176d314e2612480db3d719407dd072fdd001cc0bea12d4fefca639cf` |
+| `include/DirectML.h` | `3daeed73aa64905c07b6f5394c7b45eabf0ac17bbca54b1584c871e03e4f54ad` |
+| `include/DirectMLConfig.h` | `2363f2f6cf6b4a8fbebd266d295e09ba43d6d4722c981afe7454917d1e927d7a` |
+
 See [release checks and measurements](upscale-image-verification.md) for tested configurations and remaining device checks.
 
 ## FFmpeg source

@@ -2,7 +2,7 @@ name: gifolomora
 description: "Cross-platform glassmorphism GIF editor & maker."
 publish_to: 'none'
 
-version: 1.0.3+2
+version: 1.0.4+3
 
 environment:
   sdk: ^3.12.0

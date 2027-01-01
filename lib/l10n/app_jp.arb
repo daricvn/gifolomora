@@ -118,7 +118,7 @@
   "toolToWebmDesc": "ビデオまたはGIFをWebMに変換",
   "settingsScreenTitle": "設定",
   "settingsSoftwarePreviewTitle": "ソフトウェアプレビューレンダリング",
-  "settingsSoftwarePreviewDesc": "一部のGPUでビデオスタジオのプレビュー時に発生する、稀な黒いちらつきを修正します。CPU使用率が増加し、プレビューは最大1080pに制限されます。書き出しには影響しません。次回エディタを開いた時に適用されます。",
+  "settingsSoftwarePreviewDesc": "一部のGPUでビデオスタジオのプレビュー時に発生する、稀な黒いちらつきを修正します。CPU使用率が増加し、プレビューは最大1080pに制限されます。ビデオスタジオの書き出しには影響しません。次回エディタを開いた時に適用されます。画像のアップスケールではCPUでモデルを実行します。",
   "settingsLanguageTitle": "言語",
   "settingsLanguageDesc": "アプリの表示言語を選択してください。",
   "settingsLanguageSystemDefault": "システムのデフォルト",

@@ -222,7 +222,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get settingsSoftwarePreviewDesc =>
-      '修复某些 GPU 上视频工作室预览中罕见的黑色闪烁问题。会使用更多 CPU 并将预览限制在 1080p。导出不受影响。下次打开编辑器时生效。';
+      '修复某些 GPU 上视频工作室预览中罕见的黑色闪烁问题。会使用更多 CPU 并将预览限制在 1080p。视频工作室的导出不受影响。下次打开编辑器时生效。图像放大使用 CPU 运行模型。';
 
   @override
   String get settingsLanguageTitle => '语言';

@@ -169,11 +169,24 @@ class UpscaleImageScreen extends ConsumerWidget {
                           style: const TextStyle(color: Colors.orangeAccent),
                         ),
                       ),
-                    if (state.current case final item?) ...[
-                      LinearProgressIndicator(
-                        value: state.completed / selection!.items.length,
+                    if (state.busy && state.current == null) ...[
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 10),
+                        child: LinearProgressIndicator(
+                          minHeight: 5,
+                          borderRadius: BorderRadius.circular(8),
+                        ),
                       ),
-                      const SizedBox(height: 10),
+                    ],
+                    if (state.current case final item?) ...[
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 10),
+                        child: LinearProgressIndicator(
+                          value: state.completed / selection!.items.length,
+                          minHeight: 5,
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                      ),
                       Text(
                         l.pngProgressFile(
                           state.completed,
@@ -193,8 +206,8 @@ class UpscaleImageScreen extends ConsumerWidget {
                     ] else
                       Wrap(
                         alignment: WrapAlignment.center,
-                        spacing: 10,
-                        runSpacing: 10,
+                        spacing: 12,
+                        runSpacing: 12,
                         children: [
                           GlassButton(
                             isPrimary:
@@ -332,8 +345,10 @@ class _Options extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(l.recordOutputSize, style: _heading),
+          const SizedBox(height: 8),
           Wrap(
             spacing: 8,
+            runSpacing: 8,
             children: [
               chip(l.upscaleKeep, state.enhance, () => ctrl.setEnhance(true)),
               chip(
@@ -344,8 +359,10 @@ class _Options extends StatelessWidget {
             ],
           ),
           if (!state.enhance) ...[
+            const SizedBox(height: 8),
             Wrap(
-              spacing: 6,
+              spacing: 8,
+              runSpacing: 8,
               children: [
                 for (final factor in [2, 3, 4])
                   chip(
@@ -360,6 +377,7 @@ class _Options extends StatelessWidget {
                 ),
               ],
             ),
+            const SizedBox(height: 8),
             if (size is FitWithin)
               Padding(
                 padding: const EdgeInsets.only(bottom: 10),
@@ -381,8 +399,10 @@ class _Options extends StatelessWidget {
             ),
           const Divider(height: 26, color: AppColors.glassStroke),
           Text(l.upscaleMethod, style: _heading),
+          const SizedBox(height: 8),
           Wrap(
-            spacing: 6,
+            spacing: 8,
+            runSpacing: 8,
             children: [
               for (final method in methods)
                 chip(
@@ -393,6 +413,7 @@ class _Options extends StatelessWidget {
             ],
           ),
           if (options.method == UpscaleMethod.model && models) ...[
+            const SizedBox(height: 12),
             DropdownButtonFormField<UpscaleModel>(
               key: ValueKey(state.enhance),
               initialValue: options.model,
@@ -418,8 +439,10 @@ class _Options extends StatelessWidget {
             ),
             Text(l.upscaleModelHint, style: _hint),
           ],
-          if (options.method == UpscaleMethod.sharpen)
+          if (options.method == UpscaleMethod.sharpen) ...[
+            const SizedBox(height: 8),
             Text(l.upscaleSharpenHint, style: _hint),
+          ],
           Material(
             type: MaterialType.transparency,
             child: _QualityControls(
@@ -437,7 +460,10 @@ class _Options extends StatelessWidget {
                 ).hasMatch(item.name),
               ) ==
               true)
-            Text(l.upscaleJpeg, style: _hint),
+            Padding(
+              padding: const EdgeInsets.only(top: 12),
+              child: Text(l.upscaleJpeg, style: _hint),
+            ),
         ],
       ),
     );
@@ -470,6 +496,33 @@ class _QualityControls extends StatelessWidget {
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context)!;
     final standaloneSharpen = options.method == UpscaleMethod.sharpen;
+    const outline = RoundedRectangleBorder(
+      borderRadius: BorderRadius.all(Radius.circular(12)),
+      side: BorderSide(color: AppColors.glassStroke),
+    );
+
+    Widget section({
+      required Key key,
+      required String title,
+      required List<Widget> children,
+      bool initiallyExpanded = false,
+    }) => ExpansionTile(
+      key: key,
+      title: Text(title, style: _heading),
+      initiallyExpanded: initiallyExpanded,
+      tilePadding: const EdgeInsets.symmetric(horizontal: 14),
+      childrenPadding: const EdgeInsets.fromLTRB(14, 4, 14, 14),
+      collapsedShape: outline,
+      shape: outline.copyWith(
+        side: BorderSide(color: AppColors.accentB.withValues(alpha: .5)),
+      ),
+      collapsedBackgroundColor: AppColors.glassTint,
+      backgroundColor: AppColors.glassTint,
+      collapsedIconColor: AppColors.textLo,
+      iconColor: AppColors.accentB,
+      children: children,
+    );
+
     final selectedFormatAvailable =
         supportedEncoders?[options.outputFormat] != false &&
         (!probeError || options.outputFormat == UpscaleOutputFormat.original);
@@ -502,10 +555,10 @@ class _QualityControls extends StatelessWidget {
           ),
           Text(l.upscaleStrengthHint, style: _hint),
         ],
-        ExpansionTile(
+        const SizedBox(height: 16),
+        section(
           key: const PageStorageKey('upscale-fine-adjustments'),
-          tilePadding: EdgeInsets.zero,
-          title: Text(l.upscaleFineAdjustments),
+          title: l.upscaleFineAdjustments,
           initiallyExpanded: standaloneSharpen,
           children: [
             if (!standaloneSharpen)
@@ -543,10 +596,10 @@ class _QualityControls extends StatelessWidget {
             ],
           ],
         ),
-        ExpansionTile(
+        const SizedBox(height: 12),
+        section(
           key: const PageStorageKey('upscale-output-settings'),
-          tilePadding: EdgeInsets.zero,
-          title: Text(l.upscaleOutputSettings),
+          title: l.upscaleOutputSettings,
           children: [
             DropdownButtonFormField<UpscaleOutputFormat>(
               initialValue: options.outputFormat,
@@ -598,6 +651,7 @@ class _QualityControls extends StatelessWidget {
                 style: const TextStyle(color: Colors.orangeAccent),
               ),
             if (options.outputFormat == UpscaleOutputFormat.jpeg) ...[
+              const SizedBox(height: 12),
               Align(
                 alignment: Alignment.centerLeft,
                 child: Text(l.upscaleJpegQuality, style: _heading),
@@ -815,11 +869,11 @@ class _PreviewReview extends StatelessWidget {
           supportedEncoders: encoders,
           probeError: probeError,
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: 16),
         Wrap(
           alignment: WrapAlignment.end,
-          spacing: 10,
-          runSpacing: 8,
+          spacing: 12,
+          runSpacing: 12,
           children: [
             if (preview.stale && !preview.refreshing)
               GlassButton(

@@ -222,7 +222,7 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get settingsSoftwarePreviewDesc =>
-      '一部のGPUでビデオスタジオのプレビュー時に発生する、稀な黒いちらつきを修正します。CPU使用率が増加し、プレビューは最大1080pに制限されます。書き出しには影響しません。次回エディタを開いた時に適用されます。';
+      '一部のGPUでビデオスタジオのプレビュー時に発生する、稀な黒いちらつきを修正します。CPU使用率が増加し、プレビューは最大1080pに制限されます。ビデオスタジオの書き出しには影響しません。次回エディタを開いた時に適用されます。画像のアップスケールではCPUでモデルを実行します。';
 
   @override
   String get settingsLanguageTitle => '言語';

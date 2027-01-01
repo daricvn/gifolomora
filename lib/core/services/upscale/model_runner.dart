@@ -14,6 +14,9 @@ import '../../../features/upscale_image/model/upscale_models.dart';
 /// Model inference is advertised only by builds that bundle a platform native
 /// adapter and matching ONNX Runtime. Classic methods remain usable without it.
 final class ModelRunner {
+  ModelRunner({this._forceCpu});
+
+  final Future<bool> Function()? _forceCpu;
   Directory? _sessionDirectory;
   final Set<String> _modelPaths = <String>{};
 
@@ -69,6 +72,7 @@ final class ModelRunner {
       }
       await modelFile.writeAsBytes(modelBytes, flush: true);
     }
+    final forceCpu = Platform.isWindows && (await _forceCpu?.call() ?? false);
     if (cancelled()) throw UpscaleProblem.cancelled;
     // Signal cancellation between native tiles. Always await the call before
     // closing the session or letting the controller delete its scratch file.
@@ -88,6 +92,7 @@ final class ModelRunner {
         source,
         modelFile.path,
         cancelFile.path,
+        forceCpu,
       );
       if (status != 7) _modelPaths.add(modelFile.path);
       if (status == 2 || cancelled()) throw UpscaleProblem.cancelled;
@@ -130,8 +135,17 @@ Future<int> _infer(
   ImageSize size,
   String model,
   String cancelPath,
+  bool forceCpu,
 ) => Isolate.run(
-  () => _runNative(input, output, size.width, size.height, model, cancelPath),
+  () => _runNative(
+    input,
+    output,
+    size.width,
+    size.height,
+    model,
+    cancelPath,
+    forceCpu,
+  ),
 );
 
 typedef _NativeRun =
@@ -189,10 +203,11 @@ int _runNative(
   int height,
   String model,
   String cancelPath,
+  bool forceCpu,
 ) {
   final library = _adapter();
   final run = library.lookupFunction<_NativeRun, _NativeRunDart>(
-    'upscale_model_enhance',
+    forceCpu ? 'upscale_model_enhance_cpu' : 'upscale_model_enhance',
   );
   final inPath = input.toNativeUtf8();
   final outPath = output.toNativeUtf8();

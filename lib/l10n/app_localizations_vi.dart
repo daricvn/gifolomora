@@ -228,7 +228,7 @@ class AppLocalizationsVi extends AppLocalizations {
 
   @override
   String get settingsSoftwarePreviewDesc =>
-      'Sửa lỗi nhấp nháy đen hiếm gặp trong xem trước Studio Video trên một số GPU. Sử dụng nhiều CPU hơn và giới hạn xem trước ở 1080p. Các bản xuất không bị ảnh hưởng. Có hiệu lực vào lần tiếp theo bạn mở trình chỉnh sửa.';
+      'Sửa lỗi nhấp nháy đen hiếm gặp trong xem trước Studio Video trên một số GPU. Sử dụng nhiều CPU hơn và giới hạn xem trước ở 1080p. Không ảnh hưởng đến bản xuất của Studio Video. Có hiệu lực vào lần tiếp theo bạn mở trình chỉnh sửa. Công cụ nâng cấp ảnh chạy mô hình trên CPU.';
 
   @override
   String get settingsLanguageTitle => 'Ngôn ngữ';

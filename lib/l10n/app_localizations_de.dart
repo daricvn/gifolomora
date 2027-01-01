@@ -232,7 +232,7 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get settingsSoftwarePreviewDesc =>
-      'Behebt seltenes schwarzes Flackern in der Video Studio-Vorschau auf einigen GPUs. Verbraucht mehr CPU und begrenzt die Vorschau auf 1080p. Exporte sind nie betroffen. Wird beim nächsten Öffnen des Editors wirksam.';
+      'Behebt seltenes schwarzes Flackern in der Video Studio-Vorschau auf einigen GPUs. Verbraucht mehr CPU und begrenzt die Vorschau auf 1080p. Video Studio-Exporte bleiben unverändert. Wird beim nächsten Öffnen des Editors wirksam. Image Upscale führt Modelle auf der CPU aus.';
 
   @override
   String get settingsLanguageTitle => 'Sprache';

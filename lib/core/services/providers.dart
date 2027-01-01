@@ -75,7 +75,20 @@ final upscaleEncoderAvailabilityProvider =
 // an in-flight command while a new screen starts another run.
 final upscaleEngineFactoryProvider = Provider<UpscaleEngine Function()>((ref) {
   final ffmpeg = ref.watch(ffmpegServiceProvider);
-  return () => StillImageEngine(ffmpeg, runner: ModelRunner());
+  return () => StillImageEngine(
+    ffmpeg,
+    runner: ModelRunner(
+      forceCpu: () async {
+        try {
+          return (await ref.read(
+            appSettingsProvider.future,
+          )).softwareVideoPreview;
+        } on Object {
+          return true;
+        }
+      },
+    ),
+  );
 });
 
 final permissionServiceProvider = Provider<PermissionService>(
@@ -107,6 +120,7 @@ class AppSettings {
   /// shared-texture pipeline on some GPUs. Costs CPU and caps the preview
   /// texture at 1080p. The player is configured once at preview mount, so a
   /// change applies the next time the editor is opened.
+  /// Image Upscale also uses CPU inference while this setting is enabled.
   final bool softwareVideoPreview;
 
   /// ISO language code (e.g. 'en', 'vi'). Null = follow system locale.

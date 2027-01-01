@@ -236,6 +236,7 @@ class _UpscaleComparisonState extends State<UpscaleComparison> {
                     child: Wrap(
                       alignment: WrapAlignment.center,
                       spacing: 4,
+                      runSpacing: 4,
                       children: [
                         for (final (view, icon, label) in [
                           (
