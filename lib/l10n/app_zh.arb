@@ -24,6 +24,8 @@
   "commonRegenerate": "重新生成",
   "commonGeneratePreview": "生成预览",
   "commonExportGif": "导出 GIF",
+  "studioExportFailed": "导出失败，可能留下不完整的文件。请重试。",
+  "studioExportInterrupted": "导出已中断，请重试。",
   "commonExportCancelled": "已取消导出",
   "commonSelectGif": "选择 GIF",
   "commonTapToSelectGif": "点击选择 GIF",
@@ -430,7 +432,13 @@
   "studioRotateLeft": "向左旋转90°",
   "studioRotateRight": "向右旋转90°",
   "studioRotateQuarterTurns": "{degrees}°",
-  "@studioRotateQuarterTurns": {"placeholders": {"degrees": {"type": "int"}}},
+  "@studioRotateQuarterTurns": {
+    "placeholders": {
+      "degrees": {
+        "type": "int"
+      }
+    }
+  },
   "studioToolOptimize": "优化",
   "studioToolProps": "属性",
   "studioCropDragHint": "在预览上拖动手柄进行裁剪",
@@ -610,7 +618,6 @@
   "pngChooseOutputFolder": "优化 · 选择输出文件夹",
   "pngSpeedHint": "精细模式耗时较长，可能生成更小的文件。",
   "pngNotWritten": "未写入",
-
   "toolUpscaleImage": "图片放大",
   "toolUpscaleImageDesc": "离线放大或锐化静态图片",
   "upscaleIntro": "仅支持 JPEG、PNG、WebP 或 BMP 静态图片。每张图片均另存为副本。",
@@ -673,7 +680,22 @@
   "upscaleApply": "应用",
   "upscaleActualOutput": "已验证的输出",
   "upscaleOutputDetails": "{width} × {height} 像素 · {format} · {bytes} 字节",
-  "@upscaleOutputDetails": {"placeholders": {"width": {"type": "int"}, "height": {"type": "int"}, "format": {"type": "String"}, "bytes": {"type": "int"}}},
+  "@upscaleOutputDetails": {
+    "placeholders": {
+      "width": {
+        "type": "int"
+      },
+      "height": {
+        "type": "int"
+      },
+      "format": {
+        "type": "String"
+      },
+      "bytes": {
+        "type": "int"
+      }
+    }
+  },
   "upscalePreviewWarning": "保存前请检查输出警告。",
   "upscalePreviewStale": "设置已更改，需要刷新预览。",
   "upscalePreviewRefreshing": "正在更新预览…",
@@ -685,5 +707,10 @@
   "upscalePreview100": "100%",
   "upscalePreviewOriginalToggle": "显示原图",
   "upscalePreviewResultToggle": "显示结果",
-  "upscaleEncoderUnavailable": "此设备不支持所选编码器。"
+  "upscaleEncoderUnavailable": "此设备不支持所选编码器。",
+  "settingsUiSizeTitle": "界面大小",
+  "settingsUiSizeDefault": "默认",
+  "settingsUiSizeLarge": "大",
+  "settingsLoadError": "无法加载设置。",
+  "settingsUiSizeError": "无法保存界面大小。"
 }

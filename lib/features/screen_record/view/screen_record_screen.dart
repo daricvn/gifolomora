@@ -30,8 +30,9 @@ class _ScreenRecordScreenState extends ConsumerState<ScreenRecordScreen> {
   // Cached rather than looked up via `ref` in dispose() — Riverpod asserts
   // `ref` unusable once the element is mid-unmount, so the notifier must be
   // captured while the widget is still alive.
-  late final RecordController _recordController =
-      ref.read(recordControllerProvider.notifier);
+  late final RecordController _recordController = ref.read(
+    recordControllerProvider.notifier,
+  );
 
   @override
   void initState() {
@@ -67,14 +68,18 @@ class _ScreenRecordScreenState extends ConsumerState<ScreenRecordScreen> {
 
     return GradientScaffold(
       appBar: GlassAppBar(
+        height: GlassAppBar.heightOf(context),
         title: l10n.recordAppBarTitle,
         leading: Padding(
           padding: const EdgeInsets.only(left: 16),
           child: Align(
             alignment: Alignment.centerLeft,
             child: IconButton(
-              icon: const Icon(Icons.arrow_back_ios_new_rounded,
-                  color: AppColors.textHi, size: 20),
+              icon: const Icon(
+                Icons.arrow_back_ios_new_rounded,
+                color: AppColors.textHi,
+                size: 20,
+              ),
               onPressed: () =>
                   context.canPop() ? context.pop() : context.go('/'),
             ),
@@ -83,14 +88,23 @@ class _ScreenRecordScreenState extends ConsumerState<ScreenRecordScreen> {
       ),
       body: asyncState.when(
         loading: () => const Center(
-            child: CircularProgressIndicator(color: AppColors.accentB)),
+          child: CircularProgressIndicator(color: AppColors.accentB),
+        ),
         error: (e, _) => Center(
-          child: Text(l10n.recordFailedToLoad('$e'),
-              style: const TextStyle(color: AppColors.textLo)),
+          child: Text(
+            l10n.recordFailedToLoad('$e'),
+            style: const TextStyle(color: AppColors.textLo),
+          ),
         ),
         data: (state) => ListView(
           padding: EdgeInsets.fromLTRB(
-              16, 16 + MediaQuery.of(context).padding.top + 64, 16, 32),
+            16,
+            16 +
+                MediaQuery.of(context).padding.top +
+                GlassAppBar.heightOf(context),
+            16,
+            32,
+          ),
           children: [
             _SectionHeader(number: 1, title: l10n.recordStepSelectMonitor),
             const SizedBox(height: 12),
@@ -155,8 +169,10 @@ class _ScreenRecordScreenState extends ConsumerState<ScreenRecordScreen> {
               ),
               const SizedBox(height: 8),
               Center(
-                child: Text(l10n.recordMaxDuration,
-                    style: const TextStyle(color: AppColors.textLo, fontSize: 12)),
+                child: Text(
+                  l10n.recordMaxDuration,
+                  style: const TextStyle(color: AppColors.textLo, fontSize: 12),
+                ),
               ),
             ] else
               _RecordingControlsCard(
@@ -189,21 +205,29 @@ class _SectionHeader extends StatelessWidget {
           width: 28,
           height: 28,
           decoration: const BoxDecoration(
-              gradient: AppGradients.primaryButton, shape: BoxShape.circle),
+            gradient: AppGradients.primaryButton,
+            shape: BoxShape.circle,
+          ),
           child: Center(
-            child: Text('$number',
-                style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 13,
-                    fontWeight: FontWeight.w800)),
+            child: Text(
+              '$number',
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 13,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
           ),
         ),
         const SizedBox(width: 10),
-        Text(title,
-            style: const TextStyle(
-                color: AppColors.textHi,
-                fontSize: 16,
-                fontWeight: FontWeight.w700)),
+        Text(
+          title,
+          style: const TextStyle(
+            color: AppColors.textHi,
+            fontSize: 16,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
       ],
     );
   }
@@ -223,22 +247,27 @@ class _RecordButton extends StatelessWidget {
           gradient: enabled ? AppGradients.primaryButton : null,
           color: enabled ? null : AppColors.glassTint,
           borderRadius: BorderRadius.circular(16),
-          border:
-              enabled ? null : Border.all(color: AppColors.glassStroke),
+          border: enabled ? null : Border.all(color: AppColors.glassStroke),
         ),
         child: Padding(
           padding: const EdgeInsets.symmetric(vertical: 18),
           child: Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Icon(Icons.fiber_manual_record_rounded,
-                  color: enabled ? Colors.white : AppColors.textLo, size: 20),
+              Icon(
+                Icons.fiber_manual_record_rounded,
+                color: enabled ? Colors.white : AppColors.textLo,
+                size: 20,
+              ),
               const SizedBox(width: 8),
-              Text(AppLocalizations.of(context)!.recordButtonLabel,
-                  style: TextStyle(
-                      color: enabled ? Colors.white : AppColors.textLo,
-                      fontSize: 15,
-                      fontWeight: FontWeight.w700)),
+              Text(
+                AppLocalizations.of(context)!.recordButtonLabel,
+                style: TextStyle(
+                  color: enabled ? Colors.white : AppColors.textLo,
+                  fontSize: 15,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
             ],
           ),
         ),
@@ -281,17 +310,25 @@ class _RecordingControlsCard extends StatelessWidget {
           Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Icon(Icons.fiber_manual_record_rounded,
-                  color: paused ? Colors.amber : Colors.redAccent, size: 18),
+              Icon(
+                Icons.fiber_manual_record_rounded,
+                color: paused ? Colors.amber : Colors.redAccent,
+                size: 18,
+              ),
               const SizedBox(width: 8),
-              Text(paused ? l10n.recordPaused : l10n.recordRecording,
-                  style: const TextStyle(
-                      color: AppColors.textHi,
-                      fontWeight: FontWeight.w700,
-                      fontSize: 15)),
+              Text(
+                paused ? l10n.recordPaused : l10n.recordRecording,
+                style: const TextStyle(
+                  color: AppColors.textHi,
+                  fontWeight: FontWeight.w700,
+                  fontSize: 15,
+                ),
+              ),
               const SizedBox(width: 10),
-              Text(l10n.recordElapsedOfMax(_fmt(elapsed)),
-                  style: const TextStyle(color: AppColors.textLo, fontSize: 13)),
+              Text(
+                l10n.recordElapsedOfMax(_fmt(elapsed)),
+                style: const TextStyle(color: AppColors.textLo, fontSize: 13),
+              ),
             ],
           ),
           const SizedBox(height: 14),
@@ -301,8 +338,9 @@ class _RecordingControlsCard extends StatelessWidget {
                 child: OutlinedButton.icon(
                   onPressed: onPauseResume,
                   icon: Icon(
-                      paused ? Icons.play_arrow_rounded : Icons.pause_rounded,
-                      size: 18),
+                    paused ? Icons.play_arrow_rounded : Icons.pause_rounded,
+                    size: 18,
+                  ),
                   label: Text(paused ? l10n.recordResume : l10n.recordPause),
                   style: OutlinedButton.styleFrom(
                     foregroundColor: AppColors.textHi,
@@ -314,9 +352,18 @@ class _RecordingControlsCard extends StatelessWidget {
               Expanded(
                 child: ElevatedButton.icon(
                   onPressed: onStop,
-                  icon: const Icon(Icons.stop_rounded, size: 18, color: Colors.white),
-                  label: Text(l10n.recordStop, style: const TextStyle(color: Colors.white)),
-                  style: ElevatedButton.styleFrom(backgroundColor: Colors.redAccent),
+                  icon: const Icon(
+                    Icons.stop_rounded,
+                    size: 18,
+                    color: Colors.white,
+                  ),
+                  label: Text(
+                    l10n.recordStop,
+                    style: const TextStyle(color: Colors.white),
+                  ),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: Colors.redAccent,
+                  ),
                 ),
               ),
             ],
@@ -339,12 +386,17 @@ class _ErrorCard extends StatelessWidget {
       opacity: 0.08,
       child: Row(
         children: [
-          const Icon(Icons.error_outline_rounded,
-              color: Colors.redAccent, size: 20),
+          const Icon(
+            Icons.error_outline_rounded,
+            color: Colors.redAccent,
+            size: 20,
+          ),
           const SizedBox(width: 10),
           Expanded(
-            child: Text(message,
-                style: const TextStyle(color: Colors.redAccent, fontSize: 13)),
+            child: Text(
+              message,
+              style: const TextStyle(color: Colors.redAccent, fontSize: 13),
+            ),
           ),
         ],
       ),

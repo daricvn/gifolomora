@@ -4,6 +4,7 @@ import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.content.Intent
 import android.os.StatFs
+import android.webkit.MimeTypeMap
 import java.io.File
 import java.util.concurrent.Executors
 import java.util.concurrent.ConcurrentHashMap
@@ -20,6 +21,10 @@ class MainActivity : FlutterActivity() {
     private var pngPending: MethodChannel.Result? = null
     private var pngPendingAction: ((Intent?) -> Unit)? = null
     private val pngRequest = 7391
+    private val exportPrefs by lazy { getSharedPreferences("media_export", MODE_PRIVATE) }
+    private fun markExportPending(pending: Boolean) {
+        exportPrefs.edit().putBoolean("pending", pending).commit()
+    }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -69,6 +74,46 @@ class MainActivity : FlutterActivity() {
             val extensions = (call.argument<List<String>>("extensions") ?: listOf("png"))
                 .intersect(setOf("jpg", "jpeg", "png", "webp", "bmp"))
             when (call.method) {
+                "takeInterruptedExport" -> {
+                    val pending = exportPrefs.getBoolean("pending", false)
+                    markExportPending(false)
+                    result.success(pending)
+                }
+                "exportMedia" -> {
+                    val name = call.argument<String>("name") ?: ""
+                    val path = call.argument<String>("path") ?: ""
+                    if (name.isBlank() || path.isBlank() || name.contains('/') || name.contains('\\')) {
+                        result.error("access", "Invalid export request", null)
+                        return@setMethodCallHandler
+                    }
+                    val extension = name.substringAfterLast('.', "").lowercase()
+                    val mime = MimeTypeMap.getSingleton().getMimeTypeFromExtension(extension)
+                        ?: "application/octet-stream"
+                    if (pngPending != null) {
+                        result.error("busy", "Document picker already active", null)
+                        return@setMethodCallHandler
+                    }
+                    markExportPending(true)
+                    launchPng(Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+                        addCategory(Intent.CATEGORY_OPENABLE)
+                        type = mime
+                        putExtra(Intent.EXTRA_TITLE, name)
+                    }, result, { markExportPending(false) }) { data ->
+                        val uri = data?.data ?: run {
+                            markExportPending(false)
+                            return@launchPng result.success(null)
+                        }
+                        executePngIo(result, { markExportPending(false); "access" }) { complete ->
+                            require(uri.scheme == "content") { "Invalid document URI" }
+                            val source = File(path)
+                            require(source.isFile) { "Export source unavailable" }
+                            val actualName = pngDocuments.checkedName(uri, name)
+                            pngDocuments.copyFileToUri(source, uri)
+                            markExportPending(false)
+                            complete { result.success(mapOf("uri" to uri.toString(), "name" to actualName)) }
+                        }
+                    }
+                }
                 "pickFiles" -> launchPng(Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
                     addCategory(Intent.CATEGORY_OPENABLE)
                     type = "*/*"
@@ -177,11 +222,11 @@ class MainActivity : FlutterActivity() {
         else -> "image/png"
     }
 
-    private fun launchPng(intent: Intent, result: MethodChannel.Result, done: (Intent?) -> Unit) {
+    private fun launchPng(intent: Intent, result: MethodChannel.Result, onLaunchError: () -> Unit = {}, done: (Intent?) -> Unit) {
         if (pngPending != null) { result.error("busy", "Document picker already active", null); return }
         pngPending = result; pngPendingAction = done
         try { startActivityForResult(intent, pngRequest) } catch (e: Exception) {
-            pngPending = null; pngPendingAction = null; result.error("access", e.message, null)
+            pngPending = null; pngPendingAction = null; onLaunchError(); result.error("access", e.message, null)
         }
     }
 

@@ -136,6 +136,8 @@ class OptimizeController extends AsyncNotifier<OptimizeState> {
       await _ffmpeg.cleanCurrentJob();
       await ref.read(recentsProvider.notifier).add(RecentExport(
             path: saved.path,
+            displayName: saved.displayName,
+            isDocument: saved.isDocument,
             toolName: 'Optimize GIF',
             toolRoute: '/optimize',
             timestamp: DateTime.now(),

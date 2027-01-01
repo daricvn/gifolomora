@@ -130,6 +130,8 @@ class EffectsController extends AsyncNotifier<EffectsState> {
       await _ffmpeg.cleanCurrentJob();
       await ref.read(recentsProvider.notifier).add(RecentExport(
             path: saved.path,
+            displayName: saved.displayName,
+            isDocument: saved.isDocument,
             toolName: 'Effects',
             toolRoute: '/effects',
             timestamp: DateTime.now(),

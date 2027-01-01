@@ -102,7 +102,9 @@ class _RecentCard extends ConsumerStatefulWidget {
 class _RecentCardState extends ConsumerState<_RecentCard> {
   bool _hovered = false;
 
-  String get _fileName => widget.item.path.split(Platform.pathSeparator).last;
+  String get _fileName =>
+      widget.item.displayName ??
+      widget.item.path.split(Platform.pathSeparator).last;
 
   String _timeAgo(BuildContext context, DateTime ts) {
     final l10n = AppLocalizations.of(context)!;
@@ -149,7 +151,10 @@ class _RecentCardState extends ConsumerState<_RecentCard> {
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    _Thumb(path: widget.item.path, animate: _hovered),
+                    _Thumb(
+                      path: widget.item.isDocument ? "" : widget.item.path,
+                      animate: _hovered,
+                    ),
                     const SizedBox(width: 10),
                     Expanded(
                       child: Column(

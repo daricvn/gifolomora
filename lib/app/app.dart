@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:ffi';
 import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' as p;
 import 'package:window_manager/window_manager.dart';
@@ -21,7 +22,8 @@ class GifolomoraApp extends ConsumerStatefulWidget {
   ConsumerState<GifolomoraApp> createState() => _GifolomoraAppState();
 }
 
-typedef _TerminateProcessNative = Int32 Function(IntPtr hProcess, Uint32 uExitCode);
+typedef _TerminateProcessNative =
+    Int32 Function(IntPtr hProcess, Uint32 uExitCode);
 typedef _TerminateProcessDart = int Function(int hProcess, int uExitCode);
 
 // Called after recorder, worker and temp cleanup. TerminateProcess allows
@@ -33,7 +35,8 @@ void _hardExit() {
   final kernel32 = DynamicLibrary.open('kernel32.dll');
   final terminateProcess = kernel32
       .lookupFunction<_TerminateProcessNative, _TerminateProcessDart>(
-          'TerminateProcess');
+        'TerminateProcess',
+      );
   terminateProcess(-1, 0);
 }
 
@@ -47,6 +50,27 @@ class _GifolomoraAppState extends ConsumerState<GifolomoraApp>
   @override
   void initState() {
     super.initState();
+    if (Platform.isAndroid) {
+      WidgetsBinding.instance.addPostFrameCallback((_) async {
+        try {
+          final interrupted = await const MethodChannel(
+            'gifolomora/png_documents',
+          ).invokeMethod<bool>('takeInterruptedExport');
+          final context = rootNavigatorKey.currentContext;
+          if (interrupted == true && context != null && context.mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: Text(
+                  AppLocalizations.of(context)!.studioExportInterrupted,
+                ),
+              ),
+            );
+          }
+        } on PlatformException {
+          // Failure to read the marker must not prevent app startup.
+        }
+      });
+    }
     if (Platform.isWindows || Platform.isLinux) {
       windowManager.addListener(this);
       windowManager.setPreventClose(true);
@@ -100,7 +124,11 @@ class _GifolomoraAppState extends ConsumerState<GifolomoraApp>
     // .uri.path is stale for pushed routes (go_router only updates it on
     // go()/replace(), not push()) — matches.last.matchedLocation reflects
     // the actual top route regardless of how it was navigated to.
-    final location = appRouter.routerDelegate.currentConfiguration.matches.last
+    final location = appRouter
+        .routerDelegate
+        .currentConfiguration
+        .matches
+        .last
         .matchedLocation;
     await _logExitStep('onWindowClose start, route=$location');
 
@@ -159,15 +187,45 @@ class _GifolomoraAppState extends ConsumerState<GifolomoraApp>
 
   @override
   Widget build(BuildContext context) {
-    final localeCode = ref.watch(appSettingsProvider).valueOrNull?.localeCode;
+    final settings = ref.watch(appSettingsProvider).valueOrNull;
+    final localeCode = settings?.localeCode;
     return MaterialApp.router(
       title: 'Gifolomora',
       theme: AppTheme.dark,
       debugShowCheckedModeBanner: false,
       routerConfig: appRouter,
+      builder: (context, child) {
+        final media = MediaQuery.of(context);
+        return MediaQuery(
+          data: media.copyWith(
+            textScaler: settings?.uiSize == UiSize.large
+                ? _LargeTextScaler(media.textScaler)
+                : media.textScaler,
+          ),
+          child: child!,
+        );
+      },
       locale: localeCode == null ? null : Locale(localeCode),
       localizationsDelegates: AppLocalizations.localizationsDelegates,
       supportedLocales: AppLocalizations.supportedLocales,
     );
   }
+}
+
+class _LargeTextScaler extends TextScaler {
+  const _LargeTextScaler(this.system);
+  final TextScaler system;
+
+  @override
+  double scale(double fontSize) => system.scale(fontSize) * 1.5;
+
+  @override
+  double get textScaleFactor => scale(14) / 14;
+
+  @override
+  bool operator ==(Object other) =>
+      other is _LargeTextScaler && other.system == system;
+
+  @override
+  int get hashCode => system.hashCode;
 }

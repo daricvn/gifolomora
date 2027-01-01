@@ -2,7 +2,7 @@
 
 ## Temporary jobs and exports
 
-`TempFileService` creates per-job directories and removes stale jobs at startup. `FfmpegService` keeps successful output in its job directory; caller cleans current job after export or cancellation. `ExportService` uses platform save dialog (or directory picker for WebM batches) and copies output to user-selected location; tools add successful exports to recents.
+`TempFileService` creates per-job directories and removes stale jobs at startup. `FfmpegService` keeps successful output in its job directory; caller cleans current job after export or cancellation. `ExportService` uses a save dialog on Windows and Android Storage Access Framework for single-file exports; Android streams the output to a document URI. Destinations carry their type and display name for recents. WebM batches use a separate directory picker. Tools add successful exports to recents.
 
 Export is user-driven: no silent gallery writes. Android `file_picker` may copy selected content into cache; pass filesystem path to FFmpeg, never `content://` URI. Permission handling lives in `core/services/permissions/`.
 

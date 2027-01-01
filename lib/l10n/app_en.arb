@@ -1,13 +1,11 @@
 {
   "@@locale": "en",
-
   "appTitle": "Gifolomora",
   "settingsTooltip": "Settings",
   "aboutTooltip": "About",
   "exitDialogTitle": "Exit Gifolomora?",
   "exitDialogMessage": "You have unsaved work in progress. Are you sure you want to exit?",
   "exitConfirmLabel": "Exit",
-
   "commonCancel": "Cancel",
   "commonClear": "Clear",
   "commonClearAll": "Clear all",
@@ -16,10 +14,18 @@
   "commonReadingFile": "Reading file…",
   "commonProcessing": "Processing…",
   "commonProcessingPercent": "{percent}%  processing…",
-  "@commonProcessingPercent": {"placeholders": {"percent": {"type": "int"}}},
+  "@commonProcessingPercent": {
+    "placeholders": {
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
   "commonRegenerate": "Regenerate",
   "commonGeneratePreview": "Generate Preview",
   "commonExportGif": "Export GIF",
+  "studioExportFailed": "Export failed. A partial file may remain; retry export.",
+  "studioExportInterrupted": "Export interrupted. Please try again.",
   "commonExportCancelled": "Export cancelled",
   "commonSelectGif": "Select GIF",
   "commonTapToSelectGif": "Tap to select GIF",
@@ -31,18 +37,38 @@
   "commonSpeed": "Speed",
   "commonFontSizeLabel": "Font Size",
   "commonFileDimensions": "{width}×{height} px",
-  "@commonFileDimensions": {"placeholders": {"width": {"type": "int"}, "height": {"type": "int"}}},
+  "@commonFileDimensions": {
+    "placeholders": {
+      "width": {
+        "type": "int"
+      },
+      "height": {
+        "type": "int"
+      }
+    }
+  },
   "commonSaveLocationHint": "You'll be asked to choose where to save the file.",
-
   "homeSectionCreateOverline": "Start here",
   "homeSectionCreateTitle": "Create a GIF",
   "homeSectionRefineOverline": "Toolkit",
   "homeSectionRefineTitle": "Edit & optimize",
   "homeDropUnsupported": ".{ext} is not supported. Drop a video or GIF.",
-  "@homeDropUnsupported": {"placeholders": {"ext": {"type": "String"}}},
+  "@homeDropUnsupported": {
+    "placeholders": {
+      "ext": {
+        "type": "String"
+      }
+    }
+  },
   "homeDropVideoOrGif": "Drop video or GIF",
   "homeVersionBadge": "v{version}",
-  "@homeVersionBadge": {"placeholders": {"version": {"type": "String"}}},
+  "@homeVersionBadge": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
   "homeDragDropHint": "Drag & drop a file anywhere to begin",
   "homeRecentsOverline": "History",
   "homeRecentsTitle": "Recent exports",
@@ -51,12 +77,29 @@
   "homeRemoveRecentAction": "Remove",
   "homeTimeJustNow": "just now",
   "homeTimeMinutesAgo": "{minutes}m ago",
-  "@homeTimeMinutesAgo": {"placeholders": {"minutes": {"type": "int"}}},
+  "@homeTimeMinutesAgo": {
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
   "homeTimeHoursAgo": "{hours}h ago",
-  "@homeTimeHoursAgo": {"placeholders": {"hours": {"type": "int"}}},
+  "@homeTimeHoursAgo": {
+    "placeholders": {
+      "hours": {
+        "type": "int"
+      }
+    }
+  },
   "homeTimeDaysAgo": "{days}d ago",
-  "@homeTimeDaysAgo": {"placeholders": {"days": {"type": "int"}}},
-
+  "@homeTimeDaysAgo": {
+    "placeholders": {
+      "days": {
+        "type": "int"
+      }
+    }
+  },
   "toolVideoStudioLabel": "Video Studio",
   "toolVideoStudioDesc": "Crop, resize & speed — export as video or GIF",
   "toolImagesToGifLabel": "Images → GIF",
@@ -75,7 +118,6 @@
   "toolEffectsDesc": "Reverse or change playback speed",
   "toolToWebmLabel": "To WebM",
   "toolToWebmDesc": "Convert video or GIF to WebM",
-
   "settingsScreenTitle": "Settings",
   "settingsSoftwarePreviewTitle": "Software preview rendering",
   "settingsSoftwarePreviewDesc": "Fixes rare black flickering in the Video Studio preview on some GPUs. Uses more CPU and caps the preview at 1080p. Video Studio exports are unaffected. Takes effect the next time you open the editor. Image Upscale runs model inference on the CPU.",
@@ -93,21 +135,36 @@
   "settingsLogsError": "Could not open the log file.",
   "settingsSectionGeneral": "General",
   "settingsAboutDesc": "Version, credits, and licenses",
-
   "cropAppBarTitle": "Crop GIF",
   "cropStepCropArea": "Crop Area",
   "cropStepCropAreaSubtitle": "Drag corners to adjust · Drag inside to move",
   "cropSizeLabel": "{width}×{height}px",
-  "@cropSizeLabel": {"placeholders": {"width": {"type": "int"}, "height": {"type": "int"}}},
+  "@cropSizeLabel": {
+    "placeholders": {
+      "width": {
+        "type": "int"
+      },
+      "height": {
+        "type": "int"
+      }
+    }
+  },
   "cropCouldNotReadDims": "Could not read GIF dimensions — crop unavailable",
-
   "resizeAppBarTitle": "Resize GIF",
   "resizeStepOutputSize": "Output Size",
   "resizePresetsLabel": "Presets",
   "resizeTargetWidth": "Target width",
   "resizeOutputLabel": "Output: {width}×{height}px",
-  "@resizeOutputLabel": {"placeholders": {"width": {"type": "int"}, "height": {"type": "int"}}},
-
+  "@resizeOutputLabel": {
+    "placeholders": {
+      "width": {
+        "type": "int"
+      },
+      "height": {
+        "type": "int"
+      }
+    }
+  },
   "effectsAppBarTitle": "Effects",
   "effectsStepEffect": "Effect",
   "effectsModeLabel": "Mode",
@@ -118,10 +175,21 @@
   "effectsSpeedFaster": "4×  faster",
   "effectsSpeedLabelOriginal": "1× (original)",
   "effectsSpeedLabelSlower": "{speed}× (slower)",
-  "@effectsSpeedLabelSlower": {"placeholders": {"speed": {"type": "String"}}},
+  "@effectsSpeedLabelSlower": {
+    "placeholders": {
+      "speed": {
+        "type": "String"
+      }
+    }
+  },
   "effectsSpeedLabelFaster": "{speed}× (faster)",
-  "@effectsSpeedLabelFaster": {"placeholders": {"speed": {"type": "String"}}},
-
+  "@effectsSpeedLabelFaster": {
+    "placeholders": {
+      "speed": {
+        "type": "String"
+      }
+    }
+  },
   "optimizeAppBarTitle": "Optimise GIF",
   "optimizeStepCompression": "Compression",
   "optimizeColorsLabel": "Colors",
@@ -131,15 +199,26 @@
   "optimizeFrameDropQuarter": "1 / 4",
   "optimizeFrameDropThird": "1 / 3",
   "optimizeFrameDropHalf": "1 / 2",
-
   "imagesToGifAppBarTitle": "Images → GIF",
   "imagesStepSelectFrames": "Select Frames",
   "imagesStepSelectFramesSubtitle": "Pick images in the order you want them to play",
   "imagesTapToSelectImages": "Tap to select images",
   "imagesFrameCountOne": "{count} frame",
-  "@imagesFrameCountOne": {"placeholders": {"count": {"type": "int"}}},
+  "@imagesFrameCountOne": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "imagesFrameCountOther": "{count} frames",
-  "@imagesFrameCountOther": {"placeholders": {"count": {"type": "int"}}},
+  "@imagesFrameCountOther": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "imagesAddMore": "Add more",
   "imagesFrameRateLabel": "Frame rate",
   "imagesWidthLabel": "Width",
@@ -159,7 +238,6 @@
   "imagesColorBlack": "Black",
   "imagesColorRed": "Red",
   "imagesOptimizeToggleLabel": "Optimise output GIF",
-
   "textOverlayAppBarTitle": "Text Overlay",
   "textOverlayStepEditText": "Edit Text",
   "textOverlayStepEditTextSubtitle": "Drag to position · tap to select",
@@ -175,17 +253,40 @@
   "textOverlayNoTextYet": "No text yet. Tap “Add” to create one.",
   "textOverlayAdd": "Add",
   "textOverlayEmptyPlaceholder": "(empty)",
-
   "webmAppBarTitle": "To WebM",
   "webmRejectedToastOne": "{count} file skipped — 20 max per batch",
-  "@webmRejectedToastOne": {"placeholders": {"count": {"type": "int"}}},
+  "@webmRejectedToastOne": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "webmRejectedToastOther": "{count} files skipped — 20 max per batch",
-  "@webmRejectedToastOther": {"placeholders": {"count": {"type": "int"}}},
+  "@webmRejectedToastOther": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "webmSavedToast": "Saved",
   "webmExportedToastOne": "Exported {count} file",
-  "@webmExportedToastOne": {"placeholders": {"count": {"type": "int"}}},
+  "@webmExportedToastOne": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "webmExportedToastOther": "Exported {count} files",
-  "@webmExportedToastOther": {"placeholders": {"count": {"type": "int"}}},
+  "@webmExportedToastOther": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "webmStepSelectFiles": "Select files",
   "webmDropHint": "Drop or tap to select videos/GIFs (max 20)",
   "webmStepConvert": "Convert",
@@ -209,17 +310,40 @@
   "webmDone": "Done",
   "webmError": "Error",
   "webmConvertingProgress": "Converting {done} of {total} · {percent}%",
-  "@webmConvertingProgress": {"placeholders": {"done": {"type": "int"}, "total": {"type": "int"}, "percent": {"type": "int"}}},
+  "@webmConvertingProgress": {
+    "placeholders": {
+      "done": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      },
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
   "webmConvertButton": "Convert",
   "webmExportAll": "Export all ({count})",
-  "@webmExportAll": {"placeholders": {"count": {"type": "int"}}},
+  "@webmExportAll": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "webmExportSingle": "Export WebM",
   "webmCheckAv1Again": "Check AV1 again",
   "webmCheckingAv1": "Checking AV1…",
-
   "recordAppBarTitle": "Screen Record",
   "recordFailedToLoad": "Failed to load Screen Record: {error}",
-  "@recordFailedToLoad": {"placeholders": {"error": {"type": "String"}}},
+  "@recordFailedToLoad": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
   "recordStepSelectMonitor": "Select a monitor",
   "recordStepRecord": "Record",
   "recordButtonLabel": "Record",
@@ -227,7 +351,13 @@
   "recordPaused": "Paused",
   "recordRecording": "Recording",
   "recordElapsedOfMax": "{elapsed} / 10:00",
-  "@recordElapsedOfMax": {"placeholders": {"elapsed": {"type": "String"}}},
+  "@recordElapsedOfMax": {
+    "placeholders": {
+      "elapsed": {
+        "type": "String"
+      }
+    }
+  },
   "recordResume": "Resume",
   "recordPause": "Pause",
   "recordStop": "Stop",
@@ -241,7 +371,13 @@
   "recordDefaultInputDevice": "Default input device",
   "recordEditHotkeyTooltip": "Edit hotkey",
   "recordPressKeysFor": "Press keys for \"{label}\"",
-  "@recordPressKeysFor": {"placeholders": {"label": {"type": "String"}}},
+  "@recordPressKeysFor": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  },
   "recordSave": "Save",
   "recordHotkeyConflict": "That combo conflicts with another Screen Record hotkey, or is already taken by another app.",
   "recordNoDisplays": "No displays detected",
@@ -255,14 +391,12 @@
   "recordResetToDefault": "Reset to default",
   "recordDeleteTempOnExit": "Delete temporary video on exit",
   "recordChooseFolderDialogTitle": "Choose folder for recorded video",
-
   "sharedFileDropDefaultHint": "Tap to select files",
   "sharedFileDropAnyFile": "Any file",
   "sharedExportAndSave": "Export & Save",
   "sharedPreviewUnavailable": "Preview unavailable",
   "sharedPerFramePalettes": "Per-frame palettes",
   "sharedPerFramePalettesDesc": "Lossless extra compression, slower",
-
   "studioStartOverLabel": "Start over",
   "studioStartOverDialogTitle": "Start over?",
   "studioStartOverDialogMessage": "This discards the loaded file and all edits.",
@@ -281,7 +415,16 @@
   "studioOriginalBadge": "ORIGINAL",
   "studioCutBadge": "CUT",
   "studioPositionOfDuration": "{position} / {duration}",
-  "@studioPositionOfDuration": {"placeholders": {"position": {"type": "String"}, "duration": {"type": "String"}}},
+  "@studioPositionOfDuration": {
+    "placeholders": {
+      "position": {
+        "type": "String"
+      },
+      "duration": {
+        "type": "String"
+      }
+    }
+  },
   "studioToolTrim": "Trim",
   "studioToolCut": "Cut",
   "studioToolText": "Text",
@@ -289,7 +432,13 @@
   "studioRotateLeft": "Rotate left 90°",
   "studioRotateRight": "Rotate right 90°",
   "studioRotateQuarterTurns": "{degrees}°",
-  "@studioRotateQuarterTurns": {"placeholders": {"degrees": {"type": "int"}}},
+  "@studioRotateQuarterTurns": {
+    "placeholders": {
+      "degrees": {
+        "type": "int"
+      }
+    }
+  },
   "studioToolOptimize": "Optimise",
   "studioToolProps": "Props",
   "studioCropDragHint": "Drag the handles on the preview to crop",
@@ -298,14 +447,26 @@
   "studioTrimClipLabel": "Clip",
   "studioTrimOutLabel": "Out",
   "studioGifCappedFpsHint": "GIF will be capped at {maxFps} fps for this length.",
-  "@studioGifCappedFpsHint": {"placeholders": {"maxFps": {"type": "int"}}},
+  "@studioGifCappedFpsHint": {
+    "placeholders": {
+      "maxFps": {
+        "type": "int"
+      }
+    }
+  },
   "studioCutFromLabel": "From",
   "studioCutToLabel": "To",
   "studioCantAddSegment": "Can't add that segment",
   "studioMarkForRemoval": "Mark for removal",
   "studioMarkSpanHint": "Mark a span to remove it",
   "studioCutOutputLabel": "Output ≈ {duration}",
-  "@studioCutOutputLabel": {"placeholders": {"duration": {"type": "String"}}},
+  "@studioCutOutputLabel": {
+    "placeholders": {
+      "duration": {
+        "type": "String"
+      }
+    }
+  },
   "studioNoFontWarning": "No system font found. Text may fail to render.",
   "studioSetZoomToActualSize": "Set zoom to 100%",
   "studioResizeFitHint": "Fit zoom scales the preview, so it may not reflect the actual resolution.",
@@ -314,9 +475,21 @@
   "studioScaleLarger": "200% larger",
   "studioFrameRateLabel": "Frame rate",
   "studioCappedFpsHint": "Capped at {maxFps} fps for this length.",
-  "@studioCappedFpsHint": {"placeholders": {"maxFps": {"type": "int"}}},
+  "@studioCappedFpsHint": {
+    "placeholders": {
+      "maxFps": {
+        "type": "int"
+      }
+    }
+  },
   "studioGifCappedWidthHint": "GIF capped at {width}px wide",
-  "@studioGifCappedWidthHint": {"placeholders": {"width": {"type": "int"}}},
+  "@studioGifCappedWidthHint": {
+    "placeholders": {
+      "width": {
+        "type": "int"
+      }
+    }
+  },
   "studioIgnoreGifSizeLimit": "Ignore GIF size limit",
   "studioFullSizeSlowWarning": "Full size may run slow",
   "studioMakeGifButton": "Make GIF",
@@ -328,11 +501,23 @@
   "studioConvertToWebmButton": "Convert to WebM",
   "studioCouldNotConvertWebm": "Could not convert to WebM",
   "studioSmoothLoopLabel": "Smooth Loop — crossfade last {ms}ms into first {ms}ms",
-  "@studioSmoothLoopLabel": {"placeholders": {"ms": {"type": "int"}}},
+  "@studioSmoothLoopLabel": {
+    "placeholders": {
+      "ms": {
+        "type": "int"
+      }
+    }
+  },
   "studioNounClips": "Clips",
   "studioNounGifs": "GIFs",
   "studioLoopMinLengthHint": "{noun} longer than 3s only.",
-  "@studioLoopMinLengthHint": {"placeholders": {"noun": {"type": "String"}}},
+  "@studioLoopMinLengthHint": {
+    "placeholders": {
+      "noun": {
+        "type": "String"
+      }
+    }
+  },
   "studioCrossfadeTooShort": "Speed/trim leave too little to crossfade — turn Smooth Loop off.",
   "studioLoopsSeamlessly": "Loops seamlessly by dissolving the tail into the head.",
   "studioCrossfadeDurationLabel": "Crossfade duration",
@@ -345,7 +530,13 @@
   "studioLoopsLabel": "Loops",
   "studioPlaysForever": "Plays forever",
   "studioPlaysThenRepeats": "Plays then repeats {count}×",
-  "@studioPlaysThenRepeats": {"placeholders": {"count": {"type": "int"}}},
+  "@studioPlaysThenRepeats": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "studioBoomerangLabel": "Boomerang — reverse for a seamless loop",
   "studioBackToVideoButton": "Back to video",
   "studioDiscardGifTitle": "Discard GIF edits?",
@@ -366,7 +557,13 @@
   "studioTrimUnavailable": "Duration unknown — trim unavailable",
   "studioExportFormatTitle": "Export Format",
   "studioFormatOriginalTitle": "Original ({ext})",
-  "@studioFormatOriginalTitle": {"placeholders": {"ext": {"type": "String"}}},
+  "@studioFormatOriginalTitle": {
+    "placeholders": {
+      "ext": {
+        "type": "String"
+      }
+    }
+  },
   "studioFormatOriginalSubtitle": "Save as-is · no re-encode · fastest",
   "studioFormatMp4Subtitle": "H.264 · best compatibility · hardware-accelerated",
   "studioFormatWebmSubtitle": "VP9 · smaller files · web-friendly",
@@ -421,7 +618,6 @@
   "pngChooseOutputFolder": "Optimise · choose output folder",
   "pngSpeedHint": "Thorough may take longer and can produce smaller files.",
   "pngNotWritten": "not written",
-
   "toolUpscaleImage": "Upscale Image",
   "toolUpscaleImageDesc": "Enlarge or sharpen still images offline",
   "upscaleIntro": "JPEG, PNG, WebP or BMP. Still images only. Each result is saved as a separate copy.",
@@ -430,9 +626,21 @@
   "upscaleFit": "Fit within",
   "upscaleMaxHeight": "Max height",
   "upscaleLimit": "Max output {limit} px longest edge",
-  "@upscaleLimit": {"placeholders": {"limit": {"type": "int"}}},
+  "@upscaleLimit": {
+    "placeholders": {
+      "limit": {
+        "type": "int"
+      }
+    }
+  },
   "upscaleBounds": "Enter 1 to {limit} px for both dimensions.",
-  "@upscaleBounds": {"placeholders": {"limit": {"type": "int"}}},
+  "@upscaleBounds": {
+    "placeholders": {
+      "limit": {
+        "type": "int"
+      }
+    }
+  },
   "upscaleMethod": "Method",
   "upscaleSharpen": "Sharpen",
   "upscaleSharpenHint": "Sharpen increases contrast along edges.",
@@ -486,7 +694,22 @@
   "upscaleApply": "Apply",
   "upscaleActualOutput": "Verified output",
   "upscaleOutputDetails": "{width} × {height} px · {format} · {bytes} bytes",
-  "@upscaleOutputDetails": {"placeholders": {"width": {"type": "int"}, "height": {"type": "int"}, "format": {"type": "String"}, "bytes": {"type": "int"}}},
+  "@upscaleOutputDetails": {
+    "placeholders": {
+      "width": {
+        "type": "int"
+      },
+      "height": {
+        "type": "int"
+      },
+      "format": {
+        "type": "String"
+      },
+      "bytes": {
+        "type": "int"
+      }
+    }
+  },
   "upscalePreviewWarning": "Review output warnings before saving.",
   "upscalePreviewStale": "Settings changed. Preview needs refreshing.",
   "upscalePreviewRefreshing": "Updating preview…",
@@ -498,5 +721,10 @@
   "upscalePreview100": "100%",
   "upscalePreviewOriginalToggle": "Show original",
   "upscalePreviewResultToggle": "Show result",
-  "upscaleEncoderUnavailable": "The selected encoder is unavailable on this device."
+  "upscaleEncoderUnavailable": "The selected encoder is unavailable on this device.",
+  "settingsUiSizeTitle": "UI size",
+  "settingsUiSizeDefault": "Default",
+  "settingsUiSizeLarge": "Large",
+  "settingsLoadError": "Could not load settings.",
+  "settingsUiSizeError": "Could not save UI size."
 }

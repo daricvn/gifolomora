@@ -12,10 +12,12 @@ class AboutScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final topPad = MediaQuery.of(context).padding.top + 64 + 24;
+    final topPad =
+        MediaQuery.of(context).padding.top + GlassAppBar.heightOf(context) + 24;
 
     return GradientScaffold(
       appBar: GlassAppBar(
+        height: GlassAppBar.heightOf(context),
         title: 'About',
         leading: Padding(
           padding: const EdgeInsets.only(left: 16),
@@ -67,7 +69,11 @@ class _AppHero extends StatelessWidget {
               ),
             ],
           ),
-          child: const Icon(Icons.gif_box_rounded, color: Colors.white, size: 44),
+          child: const Icon(
+            Icons.gif_box_rounded,
+            color: Colors.white,
+            size: 44,
+          ),
         ),
         const SizedBox(height: 16),
         const Text(
@@ -82,10 +88,7 @@ class _AppHero extends StatelessWidget {
         const SizedBox(height: 6),
         const Text(
           'Your local GIF studio',
-          style: TextStyle(
-            color: AppColors.textLo,
-            fontSize: 15,
-          ),
+          style: TextStyle(color: AppColors.textLo, fontSize: 15),
         ),
       ],
     );
@@ -185,9 +188,18 @@ class _LicensesCard extends StatelessWidget {
     (title: 'GNU GPL v3', asset: 'assets/licenses/FFMPEG_GPLv3.txt'),
     (title: 'GNU LGPL v2.1', asset: 'assets/licenses/FFMPEG_LGPLv2.1.txt'),
     if (ModelRunner.enabled) ...[
-      (title: 'LocalSR · Photo M & Illustration · CC BY 4.0', asset: 'assets/licenses/LOCALSR_CC_BY_4.0.txt'),
-      (title: 'ONNX Runtime · MIT', asset: 'assets/licenses/ONNXRUNTIME_LICENSE.txt'),
-      (title: 'ONNX Runtime third-party notices', asset: 'assets/licenses/ONNXRUNTIME_THIRD_PARTY_NOTICES.txt'),
+      (
+        title: 'LocalSR · Photo M & Illustration · CC BY 4.0',
+        asset: 'assets/licenses/LOCALSR_CC_BY_4.0.txt',
+      ),
+      (
+        title: 'ONNX Runtime · MIT',
+        asset: 'assets/licenses/ONNXRUNTIME_LICENSE.txt',
+      ),
+      (
+        title: 'ONNX Runtime third-party notices',
+        asset: 'assets/licenses/ONNXRUNTIME_THIRD_PARTY_NOTICES.txt',
+      ),
     ],
   ];
 
@@ -211,10 +223,14 @@ class _LicensesCard extends StatelessWidget {
           const Text(
             ModelRunner.enabled
                 ? 'This software uses FFmpeg under the GPL and LocalSR model weights '
-                  'under CC BY 4.0. LocalSR models by Hermes Reisner. No endorsement '
-                  'by FFmpeg or LocalSR is implied.'
+                      'under CC BY 4.0. LocalSR models by Hermes Reisner. No endorsement '
+                      'by FFmpeg or LocalSR is implied.'
                 : 'This software uses FFmpeg under the GPL. No endorsement is implied.',
-            style: TextStyle(color: AppColors.textLo, fontSize: 12.5, height: 1.4),
+            style: TextStyle(
+              color: AppColors.textLo,
+              fontSize: 12.5,
+              height: 1.4,
+            ),
           ),
           const SizedBox(height: 12),
           for (final license in _licenses) ...[
@@ -242,7 +258,11 @@ class _LicensesCard extends StatelessWidget {
                         ),
                       ),
                     ),
-                    const Icon(Icons.chevron_right_rounded, color: AppColors.textLo, size: 20),
+                    const Icon(
+                      Icons.chevron_right_rounded,
+                      color: AppColors.textLo,
+                      size: 20,
+                    ),
                   ],
                 ),
               ),

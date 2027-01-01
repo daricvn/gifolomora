@@ -24,7 +24,7 @@ class WebmConverterScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final state =
         ref.watch(webmConverterControllerProvider).valueOrNull ??
-            const WebmConverterState();
+        const WebmConverterState();
     final ctrl = ref.read(webmConverterControllerProvider.notifier);
     final l10n = AppLocalizations.of(context)!;
 
@@ -32,10 +32,11 @@ class WebmConverterScreen extends ConsumerWidget {
       final rejected = await ctrl.addFiles(files);
       if (rejected > 0 && context.mounted) {
         AppToast.info(
-            context,
-            rejected == 1
-                ? l10n.webmRejectedToastOne(rejected)
-                : l10n.webmRejectedToastOther(rejected));
+          context,
+          rejected == 1
+              ? l10n.webmRejectedToastOne(rejected)
+              : l10n.webmRejectedToastOther(rejected),
+        );
       }
     }
 
@@ -55,7 +56,11 @@ class WebmConverterScreen extends ConsumerWidget {
       if (context.mounted) {
         if (n != null) {
           AppToast.success(
-              context, n == 1 ? l10n.webmExportedToastOne(n) : l10n.webmExportedToastOther(n));
+            context,
+            n == 1
+                ? l10n.webmExportedToastOne(n)
+                : l10n.webmExportedToastOther(n),
+          );
         } else {
           AppToast.error(context, l10n.commonExportCancelled);
         }
@@ -64,14 +69,18 @@ class WebmConverterScreen extends ConsumerWidget {
 
     return GradientScaffold(
       appBar: GlassAppBar(
+        height: GlassAppBar.heightOf(context),
         title: l10n.webmAppBarTitle,
         leading: Padding(
           padding: const EdgeInsets.only(left: 16),
           child: Align(
             alignment: Alignment.centerLeft,
             child: IconButton(
-              icon: const Icon(Icons.arrow_back_ios_new_rounded,
-                  color: AppColors.textHi, size: 20),
+              icon: const Icon(
+                Icons.arrow_back_ios_new_rounded,
+                color: AppColors.textHi,
+                size: 20,
+              ),
               onPressed: () => Navigator.of(context).maybePop(),
             ),
           ),
@@ -83,7 +92,9 @@ class WebmConverterScreen extends ConsumerWidget {
       body: ListView(
         padding: EdgeInsets.fromLTRB(
           16,
-          16 + MediaQuery.of(context).padding.top + 64,
+          16 +
+              MediaQuery.of(context).padding.top +
+              GlassAppBar.heightOf(context),
           16,
           100,
         ),
@@ -111,27 +122,31 @@ class WebmConverterScreen extends ConsumerWidget {
                 _SectionHeader(number: 3, title: l10n.webmStepConvert),
                 TextButton(
                   onPressed: ctrl.clear,
-                  child: Text(l10n.commonClearAll,
-                      style: const TextStyle(color: AppColors.textLo)),
+                  child: Text(
+                    l10n.commonClearAll,
+                    style: const TextStyle(color: AppColors.textLo),
+                  ),
                 ),
               ],
             ),
             const SizedBox(height: 12),
-            if (state.isProcessing) _OverallProgressCard(state: state, ctrl: ctrl),
+            if (state.isProcessing)
+              _OverallProgressCard(state: state, ctrl: ctrl),
             const SizedBox(height: 12),
-            ...state.items.map((item) => Padding(
-                  padding: const EdgeInsets.only(bottom: 8),
-                  child: _FileRow(
-                    item: item,
-                    onRemove: () => ctrl.removeItem(item.id),
-                    onRetry: state.isProcessing ? null : () => ctrl.retryItem(item.id),
-                  ),
-                )),
-            const SizedBox(height: 12),
-            _ConvertButton(
-              enabled: state.canConvert,
-              onTap: ctrl.convertAll,
+            ...state.items.map(
+              (item) => Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: _FileRow(
+                  item: item,
+                  onRemove: () => ctrl.removeItem(item.id),
+                  onRetry: state.isProcessing
+                      ? null
+                      : () => ctrl.retryItem(item.id),
+                ),
+              ),
             ),
+            const SizedBox(height: 12),
+            _ConvertButton(enabled: state.canConvert, onTap: ctrl.convertAll),
           ],
         ],
       ),
@@ -158,19 +173,25 @@ class _SectionHeader extends StatelessWidget {
             shape: BoxShape.circle,
           ),
           child: Center(
-            child: Text('$number',
-                style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 13,
-                    fontWeight: FontWeight.w800)),
+            child: Text(
+              '$number',
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 13,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
           ),
         ),
         const SizedBox(width: 10),
-        Text(title,
-            style: const TextStyle(
-                color: AppColors.textHi,
-                fontSize: 16,
-                fontWeight: FontWeight.w700)),
+        Text(
+          title,
+          style: const TextStyle(
+            color: AppColors.textHi,
+            fontSize: 16,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
       ],
     );
   }
@@ -189,8 +210,10 @@ class _OptionsCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(l10n.webmCodecLabel,
-              style: const TextStyle(color: AppColors.textLo, fontSize: 13)),
+          Text(
+            l10n.webmCodecLabel,
+            style: const TextStyle(color: AppColors.textLo, fontSize: 13),
+          ),
           const SizedBox(height: 10),
           Row(
             children: [
@@ -227,9 +250,11 @@ class _OptionsCard extends StatelessWidget {
                       child: CircularProgressIndicator(strokeWidth: 2),
                     )
                   : const Icon(Icons.refresh_rounded, size: 16),
-              label: Text(state.av1CheckRunning
-                  ? l10n.webmCheckingAv1
-                  : l10n.webmCheckAv1Again),
+              label: Text(
+                state.av1CheckRunning
+                    ? l10n.webmCheckingAv1
+                    : l10n.webmCheckAv1Again,
+              ),
             ),
           ],
           const Divider(color: AppColors.glassStroke, height: 24),
@@ -245,15 +270,21 @@ class _OptionsCard extends StatelessWidget {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text(l10n.webmSharperBigger,
-                  style: const TextStyle(color: AppColors.textLo, fontSize: 11)),
-              Text(l10n.webmSmallerSofter,
-                  style: const TextStyle(color: AppColors.textLo, fontSize: 11)),
+              Text(
+                l10n.webmSharperBigger,
+                style: const TextStyle(color: AppColors.textLo, fontSize: 11),
+              ),
+              Text(
+                l10n.webmSmallerSofter,
+                style: const TextStyle(color: AppColors.textLo, fontSize: 11),
+              ),
             ],
           ),
           const Divider(color: AppColors.glassStroke, height: 24),
-          Text(l10n.commonSpeed,
-              style: const TextStyle(color: AppColors.textLo, fontSize: 13)),
+          Text(
+            l10n.commonSpeed,
+            style: const TextStyle(color: AppColors.textLo, fontSize: 13),
+          ),
           const SizedBox(height: 10),
           Row(
             children: [
@@ -283,8 +314,10 @@ class _OptionsCard extends StatelessWidget {
             ],
           ),
           const Divider(color: AppColors.glassStroke, height: 24),
-          Text(l10n.webmMaxWidth,
-              style: const TextStyle(color: AppColors.textLo, fontSize: 13)),
+          Text(
+            l10n.webmMaxWidth,
+            style: const TextStyle(color: AppColors.textLo, fontSize: 13),
+          ),
           const SizedBox(height: 10),
           Row(
             children: [
@@ -306,8 +339,13 @@ class _OptionsCard extends StatelessWidget {
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 Expanded(
-                  child: Text(l10n.webmKeepTransparency,
-                      style: const TextStyle(color: AppColors.textHi, fontSize: 14)),
+                  child: Text(
+                    l10n.webmKeepTransparency,
+                    style: const TextStyle(
+                      color: AppColors.textHi,
+                      fontSize: 14,
+                    ),
+                  ),
                 ),
                 Switch(
                   value: state.alpha,
@@ -359,17 +397,21 @@ class _Chip extends StatelessWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Text(label,
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                      color: selected ? AppColors.accentB : AppColors.textHi,
-                      fontSize: 13,
-                      fontWeight: FontWeight.w700)),
+              Text(
+                label,
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  color: selected ? AppColors.accentB : AppColors.textHi,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
               if (subtitle != null)
-                Text(subtitle!,
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(
-                        color: AppColors.textLo, fontSize: 10)),
+                Text(
+                  subtitle!,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(color: AppColors.textLo, fontSize: 10),
+                ),
             ],
           ),
         ),
@@ -405,14 +447,19 @@ class _OverallProgressCard extends StatelessWidget {
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Text(
-                l10n.webmConvertingProgress(done + 1, state.items.length,
-                    (state.overallProgress * 100).round()),
+                l10n.webmConvertingProgress(
+                  done + 1,
+                  state.items.length,
+                  (state.overallProgress * 100).round(),
+                ),
                 style: const TextStyle(color: AppColors.textLo, fontSize: 13),
               ),
               TextButton(
                 onPressed: ctrl.cancel,
-                child: Text(l10n.commonCancel,
-                    style: const TextStyle(color: AppColors.accentC)),
+                child: Text(
+                  l10n.commonCancel,
+                  style: const TextStyle(color: AppColors.accentC),
+                ),
               ),
             ],
           ),
@@ -423,7 +470,11 @@ class _OverallProgressCard extends StatelessWidget {
 }
 
 class _FileRow extends StatelessWidget {
-  const _FileRow({required this.item, required this.onRemove, required this.onRetry});
+  const _FileRow({
+    required this.item,
+    required this.onRemove,
+    required this.onRetry,
+  });
   final WebmItem item;
   final VoidCallback onRemove;
   final VoidCallback? onRetry;
@@ -440,8 +491,11 @@ class _FileRow extends StatelessWidget {
         children: [
           Row(
             children: [
-              Icon(item.isGif ? Icons.gif_box_rounded : Icons.movie_rounded,
-                  color: AppColors.accentB, size: 22),
+              Icon(
+                item.isGif ? Icons.gif_box_rounded : Icons.movie_rounded,
+                color: AppColors.accentB,
+                size: 22,
+              ),
               const SizedBox(width: 10),
               Expanded(
                 child: Column(
@@ -452,19 +506,22 @@ class _FileRow extends StatelessWidget {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
-                          color: AppColors.textHi,
-                          fontSize: 13,
-                          fontWeight: FontWeight.w600),
+                        color: AppColors.textHi,
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
                     Text(
                       item.isProbing
                           ? l10n.webmProbing
                           : info == null
-                              ? ''
-                              : '${info.width}×${info.height}'
-                                  '${info.durationMs > 0 ? ' · ${(info.durationMs / 1000).toStringAsFixed(1)}s' : ''}',
+                          ? ''
+                          : '${info.width}×${info.height}'
+                                '${info.durationMs > 0 ? ' · ${(info.durationMs / 1000).toStringAsFixed(1)}s' : ''}',
                       style: const TextStyle(
-                          color: AppColors.textLo, fontSize: 11),
+                        color: AppColors.textLo,
+                        fontSize: 11,
+                      ),
                     ),
                   ],
                 ),
@@ -472,8 +529,11 @@ class _FileRow extends StatelessWidget {
               _StatusChip(item: item),
               if (item.status != WebmItemStatus.converting)
                 IconButton(
-                  icon: const Icon(Icons.close_rounded,
-                      color: AppColors.textLo, size: 18),
+                  icon: const Icon(
+                    Icons.close_rounded,
+                    color: AppColors.textLo,
+                    size: 18,
+                  ),
                   onPressed: onRemove,
                 ),
             ],
@@ -496,26 +556,31 @@ class _FileRow extends StatelessWidget {
               onTap: () => _WebmPreviewDialog.show(context, item.output!),
               child: Row(
                 children: [
-                  const Icon(Icons.play_circle_outline_rounded,
-                      color: AppColors.accentB, size: 14),
+                  const Icon(
+                    Icons.play_circle_outline_rounded,
+                    color: AppColors.accentB,
+                    size: 14,
+                  ),
                   const SizedBox(width: 6),
-                  Text(item.sizeDeltaLabel,
-                      style: const TextStyle(
-                          color: AppColors.accentB,
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600)),
+                  Text(
+                    item.sizeDeltaLabel,
+                    style: const TextStyle(
+                      color: AppColors.accentB,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
                 ],
               ),
             ),
           ],
           if (item.status == WebmItemStatus.error) ...[
             const SizedBox(height: 6),
-            Text(item.error ?? l10n.webmConversionFailed,
-                style: const TextStyle(color: Colors.redAccent, fontSize: 11)),
-            TextButton(
-              onPressed: onRetry,
-              child: Text(l10n.commonRetry),
+            Text(
+              item.error ?? l10n.webmConversionFailed,
+              style: const TextStyle(color: Colors.redAccent, fontSize: 11),
             ),
+            TextButton(onPressed: onRetry, child: Text(l10n.commonRetry)),
           ],
         ],
       ),
@@ -543,9 +608,14 @@ class _StatusChip extends StatelessWidget {
         color: color.withValues(alpha: 0.15),
         borderRadius: BorderRadius.circular(8),
       ),
-      child: Text(label,
-          style: TextStyle(
-              color: color, fontSize: 10, fontWeight: FontWeight.w700)),
+      child: Text(
+        label,
+        style: TextStyle(
+          color: color,
+          fontSize: 10,
+          fontWeight: FontWeight.w700,
+        ),
+      ),
     );
   }
 }
@@ -571,8 +641,11 @@ class _ConvertButton extends StatelessWidget {
           child: Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Icon(Icons.bolt_rounded,
-                  color: enabled ? Colors.white : AppColors.textLo, size: 20),
+              Icon(
+                Icons.bolt_rounded,
+                color: enabled ? Colors.white : AppColors.textLo,
+                size: 20,
+              ),
               const SizedBox(width: 8),
               Text(
                 AppLocalizations.of(context)!.webmConvertButton,
@@ -599,11 +672,16 @@ class _ExportBar extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       padding: EdgeInsets.fromLTRB(
-          16, 12, 16, 12 + MediaQuery.of(context).padding.bottom),
+        16,
+        12,
+        16,
+        12 + MediaQuery.of(context).padding.bottom,
+      ),
       decoration: const BoxDecoration(
         color: AppColors.bg1,
-        border:
-            Border(top: BorderSide(color: AppColors.glassStroke, width: 0.5)),
+        border: Border(
+          top: BorderSide(color: AppColors.glassStroke, width: 0.5),
+        ),
       ),
       child: SizedBox(
         width: double.infinity,
@@ -614,22 +692,28 @@ class _ExportBar extends StatelessWidget {
           ),
           child: ElevatedButton.icon(
             onPressed: onExport,
-            icon: const Icon(Icons.save_alt_rounded,
-                size: 18, color: Colors.white),
+            icon: const Icon(
+              Icons.save_alt_rounded,
+              size: 18,
+              color: Colors.white,
+            ),
             label: Text(
-                count > 1
-                    ? AppLocalizations.of(context)!.webmExportAll(count)
-                    : AppLocalizations.of(context)!.webmExportSingle,
-                style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 15,
-                    fontWeight: FontWeight.w700)),
+              count > 1
+                  ? AppLocalizations.of(context)!.webmExportAll(count)
+                  : AppLocalizations.of(context)!.webmExportSingle,
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 15,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
             style: ElevatedButton.styleFrom(
               backgroundColor: Colors.transparent,
               shadowColor: Colors.transparent,
               padding: const EdgeInsets.symmetric(vertical: 16),
               shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(14)),
+                borderRadius: BorderRadius.circular(14),
+              ),
             ),
           ),
         ),

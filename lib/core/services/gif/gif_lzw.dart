@@ -56,7 +56,7 @@ class GifLzw {
     }
 
     // Dictionary keyed by (prefix << 8 | nextIndex); indices are ≤ 255.
-    final dict = <int, int>{};
+    final dict = _PhraseDictionary();
     var codeSize = mcs + 1;
     var nextCode = eoiCode + 1;
 
@@ -142,6 +142,7 @@ class GifLzw {
     required Uint8List paletteB,
     required int budget,
     required Uint8List chosen,
+    Uint8List? lockMask,
   }) {
     final mcs = minCodeSize < 2 ? 2 : minCodeSize;
     final clearCode = 1 << mcs;
@@ -174,7 +175,7 @@ class GifLzw {
       }
     }
 
-    final dict = <int, int>{};
+    final dict = _PhraseDictionary();
     var codeSize = mcs + 1;
     var nextCode = eoiCode + 1;
 
@@ -219,6 +220,18 @@ class GifLzw {
           } else {
             emitAndAdd(key);
             prefixCode = transparentIndex;
+          }
+          continue;
+        }
+        if (lockMask != null && lockMask[i] != 0) {
+          chosen[i] = desired;
+          final key = (prefixCode << 8) | desired;
+          final existing = dict[key];
+          if (existing != null) {
+            prefixCode = existing;
+          } else {
+            emitAndAdd(key);
+            prefixCode = desired;
           }
           continue;
         }
@@ -267,4 +280,34 @@ class GifLzw {
     out.addByte(0); // block terminator
     return out.toBytes();
   }
+}
+
+// Codes are nonzero, leaving zero as the empty-slot sentinel even for key 0.
+class _PhraseDictionary {
+  static const _mask = 16383;
+  final _slots = Uint32List(16384);
+
+  int? operator [](int key) {
+    var slot = ((key * 2654435761) >> 18) & _mask;
+    while (true) {
+      final entry = _slots[slot];
+      if (entry == 0) return null;
+      if (entry >> 12 == key) return entry & 4095;
+      slot = (slot + 1) & _mask;
+    }
+  }
+
+  void operator []=(int key, int code) {
+    var slot = ((key * 2654435761) >> 18) & _mask;
+    while (true) {
+      final entry = _slots[slot];
+      if (entry == 0 || entry >> 12 == key) {
+        _slots[slot] = (key << 12) | code;
+        return;
+      }
+      slot = (slot + 1) & _mask;
+    }
+  }
+
+  void clear() => _slots.fillRange(0, _slots.length, 0);
 }

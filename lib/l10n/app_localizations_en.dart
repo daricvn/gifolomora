@@ -63,6 +63,13 @@ class AppLocalizationsEn extends AppLocalizations {
   String get commonExportGif => 'Export GIF';
 
   @override
+  String get studioExportFailed =>
+      'Export failed. A partial file may remain; retry export.';
+
+  @override
+  String get studioExportInterrupted => 'Export interrupted. Please try again.';
+
+  @override
   String get commonExportCancelled => 'Export cancelled';
 
   @override
@@ -1496,4 +1503,19 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get upscaleEncoderUnavailable =>
       'The selected encoder is unavailable on this device.';
+
+  @override
+  String get settingsUiSizeTitle => 'UI size';
+
+  @override
+  String get settingsUiSizeDefault => 'Default';
+
+  @override
+  String get settingsUiSizeLarge => 'Large';
+
+  @override
+  String get settingsLoadError => 'Could not load settings.';
+
+  @override
+  String get settingsUiSizeError => 'Could not save UI size.';
 }

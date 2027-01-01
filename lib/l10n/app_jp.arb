@@ -24,6 +24,8 @@
   "commonRegenerate": "再生成",
   "commonGeneratePreview": "プレビューを生成",
   "commonExportGif": "GIFを書き出す",
+  "studioExportFailed": "書き出しに失敗しました。不完全なファイルが残る場合があります。再試行してください。",
+  "studioExportInterrupted": "書き出しが中断されました。もう一度お試しください。",
   "commonExportCancelled": "書き出しがキャンセルされました",
   "commonSelectGif": "GIFを選択",
   "commonTapToSelectGif": "タップしてGIFを選択",
@@ -430,7 +432,13 @@
   "studioRotateLeft": "左に90°回転",
   "studioRotateRight": "右に90°回転",
   "studioRotateQuarterTurns": "{degrees}°",
-  "@studioRotateQuarterTurns": {"placeholders": {"degrees": {"type": "int"}}},
+  "@studioRotateQuarterTurns": {
+    "placeholders": {
+      "degrees": {
+        "type": "int"
+      }
+    }
+  },
   "studioToolOptimize": "最適化",
   "studioToolProps": "プロパティ",
   "studioCropDragHint": "プレビュー上のハンドルをドラッグして切り抜きます",
@@ -610,7 +618,6 @@
   "pngChooseOutputFolder": "最適化 · 保存先を選択",
   "pngSpeedHint": "高品質は時間がかかりますが、ファイルが小さくなる場合があります。",
   "pngNotWritten": "未書き込み",
-
   "toolUpscaleImage": "画像を拡大",
   "toolUpscaleImageDesc": "静止画をオフラインで拡大または鮮明化",
   "upscaleIntro": "JPEG、PNG、WebP、BMP の静止画のみ。別のファイルとして保存します。",
@@ -673,7 +680,22 @@
   "upscaleApply": "適用",
   "upscaleActualOutput": "検証済み出力",
   "upscaleOutputDetails": "{width} × {height} px · {format} · {bytes} バイト",
-  "@upscaleOutputDetails": {"placeholders": {"width": {"type": "int"}, "height": {"type": "int"}, "format": {"type": "String"}, "bytes": {"type": "int"}}},
+  "@upscaleOutputDetails": {
+    "placeholders": {
+      "width": {
+        "type": "int"
+      },
+      "height": {
+        "type": "int"
+      },
+      "format": {
+        "type": "String"
+      },
+      "bytes": {
+        "type": "int"
+      }
+    }
+  },
   "upscalePreviewWarning": "保存前に出力の警告を確認してください。",
   "upscalePreviewStale": "設定が変更されました。プレビューを更新してください。",
   "upscalePreviewRefreshing": "プレビューを更新中…",
@@ -685,5 +707,10 @@
   "upscalePreview100": "100%",
   "upscalePreviewOriginalToggle": "元画像を表示",
   "upscalePreviewResultToggle": "結果を表示",
-  "upscaleEncoderUnavailable": "選択したエンコーダーはこのデバイスで利用できません。"
+  "upscaleEncoderUnavailable": "選択したエンコーダーはこのデバイスで利用できません。",
+  "settingsUiSizeTitle": "UIサイズ",
+  "settingsUiSizeDefault": "標準",
+  "settingsUiSizeLarge": "大",
+  "settingsLoadError": "設定を読み込めませんでした。",
+  "settingsUiSizeError": "サイズを保存できませんでした。"
 }

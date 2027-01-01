@@ -38,8 +38,12 @@ class ToolCard extends StatelessWidget {
               Flexible(
                 child: Text(
                   entry.label(context),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
+                  maxLines: MediaQuery.textScalerOf(context).scale(14.5) > 18.85
+                      ? null
+                      : 1,
+                  overflow: MediaQuery.textScalerOf(context).scale(14.5) > 18.85
+                      ? TextOverflow.visible
+                      : TextOverflow.ellipsis,
                   style: const TextStyle(
                     color: AppColors.textHi,
                     fontSize: 14.5,
@@ -144,8 +148,16 @@ class _WideToolCardState extends State<WideToolCard> {
                           Flexible(
                             child: Text(
                               entry.label(context),
-                              maxLines: showDescription || compact ? 1 : 2,
-                              overflow: TextOverflow.ellipsis,
+                              maxLines:
+                                  MediaQuery.textScalerOf(context).scale(15) >
+                                      19.5
+                                  ? null
+                                  : (showDescription || compact ? 1 : 2),
+                              overflow:
+                                  MediaQuery.textScalerOf(context).scale(15) >
+                                      19.5
+                                  ? TextOverflow.visible
+                                  : TextOverflow.ellipsis,
                               style: const TextStyle(
                                 color: AppColors.textHi,
                                 fontSize: 15,

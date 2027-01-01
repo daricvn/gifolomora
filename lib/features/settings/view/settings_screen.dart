@@ -27,18 +27,35 @@ const _kLanguages = {
 };
 
 /// App-wide preferences, grouped into labelled sections of icon-led rows.
-class SettingsScreen extends ConsumerWidget {
+class SettingsScreen extends ConsumerStatefulWidget {
   const SettingsScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final topPad = MediaQuery.of(context).padding.top + 64 + 24;
-    final settings = ref.watch(appSettingsProvider).valueOrNull;
+  ConsumerState<SettingsScreen> createState() => _SettingsScreenState();
+}
+
+class _SettingsScreenState extends ConsumerState<SettingsScreen> {
+  bool _savingUiSize = false;
+  final _sizeFocus = FocusNode();
+
+  @override
+  void dispose() {
+    _sizeFocus.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final topPad =
+        MediaQuery.of(context).padding.top + GlassAppBar.heightOf(context) + 24;
+    final settingsState = ref.watch(appSettingsProvider);
+    final settings = settingsState.valueOrNull;
     final l10n = AppLocalizations.of(context)!;
     final ctrl = ref.read(appSettingsProvider.notifier);
 
     return GradientScaffold(
       appBar: GlassAppBar(
+        height: GlassAppBar.heightOf(context),
         title: l10n.settingsScreenTitle,
         leading: Padding(
           padding: const EdgeInsets.only(left: 16),
@@ -73,6 +90,15 @@ class SettingsScreen extends ConsumerWidget {
                     ),
                     child: Column(
                       children: [
+                        if (settingsState.hasError)
+                          ListTile(
+                            title: Text(l10n.settingsLoadError),
+                            trailing: TextButton(
+                              onPressed: () =>
+                                  ref.invalidate(appSettingsProvider),
+                              child: Text(l10n.commonRetry),
+                            ),
+                          ),
                         _SettingsTile(
                           icon: Icons.translate_rounded,
                           iconColor: AppColors.accentB,
@@ -83,6 +109,81 @@ class SettingsScreen extends ConsumerWidget {
                             systemDefaultLabel:
                                 l10n.settingsLanguageSystemDefault,
                             onChanged: settings == null ? null : ctrl.setLocale,
+                          ),
+                        ),
+                        const Divider(color: AppColors.glassStroke, height: 1),
+                        _SettingsTile(
+                          icon: Icons.text_fields,
+                          iconColor: AppColors.accentB,
+                          title: l10n.settingsUiSizeTitle,
+                          trailing: Container(
+                            width: 190,
+                            padding: const EdgeInsets.symmetric(horizontal: 12),
+                            decoration: BoxDecoration(
+                              color: AppColors.glassTint,
+                              borderRadius: BorderRadius.circular(12),
+                              border: Border.all(color: AppColors.glassStroke),
+                            ),
+                            child: DropdownButtonHideUnderline(
+                              child: DropdownButton<UiSize>(
+                                focusNode: _sizeFocus,
+                                value: settings?.uiSize ?? UiSize.defaultSize,
+                                isExpanded: true,
+                                isDense: true,
+                                padding: const EdgeInsets.symmetric(
+                                  vertical: 10,
+                                ),
+                                dropdownColor: AppColors.bg1,
+                                borderRadius: BorderRadius.circular(14),
+                                icon: const Icon(
+                                  Icons.expand_more_rounded,
+                                  color: AppColors.textLo,
+                                  size: 20,
+                                ),
+                                style: const TextStyle(
+                                  color: AppColors.textHi,
+                                  fontSize: 13.5,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                                items: [
+                                  DropdownMenuItem(
+                                    value: UiSize.defaultSize,
+                                    child: Text(l10n.settingsUiSizeDefault),
+                                  ),
+                                  DropdownMenuItem(
+                                    value: UiSize.large,
+                                    child: Text(l10n.settingsUiSizeLarge),
+                                  ),
+                                ],
+                                onChanged: settings == null || _savingUiSize
+                                    ? null
+                                    : (value) async {
+                                        if (value == null) return;
+                                        final restoreFocus =
+                                            _sizeFocus.hasFocus;
+                                        setState(() => _savingUiSize = true);
+                                        final saved = await ctrl.setUiSize(
+                                          value,
+                                        );
+                                        if (!context.mounted) return;
+                                        setState(() => _savingUiSize = false);
+                                        if (restoreFocus) {
+                                          _sizeFocus.requestFocus();
+                                        }
+                                        if (!saved) {
+                                          ScaffoldMessenger.of(
+                                            context,
+                                          ).showSnackBar(
+                                            SnackBar(
+                                              content: Text(
+                                                l10n.settingsUiSizeError,
+                                              ),
+                                            ),
+                                          );
+                                        }
+                                      },
+                              ),
+                            ),
                           ),
                         ),
                         if (Platform.isWindows) ...[
@@ -280,7 +381,7 @@ class _SettingsTile extends StatelessWidget {
     required this.icon,
     required this.iconColor,
     required this.title,
-    required this.subtitle,
+    this.subtitle,
     this.trailing,
     this.onTap,
   });
@@ -288,12 +389,15 @@ class _SettingsTile extends StatelessWidget {
   final IconData icon;
   final Color iconColor;
   final String title;
-  final String subtitle;
+  final String? subtitle;
   final Widget? trailing;
   final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
+    final narrow =
+        MediaQuery.sizeOf(context).width < 560 ||
+        MediaQuery.textScalerOf(context).scale(14) > 21;
     final row = Padding(
       padding: const EdgeInsets.symmetric(vertical: 14),
       child: Row(
@@ -321,28 +425,45 @@ class _SettingsTile extends StatelessWidget {
                     fontWeight: FontWeight.w600,
                   ),
                 ),
-                const SizedBox(height: 3),
-                Text(
-                  subtitle,
-                  style: const TextStyle(
-                    color: AppColors.textLo,
-                    fontSize: 12.5,
-                    height: 1.4,
+                if (subtitle != null) ...[
+                  const SizedBox(height: 3),
+                  Text(
+                    subtitle!,
+                    style: const TextStyle(
+                      color: AppColors.textLo,
+                      fontSize: 12.5,
+                      height: 1.4,
+                    ),
                   ),
-                ),
+                ],
               ],
             ),
           ),
-          if (trailing != null) ...[const SizedBox(width: 12), trailing!],
+          if (trailing != null && !narrow) ...[
+            const SizedBox(width: 12),
+            trailing!,
+          ],
         ],
       ),
     );
 
-    if (onTap == null) return row;
+    final content = narrow && trailing != null
+        ? Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              row,
+              Padding(
+                padding: const EdgeInsets.only(left: 52, bottom: 14),
+                child: trailing!,
+              ),
+            ],
+          )
+        : row;
+    if (onTap == null) return content;
     return InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(14),
-      child: row,
+      child: content,
     );
   }
 }

@@ -69,14 +69,13 @@ class _NoOpTempFileService extends TempFileService {
   Future<void> cleanJob(String jobDir) async {}
 
   @override
-  Future<void> sweepStale(
-      {Duration maxAge = const Duration(hours: 1)}) async {}
+  Future<void> sweepStale({Duration maxAge = const Duration(hours: 1)}) async {}
 }
 
 /// FfmpegService backed by FakeFfmpegBackend — no real FFmpeg, no file I/O.
 class FakeFfmpegService extends FfmpegService {
   FakeFfmpegService(this.fakeBackend)
-      : super(fakeBackend, _NoOpTempFileService());
+    : super(fakeBackend, _NoOpTempFileService());
 
   final FakeFfmpegBackend fakeBackend;
 
@@ -209,29 +208,57 @@ class FakeExportService extends ExportService {
   File? returnFile = File('/fake/export/output.gif');
 
   @override
-  Future<File?> saveGif(File tempFile,
-      {String defaultName = 'animated.gif'}) async {
-    return returnFile;
+  Future<ExportDestination?> saveGif(
+    File tempFile, {
+    String defaultName = 'animated.gif',
+  }) async {
+    final file = returnFile;
+    return file == null
+        ? null
+        : ExportDestination(
+            path: file.path,
+            displayName: file.uri.pathSegments.last,
+            isDocument: false,
+          );
   }
 
   /// Records the temp file handed to the last saveVideo call.
   File? savedVideoSource;
 
   @override
-  Future<File?> saveVideo(File tempFile,
-      {String defaultName = 'edited.mp4', String extension = 'mp4'}) async {
+  Future<ExportDestination?> saveVideo(
+    File tempFile, {
+    String defaultName = 'edited.mp4',
+    String extension = 'mp4',
+  }) async {
     savedVideoSource = tempFile;
-    return returnFile;
+    final file = returnFile;
+    return file == null
+        ? null
+        : ExportDestination(
+            path: file.path,
+            displayName: file.uri.pathSegments.last,
+            isDocument: false,
+          );
   }
 
   /// Records the temp file handed to the last saveWebm call.
   File? savedWebmSource;
 
   @override
-  Future<File?> saveWebm(File tempFile,
-      {String defaultName = 'converted.webm'}) async {
+  Future<ExportDestination?> saveWebm(
+    File tempFile, {
+    String defaultName = 'converted.webm',
+  }) async {
     savedWebmSource = tempFile;
-    return returnFile;
+    final file = returnFile;
+    return file == null
+        ? null
+        : ExportDestination(
+            path: file.path,
+            displayName: file.uri.pathSegments.last,
+            isDocument: false,
+          );
   }
 
   Directory? returnDirectory;

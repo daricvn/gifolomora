@@ -160,6 +160,7 @@ class _VideoStudioScreenState extends ConsumerState<VideoStudioScreen> {
     final l10n = AppLocalizations.of(context)!;
     return GradientScaffold(
       appBar: GlassAppBar(
+        height: GlassAppBar.heightOf(context),
         title: l10n.toolVideoStudioLabel,
         windowControlsEnabled: !state.isProcessing,
         leading: Padding(
@@ -201,7 +202,9 @@ class _VideoStudioScreenState extends ConsumerState<VideoStudioScreen> {
       body: Stack(
         children: [
           Padding(
-            padding: EdgeInsets.only(top: topInset + 64),
+            padding: EdgeInsets.only(
+              top: topInset + GlassAppBar.heightOf(context),
+            ),
             child: _buildBody(context, state, ctrl, toast),
           ),
           if (_isDragHovering && !state.isProcessing)

@@ -613,7 +613,8 @@ class VideoStudioController extends AsyncNotifier<VideoStudioState> {
   // typeface ffmpeg renders. Per-font try/catch: a headless test has no engine
   // FontLoader, and the ffmpeg path still works off fontFiles.
   Future<Map<TextStyleKind, String>> _loadFontFamilies(
-      Map<TextStyleKind, String> files) async {
+    Map<TextStyleKind, String> files,
+  ) async {
     final families = <TextStyleKind, String>{};
     for (final entry in files.entries) {
       final family = 'overlay_${entry.key.name}';
@@ -680,21 +681,28 @@ class VideoStudioController extends AsyncNotifier<VideoStudioState> {
     if (target < 0 || target >= _history.length) return false;
     _cursor = target;
     final v = _history[_cursor].state;
-    state = AsyncData(v.copyWith(
+    state = AsyncData(
+      v.copyWith(
         isProcessing: false,
         progress: null,
         error: null,
-        editsApplied: v.editsApplied));
+        editsApplied: v.editsApplied,
+      ),
+    );
     return true;
   }
 
   /// Steps back to the previously applied GIF version.
   bool undo() =>
-      state.valueOrNull?.isProcessing != true && canUndo && _restore(_cursor - 1);
+      state.valueOrNull?.isProcessing != true &&
+      canUndo &&
+      _restore(_cursor - 1);
 
   /// Steps forward to the next applied GIF version.
   bool redo() =>
-      state.valueOrNull?.isProcessing != true && canRedo && _restore(_cursor + 1);
+      state.valueOrNull?.isProcessing != true &&
+      canRedo &&
+      _restore(_cursor + 1);
 
   // ── Input ──────────────────────────────────────────────────────────────
 
@@ -750,7 +758,9 @@ class VideoStudioController extends AsyncNotifier<VideoStudioState> {
 
   void setActiveTool(StudioTool? tool) {
     final s = state.valueOrNull ?? const VideoStudioState();
-    state = AsyncData(s.copyWith(activeTool: tool, error: null, editsApplied: s.editsApplied));
+    state = AsyncData(
+      s.copyWith(activeTool: tool, error: null, editsApplied: s.editsApplied),
+    );
   }
 
   void setCrop(Rect normalized) {
@@ -787,17 +797,27 @@ class VideoStudioController extends AsyncNotifier<VideoStudioState> {
 
   void setSpeed(double factor) {
     final s = state.valueOrNull ?? const VideoStudioState();
-    state = AsyncData(_disableSmoothLoopIfInvalid(
-        s.copyWith(speedFactor: factor.clamp(0.1, 10.0), error: null)));
+    state = AsyncData(
+      _disableSmoothLoopIfInvalid(
+        s.copyWith(speedFactor: factor.clamp(0.1, 10.0), error: null),
+      ),
+    );
   }
 
   void setTrimStart(int ms) {
     final s = state.valueOrNull ?? const VideoStudioState();
     final max = s.effectiveTrimEndMs > 1000 ? s.effectiveTrimEndMs - 1000 : 0;
     final newStart = ms.clamp(0, max);
-    final clipped = _clipSegments(s.cutSegments, newStart, s.effectiveTrimEndMs);
-    state = AsyncData(_disableSmoothLoopIfInvalid(s.copyWith(
-        trimStartMs: newStart, cutSegments: clipped, error: null)));
+    final clipped = _clipSegments(
+      s.cutSegments,
+      newStart,
+      s.effectiveTrimEndMs,
+    );
+    state = AsyncData(
+      _disableSmoothLoopIfInvalid(
+        s.copyWith(trimStartMs: newStart, cutSegments: clipped, error: null),
+      ),
+    );
   }
 
   void setTrimEnd(int ms) {
@@ -806,8 +826,11 @@ class VideoStudioController extends AsyncNotifier<VideoStudioState> {
     final max = s.sourceDurationMs > 0 ? s.sourceDurationMs : ms;
     final newEnd = ms.clamp(min, max);
     final clipped = _clipSegments(s.cutSegments, s.trimStartMs, newEnd);
-    state = AsyncData(_disableSmoothLoopIfInvalid(s.copyWith(
-        trimEndMs: newEnd, cutSegments: clipped, error: null)));
+    state = AsyncData(
+      _disableSmoothLoopIfInvalid(
+        s.copyWith(trimEndMs: newEnd, cutSegments: clipped, error: null),
+      ),
+    );
   }
 
   /// Smooth Loop's crossfade needs a real `mid` segment, and the feature is
@@ -817,23 +840,29 @@ class VideoStudioController extends AsyncNotifier<VideoStudioState> {
   /// would otherwise disable.
   VideoStudioState _disableSmoothLoopIfInvalid(VideoStudioState s) =>
       s.smoothLoop && (!s.smoothLoopValid || !s.canSmoothLoop)
-          ? s.copyWith(smoothLoop: false)
-          : s;
+      ? s.copyWith(smoothLoop: false)
+      : s;
 
   void resetTrim() {
     final s = state.valueOrNull ?? const VideoStudioState();
     final clipped = _clipSegments(s.cutSegments, 0, s.sourceDurationMs);
-    state = AsyncData(s.copyWith(
-        trimStartMs: 0, trimEndMs: 0, cutSegments: clipped, error: null));
+    state = AsyncData(
+      s.copyWith(
+        trimStartMs: 0,
+        trimEndMs: 0,
+        cutSegments: clipped,
+        error: null,
+      ),
+    );
   }
 
   /// Clips each segment to [lo, hi]; drops segments fully outside the window.
   List<CutSegment> _clipSegments(List<CutSegment> segs, int lo, int hi) {
     return segs
-        .map((s) => (
-              startMs: s.startMs.clamp(lo, hi),
-              endMs: s.endMs.clamp(lo, hi),
-            ))
+        .map(
+          (s) =>
+              (startMs: s.startMs.clamp(lo, hi), endMs: s.endMs.clamp(lo, hi)),
+        )
         .where((s) => s.endMs - s.startMs > 0)
         .toList();
   }
@@ -870,12 +899,17 @@ class VideoStudioController extends AsyncNotifier<VideoStudioState> {
 
     final newSegs = [...untouched, (startMs: cStart, endMs: cEnd)]
       ..sort((a, b) => a.startMs.compareTo(b.startMs));
-    final newCutDurationMs =
-        newSegs.fold(0, (sum, seg) => sum + (seg.endMs - seg.startMs));
+    final newCutDurationMs = newSegs.fold(
+      0,
+      (sum, seg) => sum + (seg.endMs - seg.startMs),
+    );
     if (s.trimDurationMs - newCutDurationMs < 1000) return false;
 
     state = AsyncData(
-        _disableSmoothLoopIfInvalid(s.copyWith(cutSegments: newSegs, error: null)));
+      _disableSmoothLoopIfInvalid(
+        s.copyWith(cutSegments: newSegs, error: null),
+      ),
+    );
     return true;
   }
 
@@ -903,20 +937,24 @@ class VideoStudioController extends AsyncNotifier<VideoStudioState> {
       nx: 0.4,
       ny: 0.4,
     );
-    state = AsyncData(s.copyWith(
-      textItems: [...s.textItems, item],
-      selectedTextId: item.id,
-      error: null,
-    ));
+    state = AsyncData(
+      s.copyWith(
+        textItems: [...s.textItems, item],
+        selectedTextId: item.id,
+        error: null,
+      ),
+    );
   }
 
   void removeText(String id) {
     final s = state.valueOrNull ?? const VideoStudioState();
-    state = AsyncData(s.copyWith(
-      textItems: s.textItems.where((i) => i.id != id).toList(),
-      selectedTextId: s.selectedTextId == id ? null : s.selectedTextId,
-      error: null,
-    ));
+    state = AsyncData(
+      s.copyWith(
+        textItems: s.textItems.where((i) => i.id != id).toList(),
+        selectedTextId: s.selectedTextId == id ? null : s.selectedTextId,
+        error: null,
+      ),
+    );
   }
 
   void selectText(String? id) {
@@ -945,22 +983,28 @@ class VideoStudioController extends AsyncNotifier<VideoStudioState> {
       strokeWidth: strokeWidth,
       font: font,
     );
-    state = AsyncData(s.copyWith(
-      textItems: s.textItems.map((i) => i.id == sel.id ? updated : i).toList(),
-      error: null,
-    ));
+    state = AsyncData(
+      s.copyWith(
+        textItems: s.textItems
+            .map((i) => i.id == sel.id ? updated : i)
+            .toList(),
+        error: null,
+      ),
+    );
   }
 
   void moveSelectedText(double nx, double ny) {
     final s = state.valueOrNull ?? const VideoStudioState();
     final sel = s.selectedText;
     if (sel == null) return;
-    state = AsyncData(s.copyWith(
-      textItems: s.textItems
-          .map((i) => i.id == sel.id ? i.copyWith(nx: nx, ny: ny) : i)
-          .toList(),
-      error: null,
-    ));
+    state = AsyncData(
+      s.copyWith(
+        textItems: s.textItems
+            .map((i) => i.id == sel.id ? i.copyWith(nx: nx, ny: ny) : i)
+            .toList(),
+        error: null,
+      ),
+    );
   }
 
   void setForceOriginalGifWidth(bool v) {
@@ -1005,22 +1049,35 @@ class VideoStudioController extends AsyncNotifier<VideoStudioState> {
 
   void setBoomerang(bool v) {
     final s = state.valueOrNull ?? const VideoStudioState();
-    state = AsyncData(s.copyWith(
-        boomerang: v, smoothLoop: v ? false : s.smoothLoop, error: null));
+    state = AsyncData(
+      s.copyWith(
+        boomerang: v,
+        smoothLoop: v ? false : s.smoothLoop,
+        error: null,
+      ),
+    );
   }
 
   void setSmoothLoop(bool v) {
     final s = state.valueOrNull ?? const VideoStudioState();
-    state = AsyncData(s.copyWith(
-        smoothLoop: v, boomerang: v ? false : s.boomerang, error: null));
+    state = AsyncData(
+      s.copyWith(
+        smoothLoop: v,
+        boomerang: v ? false : s.boomerang,
+        error: null,
+      ),
+    );
   }
 
   void setSmoothLoopCrossfadeMs(int v) {
     final s = state.valueOrNull ?? const VideoStudioState();
     final clamped = v.clamp(500, 1000);
     final rounded = clamped - (clamped % 100);
-    state = AsyncData(_disableSmoothLoopIfInvalid(
-        s.copyWith(smoothLoopCrossfadeMs: rounded, error: null)));
+    state = AsyncData(
+      _disableSmoothLoopIfInvalid(
+        s.copyWith(smoothLoopCrossfadeMs: rounded, error: null),
+      ),
+    );
   }
 
   void setVolume(double v) {
@@ -1500,6 +1557,27 @@ class VideoStudioController extends AsyncNotifier<VideoStudioState> {
     return true;
   }
 
+  bool _savingOutput = false;
+  bool get savingOutput => _savingOutput;
+
+  Future<ExportDestination?> _saveOutput(
+    Future<ExportDestination?> Function() save,
+  ) async {
+    final before = state.valueOrNull;
+    if (before == null || before.isProcessing) throw StateError('Export busy');
+    _savingOutput = true;
+    state = AsyncData(before.copyWith(isProcessing: true, error: null));
+    try {
+      return await save();
+    } finally {
+      _savingOutput = false;
+      final current = state.valueOrNull;
+      if (current != null && current.isProcessing) {
+        state = AsyncData(current.copyWith(isProcessing: false));
+      }
+    }
+  }
+
   Future<bool> exportVideo({
     ExportVideoFormat format = ExportVideoFormat.mp4,
   }) async {
@@ -1512,10 +1590,12 @@ class VideoStudioController extends AsyncNotifier<VideoStudioState> {
     if (format == ExportVideoFormat.original) {
       if (!s._canExportOriginal) return false;
       final ext = s.originalExportExt ?? 'mp4';
-      final saved = await _export.saveVideo(
-        s.sourceFile!,
-        defaultName: 'studio.$ext',
-        extension: ext,
+      final saved = await _saveOutput(
+        () => _export.saveVideo(
+          s.sourceFile!,
+          defaultName: 'studio.$ext',
+          extension: ext,
+        ),
       );
       if (saved != null) await _addRecent(saved);
       return saved != null;
@@ -1529,9 +1609,8 @@ class VideoStudioController extends AsyncNotifier<VideoStudioState> {
     // (PLAN.md §8), so it reuses convertToWebm rather than editVideo.
     if (s.editsApplied && !s.hasPendingApply) {
       if (!webm) {
-        final saved = await _export.saveVideo(
-          s.sourceFile!,
-          defaultName: 'studio.mp4',
+        final saved = await _saveOutput(
+          () => _export.saveVideo(s.sourceFile!, defaultName: 'studio.mp4'),
         );
         if (saved != null) await _addRecent(saved);
         return saved != null;
@@ -1597,9 +1676,11 @@ class VideoStudioController extends AsyncNotifier<VideoStudioState> {
       return false;
     }
     _finishJob();
-    final saved = webm
-        ? await _export.saveWebm(file, defaultName: 'studio.webm')
-        : await _export.saveVideo(file, defaultName: 'studio.mp4');
+    final saved = await _saveOutput(
+      () => webm
+          ? _export.saveWebm(file, defaultName: 'studio.webm')
+          : _export.saveVideo(file, defaultName: 'studio.mp4'),
+    );
     if (saved == null) return false;
     await _ffmpeg.cleanJobAt(file.parent.path);
     await _addRecent(saved);
@@ -1614,9 +1695,8 @@ class VideoStudioController extends AsyncNotifier<VideoStudioState> {
 
     // Fast path: nothing to apply → save the baked GIF directly.
     if (!s.hasPendingApply) {
-      final saved = await _export.saveGif(
-        s.sourceFile!,
-        defaultName: 'studio.gif',
+      final saved = await _saveOutput(
+        () => _export.saveGif(s.sourceFile!, defaultName: 'studio.gif'),
       );
       if (saved != null) await _addRecent(saved);
       return saved != null;
@@ -1637,7 +1717,9 @@ class VideoStudioController extends AsyncNotifier<VideoStudioState> {
       return false;
     }
     _finishJob();
-    final saved = await _export.saveGif(workingFile, defaultName: 'studio.gif');
+    final saved = await _saveOutput(
+      () => _export.saveGif(workingFile, defaultName: 'studio.gif'),
+    );
     if (saved == null) return false;
     if (isTemp) await _ffmpeg.cleanJobAt(workingDir);
     await _addRecent(saved);
@@ -1712,18 +1794,25 @@ class VideoStudioController extends AsyncNotifier<VideoStudioState> {
     return true;
   }
 
-  Future<void> _addRecent(File saved) async {
-    await ref.read(recentsProvider.notifier).add(RecentExport(
-          path: saved.path,
-          toolName: 'Video Studio',
-          toolRoute: '/video-studio',
-          timestamp: DateTime.now(),
-        ));
+  Future<void> _addRecent(ExportDestination saved) async {
+    await ref
+        .read(recentsProvider.notifier)
+        .add(
+          RecentExport(
+            path: saved.path,
+            displayName: saved.displayName,
+            isDocument: saved.isDocument,
+            toolName: 'Video Studio',
+            toolRoute: '/video-studio',
+            timestamp: DateTime.now(),
+          ),
+        );
   }
 
   // ── Lifecycle ──────────────────────────────────────────────────────────────
 
   Future<void> cancel() async {
+    if (_savingOutput) return;
     final job = ++_jobId;
     await _ffmpeg.cancel();
     if (job == _jobId && state.valueOrNull != null) _finishJob();

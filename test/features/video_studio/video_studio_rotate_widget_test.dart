@@ -7,6 +7,54 @@ import 'package:gifolomora/features/video_studio/widgets/tool_selector.dart';
 import 'package:gifolomora/l10n/app_localizations.dart';
 
 void main() {
+  testWidgets('UI text scaling preserves authored text preview geometry', (
+    tester,
+  ) async {
+    final ctrl = _FakeVideoStudioController();
+    Widget preview(double scale) => MaterialApp(
+      builder: (context, child) => MediaQuery(
+        data: MediaQuery.of(
+          context,
+        ).copyWith(textScaler: TextScaler.linear(scale)),
+        child: child!,
+      ),
+      home: Scaffold(
+        body: Center(
+          child: SizedBox(
+            width: 200,
+            height: 120,
+            child: Stack(
+              children: [
+                StudioTextLayer(
+                  state: const VideoStudioState(
+                    textItems: [
+                      TextItem(
+                        id: 'label',
+                        text: 'Hello',
+                        nx: 0.3,
+                        ny: 0.3,
+                        fontSize: 24,
+                      ),
+                    ],
+                  ),
+                  ctrl: ctrl,
+                  renderW: 200,
+                  renderH: 120,
+                  srcW: 200,
+                  srcH: 120,
+                  cropInset: false,
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpWidget(preview(1));
+    final original = tester.getRect(find.text('Hello').first);
+    await tester.pumpWidget(preview(2.4));
+    expect(tester.getRect(find.text('Hello').first), original);
+  });
   testWidgets('Rotate tool tile fits narrow 320px layout', (tester) async {
     tester.view.physicalSize = const Size(320, 760);
     tester.view.devicePixelRatio = 1;
@@ -18,10 +66,7 @@ void main() {
         localizationsDelegates: AppLocalizations.localizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
         home: Scaffold(
-          body: ToolSelector(
-            state: const VideoStudioState(),
-            onSelect: (_) {},
-          ),
+          body: ToolSelector(state: const VideoStudioState(), onSelect: (_) {}),
         ),
       ),
     );

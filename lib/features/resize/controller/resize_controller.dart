@@ -113,6 +113,8 @@ class ResizeController extends AsyncNotifier<ResizeState> {
       await _ffmpeg.cleanCurrentJob();
       await ref.read(recentsProvider.notifier).add(RecentExport(
             path: saved.path,
+            displayName: saved.displayName,
+            isDocument: saved.isDocument,
             toolName: 'Resize GIF',
             toolRoute: '/resize',
             timestamp: DateTime.now(),

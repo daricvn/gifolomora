@@ -29,7 +29,9 @@ class ActionBar extends StatelessWidget {
     if (state.isGif) {
       final inputIsGif =
           state.inputFile?.path.toLowerCase().endsWith('.gif') == true;
-      return Row(
+      return Wrap(
+        spacing: 10,
+        runSpacing: 10,
         children: [
           if (!inputIsGif) ...[
             StudioSecondaryButton(
@@ -46,7 +48,6 @@ class ActionBar extends StatelessWidget {
                 if (ok == true) ctrl.discardGif();
               },
             ),
-            const SizedBox(width: 10),
           ],
           StudioIconButton(
             icon: Icons.undo_rounded,
@@ -56,7 +57,6 @@ class ActionBar extends StatelessWidget {
               if (!ctrl.undo()) toast(l10n.studioNothingToUndo);
             },
           ),
-          const SizedBox(width: 8),
           StudioIconButton(
             icon: Icons.redo_rounded,
             tooltip: l10n.studioRedoTooltip,
@@ -65,25 +65,27 @@ class ActionBar extends StatelessWidget {
               if (!ctrl.redo()) toast(l10n.studioNothingToRedo);
             },
           ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: StudioSecondaryButton(
-              icon: Icons.auto_fix_high_rounded,
-              label: l10n.studioApplyButton,
-              enabled: state.hasPendingApply,
-              onTap: () async {
-                final ok = await ctrl.applyEdits();
-                if (ok) toast(l10n.studioAppliedToPreview);
-              },
-            ),
+          StudioSecondaryButton(
+            icon: Icons.auto_fix_high_rounded,
+            label: l10n.studioApplyButton,
+            enabled: state.hasPendingApply,
+            onTap: () async {
+              final ok = await ctrl.applyEdits();
+              if (ok) toast(l10n.studioAppliedToPreview);
+            },
           ),
-          const SizedBox(width: 10),
           StudioPrimaryButton(
             icon: Icons.save_alt_rounded,
             label: l10n.studioExportButton,
             tooltip: l10n.commonExportGif,
             onTap: () async {
-              final ok = await ctrl.exportGif();
+              bool ok;
+              try {
+                ok = await ctrl.exportGif();
+              } catch (_) {
+                toast(l10n.studioExportFailed);
+                return;
+              }
               if (!ok && ctrl.canRetryExport) return;
               toast(ok ? l10n.studioGifSaved : l10n.commonExportCancelled);
             },
@@ -91,20 +93,19 @@ class ActionBar extends StatelessWidget {
         ],
       );
     }
-    return Row(
+    return Wrap(
+      spacing: 10,
+      runSpacing: 10,
       children: [
-        Expanded(
-          child: StudioSecondaryButton(
-            icon: Icons.auto_fix_high_rounded,
-            label: l10n.studioApplyButton,
-            enabled: state.hasPendingApply,
-            onTap: () async {
-              final ok = await ctrl.applyVideoEdits();
-              if (ok) toast(l10n.studioAppliedToPreview);
-            },
-          ),
+        StudioSecondaryButton(
+          icon: Icons.auto_fix_high_rounded,
+          label: l10n.studioApplyButton,
+          enabled: state.hasPendingApply,
+          onTap: () async {
+            final ok = await ctrl.applyVideoEdits();
+            if (ok) toast(l10n.studioAppliedToPreview);
+          },
         ),
-        const SizedBox(width: 10),
         StudioPrimaryButton(
           icon: Icons.save_alt_rounded,
           label: l10n.studioExportButton,
@@ -116,18 +117,26 @@ class ActionBar extends StatelessWidget {
             final format = await Navigator.of(context).push<ExportVideoFormat>(
               formatPageRoute(
                 ExportFormatScreen(
-                    initial: ctrl.lastExportFormat, originalExt: originalExt),
+                  initial: ctrl.lastExportFormat,
+                  originalExt: originalExt,
+                ),
               ),
             );
             if (format == null) return;
             await ctrl.setLastExportFormat(format);
-            final ok = await ctrl.exportVideo(format: format);
+            bool ok;
+            try {
+              ok = await ctrl.exportVideo(format: format);
+            } catch (_) {
+              toast(l10n.studioExportFailed);
+              return;
+            }
             if (!ok && ctrl.canRetryExport) return;
             toast(
               ok
                   ? (format == ExportVideoFormat.webm
-                      ? l10n.studioWebmSaved
-                      : l10n.studioVideoSaved)
+                        ? l10n.studioWebmSaved
+                        : l10n.studioVideoSaved)
                   : l10n.commonExportCancelled,
             );
           },

@@ -24,6 +24,8 @@
   "commonRegenerate": "Tạo lại",
   "commonGeneratePreview": "Tạo xem trước",
   "commonExportGif": "Xuất GIF",
+  "studioExportFailed": "Xuất thất bại. Tệp chưa hoàn chỉnh có thể còn lại; hãy thử lại.",
+  "studioExportInterrupted": "Xuất bị gián đoạn. Vui lòng thử lại.",
   "commonExportCancelled": "Đã hủy xuất",
   "commonSelectGif": "Chọn GIF",
   "commonTapToSelectGif": "Nhấn để chọn GIF",
@@ -430,7 +432,13 @@
   "studioRotateLeft": "Xoay trái 90°",
   "studioRotateRight": "Xoay phải 90°",
   "studioRotateQuarterTurns": "{degrees}°",
-  "@studioRotateQuarterTurns": {"placeholders": {"degrees": {"type": "int"}}},
+  "@studioRotateQuarterTurns": {
+    "placeholders": {
+      "degrees": {
+        "type": "int"
+      }
+    }
+  },
   "studioToolOptimize": "Tối ưu",
   "studioToolProps": "Thuộc tính",
   "studioCropDragHint": "Kéo các tay cầm trên xem trước để cắt",
@@ -610,7 +618,6 @@
   "pngChooseOutputFolder": "Tối ưu · chọn thư mục lưu",
   "pngSpeedHint": "Kỹ lưỡng có thể lâu hơn và tạo tệp nhỏ hơn.",
   "pngNotWritten": "chưa ghi",
-
   "toolUpscaleImage": "Phóng to ảnh",
   "toolUpscaleImageDesc": "Phóng to hoặc làm nét ảnh ngoại tuyến",
   "upscaleIntro": "Chỉ hỗ trợ ảnh tĩnh JPEG, PNG, WebP hoặc BMP. Mỗi kết quả được lưu thành bản riêng.",
@@ -673,7 +680,22 @@
   "upscaleApply": "Áp dụng",
   "upscaleActualOutput": "Đầu ra đã xác minh",
   "upscaleOutputDetails": "{width} × {height} px · {format} · {bytes} byte",
-  "@upscaleOutputDetails": {"placeholders": {"width": {"type": "int"}, "height": {"type": "int"}, "format": {"type": "String"}, "bytes": {"type": "int"}}},
+  "@upscaleOutputDetails": {
+    "placeholders": {
+      "width": {
+        "type": "int"
+      },
+      "height": {
+        "type": "int"
+      },
+      "format": {
+        "type": "String"
+      },
+      "bytes": {
+        "type": "int"
+      }
+    }
+  },
   "upscalePreviewWarning": "Kiểm tra cảnh báo đầu ra trước khi lưu.",
   "upscalePreviewStale": "Cài đặt đã đổi. Cần cập nhật bản xem trước.",
   "upscalePreviewRefreshing": "Đang cập nhật bản xem trước…",
@@ -685,5 +707,10 @@
   "upscalePreview100": "100%",
   "upscalePreviewOriginalToggle": "Hiện ảnh gốc",
   "upscalePreviewResultToggle": "Hiện kết quả",
-  "upscaleEncoderUnavailable": "Bộ mã hóa đã chọn không có trên thiết bị này."
+  "upscaleEncoderUnavailable": "Bộ mã hóa đã chọn không có trên thiết bị này.",
+  "settingsUiSizeTitle": "Cỡ giao diện",
+  "settingsUiSizeDefault": "Mặc định",
+  "settingsUiSizeLarge": "Lớn",
+  "settingsLoadError": "Không thể tải cài đặt.",
+  "settingsUiSizeError": "Không thể lưu cỡ giao diện."
 }

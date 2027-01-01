@@ -62,6 +62,12 @@ class AppLocalizationsZh extends AppLocalizations {
   String get commonExportGif => '导出 GIF';
 
   @override
+  String get studioExportFailed => '导出失败，可能留下不完整的文件。请重试。';
+
+  @override
+  String get studioExportInterrupted => '导出已中断，请重试。';
+
+  @override
   String get commonExportCancelled => '已取消导出';
 
   @override
@@ -1453,4 +1459,19 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get upscaleEncoderUnavailable => '此设备不支持所选编码器。';
+
+  @override
+  String get settingsUiSizeTitle => '界面大小';
+
+  @override
+  String get settingsUiSizeDefault => '默认';
+
+  @override
+  String get settingsUiSizeLarge => '大';
+
+  @override
+  String get settingsLoadError => '无法加载设置。';
+
+  @override
+  String get settingsUiSizeError => '无法保存界面大小。';
 }

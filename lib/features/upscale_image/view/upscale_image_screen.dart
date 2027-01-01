@@ -54,6 +54,7 @@ class UpscaleImageScreen extends ConsumerWidget {
             ctrl.drop(details.files.map((file) => file.path).toList()),
         child: GradientScaffold(
           appBar: GlassAppBar(
+            height: GlassAppBar.heightOf(context),
             title: l.toolUpscaleImage,
             centerTitle: true,
             leading: Padding(
@@ -78,7 +79,9 @@ class UpscaleImageScreen extends ConsumerWidget {
               : ListView(
                   padding: EdgeInsets.fromLTRB(
                     16,
-                    80 + MediaQuery.paddingOf(context).top,
+                    16 +
+                        GlassAppBar.heightOf(context) +
+                        MediaQuery.paddingOf(context).top,
                     16,
                     32,
                   ),
@@ -770,7 +773,7 @@ class _PreviewReview extends StatelessWidget {
     return ListView(
       padding: EdgeInsets.fromLTRB(
         16,
-        80 + MediaQuery.paddingOf(context).top,
+        16 + GlassAppBar.heightOf(context) + MediaQuery.paddingOf(context).top,
         16,
         32,
       ),

@@ -62,6 +62,12 @@ class AppLocalizationsJa extends AppLocalizations {
   String get commonExportGif => 'GIFを書き出す';
 
   @override
+  String get studioExportFailed => '書き出しに失敗しました。不完全なファイルが残る場合があります。再試行してください。';
+
+  @override
+  String get studioExportInterrupted => '書き出しが中断されました。もう一度お試しください。';
+
+  @override
   String get commonExportCancelled => '書き出しがキャンセルされました';
 
   @override
@@ -1461,4 +1467,19 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get upscaleEncoderUnavailable => '選択したエンコーダーはこのデバイスで利用できません。';
+
+  @override
+  String get settingsUiSizeTitle => 'UIサイズ';
+
+  @override
+  String get settingsUiSizeDefault => '標準';
+
+  @override
+  String get settingsUiSizeLarge => '大';
+
+  @override
+  String get settingsLoadError => '設定を読み込めませんでした。';
+
+  @override
+  String get settingsUiSizeError => 'サイズを保存できませんでした。';
 }

@@ -13,7 +13,7 @@ class ProcessingOverlay extends StatelessWidget {
   });
   final String label;
   final double? progress;
-  final VoidCallback onCancel;
+  final VoidCallback? onCancel;
 
   @override
   Widget build(BuildContext context) {
@@ -34,7 +34,7 @@ class ProcessingOverlay extends StatelessWidget {
           textAlign: TextAlign.center,
           style: const TextStyle(color: AppColors.textHi, fontSize: 14),
         ),
-        TextButton(
+        if (onCancel != null) TextButton(
           onPressed: onCancel,
           style: TextButton.styleFrom(foregroundColor: AppColors.accentC),
           child: Text(AppLocalizations.of(context)!.commonCancel),

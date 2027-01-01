@@ -5,7 +5,13 @@ import 'dart:typed_data';
 
 import 'package:image/image.dart' as img;
 
+import 'gif/gif_palette.dart';
 import 'gif/gif_lzw.dart';
+
+const _useStablePaletteReference = bool.fromEnvironment(
+  'GIF_STABLE_PALETTE_REFERENCE',
+);
+const _useTemporalLocks = bool.fromEnvironment('GIF_TEMPORAL_LOCKS');
 
 /// Pure-Dart GIF optimizer. No external binary required — works on all
 /// platforms (Android, Windows, Linux).
@@ -65,9 +71,15 @@ class GifOptimizer {
       progressSub = progressPort.listen((msg) => onProgress(msg as double));
     }
     try {
-      final result = await _spawn(bytes, colors.clamp(2, 256),
-          lossy.clamp(0, 200), loopCount, frameDrop, localPalettes,
-          progressPort?.sendPort);
+      final result = await _spawn(
+        bytes,
+        colors.clamp(2, 256),
+        lossy.clamp(0, 200),
+        loopCount,
+        frameDrop,
+        localPalettes,
+        progressPort?.sendPort,
+      );
       await output.writeAsBytes(result);
     } finally {
       await progressSub?.cancel();
@@ -81,17 +93,39 @@ class GifOptimizer {
   // ("object is unsendable") the moment the caller's onProgress closes over
   // anything unsendable (a Future, a Riverpod ref, ...). A dedicated function
   // whose scope never contains `onProgress` sidesteps it.
-  static Future<Uint8List> _spawn(Uint8List bytes, int colors, int lossy,
-      int? loopCount, int frameDrop, bool localPalettes, SendPort? progressPort) {
-    return Isolate.run(() => _process(
-        bytes, colors, lossy, loopCount, frameDrop, localPalettes, progressPort));
+  static Future<Uint8List> _spawn(
+    Uint8List bytes,
+    int colors,
+    int lossy,
+    int? loopCount,
+    int frameDrop,
+    bool localPalettes,
+    SendPort? progressPort,
+  ) {
+    return Isolate.run(
+      () => _process(
+        bytes,
+        colors,
+        lossy,
+        loopCount,
+        frameDrop,
+        localPalettes,
+        progressPort,
+      ),
+    );
   }
 
   // ---- pipeline ------------------------------------------------------------
 
-  static Uint8List _process(Uint8List bytes, int colors, int lossy,
-      int? loopOverride, int frameDrop, bool localPalettes,
-      SendPort? progressPort) {
+  static Uint8List _process(
+    Uint8List bytes,
+    int colors,
+    int lossy,
+    int? loopOverride,
+    int frameDrop,
+    bool localPalettes,
+    SendPort? progressPort,
+  ) {
     // 1. Decode raw frames and composite them ourselves. package:image's
     //    decode() mis-composites sub-rect disposal=1 frames that lack a local
     //    color table — it skips the previous-canvas copy, flooding the frame
@@ -113,6 +147,7 @@ class GifOptimizer {
     final height = gifInfo.height;
     final pixels = width * height;
     final totalFrames = gifInfo.frames.length;
+    final effectiveLoopCount = loopOverride ?? _parseLoopCount(bytes);
 
     // Composite every source frame in order (the disposal chain needs all of
     // them), snapshotting the ones that survive [frameDrop] (1 of every N
@@ -133,23 +168,53 @@ class GifOptimizer {
         savedRgb = Uint8List.fromList(canvasRgb);
         savedCovered = Uint8List.fromList(canvasCovered);
       }
-      for (final px in raw) {
-        if (px.a.toInt() == 0) continue; // transparent → keep canvas
-        final p = (desc.y + px.y) * width + (desc.x + px.x);
-        final o = p * 3;
-        canvasRgb[o] = px.r.toInt();
-        canvasRgb[o + 1] = px.g.toInt();
-        canvasRgb[o + 2] = px.b.toInt();
-        canvasCovered[p] = 1;
+      final sourcePalette = raw.palette;
+      final data = raw.data;
+      if (sourcePalette != null &&
+          data is img.ImageDataUint8 &&
+          data.numChannels == 1 &&
+          raw.toUint8List().length == raw.width * raw.height) {
+        final indices = raw.toUint8List();
+        final rgba = Uint8List(256 * 4);
+        for (var i = 0; i < 256; i++) {
+          final o = i * 4;
+          rgba[o] = sourcePalette.getRed(i).toInt();
+          rgba[o + 1] = sourcePalette.getGreen(i).toInt();
+          rgba[o + 2] = sourcePalette.getBlue(i).toInt();
+          rgba[o + 3] = sourcePalette.getAlpha(i).toInt();
+        }
+        for (var y = 0; y < raw.height; y++) {
+          var p = (desc.y + y) * width + desc.x;
+          var src = y * raw.width;
+          for (var x = 0; x < raw.width; x++, p++, src++) {
+            final c = indices[src] * 4;
+            if (rgba[c + 3] == 0) continue;
+            final o = p * 3;
+            canvasRgb[o] = rgba[c];
+            canvasRgb[o + 1] = rgba[c + 1];
+            canvasRgb[o + 2] = rgba[c + 2];
+            canvasCovered[p] = 1;
+          }
+        }
+      } else {
+        for (final px in raw) {
+          if (px.a.toInt() == 0) continue;
+          final p = (desc.y + px.y) * width + (desc.x + px.x);
+          final o = p * 3;
+          canvasRgb[o] = px.r.toInt();
+          canvasRgb[o + 1] = px.g.toInt();
+          canvasRgb[o + 2] = px.b.toInt();
+          canvasCovered[p] = 1;
+        }
       }
 
-      final drop = frameDrop >= 2 &&
+      final drop =
+          frameDrop >= 2 &&
           durations.isNotEmpty &&
           (f % frameDrop) == frameDrop - 1;
-      final durCs = desc.duration > 0 ? desc.duration.clamp(1, 6000) : 10;
+      final durCs = desc.duration > 0 ? desc.duration : 10;
       if (drop) {
-        durations[durations.length - 1] =
-            (durations.last + durCs).clamp(1, 6000);
+        durations[durations.length - 1] += durCs;
       } else {
         framesRgb.add(Uint8List.fromList(canvasRgb));
         final trans = Uint8List(pixels);
@@ -185,8 +250,15 @@ class GifOptimizer {
     final paletteColors = (colors - 2).clamp(2, 254);
 
     // 2. Train one global palette across all frames.
-    final quantizer = _buildGlobalPalette(framesRgb, width, height, paletteColors);
-    final palette = quantizer.palette;
+    final paletteResult = _buildGlobalPalette(
+      framesRgb,
+      framesTransparent,
+      width,
+      height,
+      paletteColors,
+      stableReference: _useStablePaletteReference,
+    );
+    final palette = paletteResult.palette;
     final realColors = palette.numColors;
     final transparentIndex = realColors; // appended slot
     final totalColors = realColors + 1;
@@ -219,12 +291,18 @@ class GifOptimizer {
           (((767 - rmean) * db * db) >> 8);
     }
 
-    final cache = <int, int>{};
+    final cache = Uint16List(32768);
+    final cacheTag = _useStablePaletteReference ? Uint32List(32768) : null;
+    final cacheIndex = _useStablePaletteReference ? Uint16List(32768) : null;
     int nearest(int r, int g, int b) {
       // 5-bit quantized key → 32768 buckets; near-photographic cache hit rate.
       final key = ((r >> 3) << 10) | ((g >> 3) << 5) | (b >> 3);
-      final cached = cache[key];
-      if (cached != null) return cached;
+      final tag = ((r << 16) | (g << 8) | b) + 1;
+      if (cacheTag == null) {
+        if (cache[key] != 0) return cache[key] - 1;
+      } else if (cacheTag[key] == tag) {
+        return cacheIndex![key] - 1;
+      }
       var best = 0;
       var bestD = 1 << 30;
       for (var i = 0; i < realColors; i++) {
@@ -235,7 +313,12 @@ class GifOptimizer {
           if (d == 0) break;
         }
       }
-      cache[key] = best;
+      if (cacheTag == null) {
+        cache[key] = best + 1;
+      } else {
+        cacheTag[key] = tag;
+        cacheIndex![key] = best + 1;
+      }
       return best;
     }
 
@@ -249,16 +332,40 @@ class GifOptimizer {
       framesIndex[f] = idx;
     }
 
+    final temporalLocks = Uint8List(pixels);
+    if (_useTemporalLocks && frameCount > 1) {
+      final firstRgb = framesRgb.first;
+      final firstCoverage = framesTransparent.first;
+      for (var p = 0, j = 0; p < pixels; p++, j += 3) {
+        if (firstCoverage[p] != 0) continue;
+        var stable = true;
+        for (var f = 1; f < frameCount; f++) {
+          final rgb = framesRgb[f];
+          if (framesTransparent[f][p] != 0 ||
+              rgb[j] != firstRgb[j] ||
+              rgb[j + 1] != firstRgb[j + 1] ||
+              rgb[j + 2] != firstRgb[j + 2]) {
+            stable = false;
+            break;
+          }
+        }
+        if (stable) temporalLocks[p] = 1;
+      }
+    }
+
     // 3a. Intra-frame lossy: horizontal run-extension. Snap each pixel to its
     //     left neighbor's palette index when the true color is within budget →
     //     long flat runs before encoding.
-    final lossyBudget = lossy * lossy;
+    final lossyBudget = _useStablePaletteReference && paletteResult.isExact
+        ? 0
+        : lossy * lossy;
     if (lossy > 0) {
       for (var f = 0; f < frameCount; f++) {
         final idx = framesIndex[f];
         final rgb = framesRgb[f];
         for (var p = 0, j = 0; p < pixels; p++, j += 3) {
           if (p % width == 0) continue; // first pixel of row — no left neighbor
+          if (temporalLocks[p] != 0) continue;
           final prev = idx[p - 1];
           if (prev == idx[p]) continue;
           final dr = rgb[j] - pr[prev];
@@ -278,10 +385,18 @@ class GifOptimizer {
     //     (gifsicle `--lossy` style). Cached on the same 5-bit-quantized key
     //     as [nearest]; the encoder re-verifies each candidate against the
     //     exact pixel color, so the cache is only a pre-filter.
-    final candCache = <int, Uint8List>{};
+    final candCache = lossy > 0 ? List<Uint8List?>.filled(32768, null) : null;
+    final candCacheTag = lossy > 0 && _useStablePaletteReference
+        ? Uint32List(32768)
+        : null;
     Uint8List candidatesFor(int r, int g, int b) {
       final key = ((r >> 3) << 10) | ((g >> 3) << 5) | (b >> 3);
-      final cached = candCache[key];
+      final tag = ((r << 16) | (g << 8) | b) + 1;
+      final cached = candCacheTag == null
+          ? candCache![key]
+          : candCacheTag[key] == tag
+          ? candCache![key]
+          : null;
       if (cached != null) return cached;
       final ids = <int>[];
       final errs = <int>[];
@@ -309,7 +424,8 @@ class GifOptimizer {
       final result = ids.isEmpty
           ? Uint8List.fromList([nearest(r, g, b)])
           : Uint8List.fromList(ids);
-      candCache[key] = result;
+      candCache![key] = result;
+      if (candCacheTag != null) candCacheTag[key] = tag;
       return result;
     }
 
@@ -333,6 +449,16 @@ class GifOptimizer {
           }
         } else {
           everDrawn[p] = 1;
+        }
+      }
+    }
+    if (!needsErase && effectiveLoopCount != null && frameCount > 1) {
+      final firstTrans = framesTransparent.first;
+      final lastTrans = framesTransparent.last;
+      for (var p = 0; p < pixels; p++) {
+        if (firstTrans[p] == 1 && lastTrans[p] == 0) {
+          needsErase = true;
+          break;
         }
       }
     }
@@ -383,7 +509,8 @@ class GifOptimizer {
         var drewAny = false;
         for (var p = 0, j = 0; p < pixels; p++, j += 3) {
           if (curTrans[p] == 1) {
-            out[p] = transparentIndex; // originally transparent → reveal previous
+            out[p] =
+                transparentIndex; // originally transparent → reveal previous
             continue;
           }
           final desired = cur[p];
@@ -410,8 +537,7 @@ class GifOptimizer {
 
       if (!keep) {
         // No-change frame: fold its duration into the previous frame.
-        outDurations[outDurations.length - 1] =
-            (outDurations.last + durations[f]).clamp(1, 6000);
+        outDurations[outDurations.length - 1] += durations[f];
         continue;
       }
 
@@ -433,6 +559,9 @@ class GifOptimizer {
         // guess. Both stay within the lossy budget of the true colors.
         final regionRgb = _cropRgb(curRgb, width, box);
         final chosen = Uint8List(regionIdx.length);
+        final lockRegion = _useTemporalLocks
+            ? _crop(temporalLocks, width, box)
+            : null;
         final lossyEncoded = GifLzw.encodeLossy(
           regionIdx,
           regionRgb,
@@ -444,6 +573,7 @@ class GifOptimizer {
           paletteB: pb,
           budget: lossyBudget,
           chosen: chosen,
+          lockMask: lockRegion,
         );
         if (lossyEncoded.length < encoded.length) {
           encoded = lossyEncoded;
@@ -505,8 +635,9 @@ class GifOptimizer {
             }
             encoded = lctEncoded;
             lct = table;
-            frameTransparent =
-                used[transparentIndex] == 1 ? remap[transparentIndex] : null;
+            frameTransparent = used[transparentIndex] == 1
+                ? remap[transparentIndex]
+                : null;
           }
         }
       }
@@ -519,7 +650,6 @@ class GifOptimizer {
     }
 
     // 5. Assemble GIF bytes.
-    final loopCount = loopOverride ?? _parseLoopCount(bytes);
     return _writeGif(
       width: width,
       height: height,
@@ -529,22 +659,30 @@ class GifOptimizer {
       boxes: boxes,
       imageData: imageData,
       durations: outDurations,
-      loopCount: loopCount,
+      loopCount: effectiveLoopCount,
       localTables: localTables,
       frameTransparents: frameTransparents,
     );
   }
 
-  static img.Quantizer _buildGlobalPalette(
+  static GifPaletteResult _buildGlobalPalette(
     List<Uint8List> framesRgb,
+    List<Uint8List> framesTransparent,
     int width,
     int height,
-    int colors,
-  ) {
+    int colors, {
+    required bool stableReference,
+  }) {
+    if (stableReference) {
+      return GifPalette.build(
+        framesRgb: framesRgb,
+        framesTransparent: framesTransparent,
+        width: width,
+        height: height,
+        maxColors: colors,
+      );
+    }
     final n = framesRgb.length;
-    // Subsample: every 4th frame, every 2nd pixel in both dimensions.
-    // Global palettes are statistically stable under subsampling; this cuts
-    // training memory/time ~8× with no perceptible quality loss.
     final frameStride = n > 4 ? 4 : 1;
     const pixelStride = 2;
     final sampledW = (width + pixelStride - 1) ~/ pixelStride;
@@ -553,9 +691,11 @@ class GifOptimizer {
     for (var f = 0; f < n; f += frameStride) {
       sampledFrameCount++;
     }
-
     final stacked = img.Image(
-        width: sampledW, height: sampledH * sampledFrameCount, numChannels: 3);
+      width: sampledW,
+      height: sampledH * sampledFrameCount,
+      numChannels: 3,
+    );
     final dst = stacked.toUint8List();
     var o = 0;
     for (var f = 0; f < n; f += frameStride) {
@@ -569,10 +709,11 @@ class GifOptimizer {
         }
       }
     }
-    // Octree preserves distinct colors (it counts real colors and folds the
-    // least-frequent), which keeps accent colors on flat backgrounds — closer
-    // to gifsicle than a neural net that under-trains rare colors.
-    return img.OctreeQuantizer(stacked, numberOfColors: colors);
+    final palette = img.OctreeQuantizer(
+      stacked,
+      numberOfColors: colors,
+    ).palette;
+    return GifPaletteResult(palette, isExact: false);
   }
 
   // ---- GIF byte assembly ---------------------------------------------------
@@ -586,7 +727,7 @@ class GifOptimizer {
     required List<_Box> boxes,
     required List<Uint8List> imageData,
     required List<int> durations,
-    required int loopCount,
+    required int? loopCount,
     required List<Uint8List?> localTables,
     required List<int?> frameTransparents,
   }) {
@@ -626,8 +767,7 @@ class GifOptimizer {
       }
     }
 
-    final animated = imageData.length > 1;
-    if (animated) {
+    if (loopCount != null) {
       // NETSCAPE2.0 looping extension.
       out
         ..addByte(0x21)
@@ -643,38 +783,36 @@ class GifOptimizer {
     for (var f = 0; f < imageData.length; f++) {
       final box = boxes[f];
       final lct = localTables[f];
-      final ti = frameTransparents[f]; // null = frame has no transparent pixel
-
-      // Graphic Control Extension. Disposal 1 (leave in place: transparent
-      // pixels reveal the previous frame) or 2 (restore to background:
-      // standalone frames that can erase).
-      out
-        ..addByte(0x21)
-        ..addByte(0xF9)
-        ..addByte(4)
-        ..addByte((disposal << 2) | (ti != null ? 0x01 : 0x00));
-      u16(durations[f]);
-      out
-        ..addByte((ti ?? 0) & 0xff)
-        ..addByte(0);
-
-      // Image Descriptor.
-      out.addByte(0x2C);
-      u16(box.left);
-      u16(box.top);
-      u16(box.width);
-      u16(box.height);
-      if (lct == null) {
-        out.addByte(0); // no local color table, no interlace
-      } else {
-        // LCT present; its length is 3·2^(field+1) bytes by construction.
-        final field = (lct.length ~/ 3).bitLength - 2;
-        out.addByte(0x80 | field);
-        out.add(lct);
+      final ti = frameTransparents[f];
+      var remaining = durations[f];
+      while (remaining > 0) {
+        final delay = remaining > 65535 ? 65535 : remaining;
+        // A long hold repeats the same image record so its visible canvas and
+        // final disposal remain equivalent while each GCE fits its 16-bit field.
+        out
+          ..addByte(0x21)
+          ..addByte(0xF9)
+          ..addByte(4)
+          ..addByte((disposal << 2) | (ti != null ? 0x01 : 0x00));
+        u16(delay);
+        out
+          ..addByte((ti ?? 0) & 0xff)
+          ..addByte(0)
+          ..addByte(0x2C);
+        u16(box.left);
+        u16(box.top);
+        u16(box.width);
+        u16(box.height);
+        if (lct == null) {
+          out.addByte(0);
+        } else {
+          final field = (lct.length ~/ 3).bitLength - 2;
+          out.addByte(0x80 | field);
+          out.add(lct);
+        }
+        out.add(imageData[f]);
+        remaining -= delay;
       }
-
-      // Pre-encoded LZW image data (cropped to the bounding box).
-      out.add(imageData[f]);
     }
 
     out.addByte(0x3B); // trailer
@@ -682,7 +820,11 @@ class GifOptimizer {
   }
 
   static _Box _boundingBox(
-      Uint8List idx, int width, int height, int transparentIndex) {
+    Uint8List idx,
+    int width,
+    int height,
+    int transparentIndex,
+  ) {
     var minX = width, minY = height, maxX = -1, maxY = -1;
     for (var y = 0, p = 0; y < height; y++) {
       for (var x = 0; x < width; x++, p++) {
@@ -706,8 +848,11 @@ class GifOptimizer {
     var o = 0;
     for (var y = 0; y < box.height; y++) {
       final rowStart = (box.top + y) * srcWidth + box.left;
-      region.setRange(o, o + box.width,
-          Uint8List.sublistView(idx, rowStart, rowStart + box.width));
+      region.setRange(
+        o,
+        o + box.width,
+        Uint8List.sublistView(idx, rowStart, rowStart + box.width),
+      );
       o += box.width;
     }
     return region;
@@ -720,8 +865,11 @@ class GifOptimizer {
     var o = 0;
     for (var y = 0; y < box.height; y++) {
       final rowStart = ((box.top + y) * srcWidth + box.left) * 3;
-      region.setRange(o, o + rowBytes,
-          Uint8List.sublistView(rgb, rowStart, rowStart + rowBytes));
+      region.setRange(
+        o,
+        o + rowBytes,
+        Uint8List.sublistView(rgb, rowStart, rowStart + rowBytes),
+      );
       o += rowBytes;
     }
     return region;
@@ -729,23 +877,69 @@ class GifOptimizer {
 
   // ---- helpers -------------------------------------------------------------
 
-  /// Reads the NETSCAPE2.0 loop count (0 = forever). GifInfo does not expose
-  /// it, so scan for the extension: 21 FF 0B "NETSCAPE2.0" 03 01 lo hi.
-  static int _parseLoopCount(Uint8List bytes) {
-    const tag = 'NETSCAPE2.0';
-    outer:
-    for (var i = 0; i + 17 < bytes.length; i++) {
-      if (bytes[i] != 0x21 || bytes[i + 1] != 0xFF || bytes[i + 2] != 0x0B) {
+  /// Reads a loop extension from top-level GIF blocks, not image payload bytes.
+  static int? _parseLoopCount(Uint8List bytes) {
+    if (bytes.length < 13 ||
+        (bytes[0] != 0x47 || bytes[1] != 0x49 || bytes[2] != 0x46)) {
+      return null;
+    }
+    var pos = 13;
+    final screenPacked = bytes[10];
+    if ((screenPacked & 0x80) != 0) {
+      pos += 3 * (1 << ((screenPacked & 7) + 1));
+    }
+    while (pos < bytes.length) {
+      final marker = bytes[pos++];
+      if (marker == 0x3B) return null;
+      if (marker == 0x21) {
+        if (pos >= bytes.length) return null;
+        final label = bytes[pos++];
+        if (label != 0xFF) {
+          pos = _skipSubBlocks(bytes, pos);
+          continue;
+        }
+        if (pos >= bytes.length) return null;
+        final appLength = bytes[pos++];
+        if (pos + appLength > bytes.length) return null;
+        final appId = String.fromCharCodes(bytes, pos, pos + appLength);
+        pos += appLength;
+        final payload = BytesBuilder(copy: false);
+        while (pos < bytes.length) {
+          final length = bytes[pos++];
+          if (length == 0) break;
+          if (pos + length > bytes.length) return null;
+          payload.add(Uint8List.sublistView(bytes, pos, pos + length));
+          pos += length;
+        }
+        final data = payload.takeBytes();
+        if ((appId == 'NETSCAPE2.0' || appId == 'ANIMEXTS1.0') &&
+            data.length >= 3 &&
+            data[0] == 1) {
+          return data[1] | (data[2] << 8);
+        }
         continue;
       }
-      for (var j = 0; j < tag.length; j++) {
-        if (bytes[i + 3 + j] != tag.codeUnitAt(j)) continue outer;
+      if (marker != 0x2C || pos + 9 > bytes.length) return null;
+      final descriptor = bytes[pos + 8];
+      pos += 9;
+      if ((descriptor & 0x80) != 0) {
+        pos += 3 * (1 << ((descriptor & 7) + 1));
       }
-      if (bytes[i + 14] == 0x03 && bytes[i + 15] == 0x01) {
-        return bytes[i + 16] | (bytes[i + 17] << 8);
-      }
+      if (pos >= bytes.length) return null;
+      pos++; // LZW minimum code size.
+      pos = _skipSubBlocks(bytes, pos);
     }
-    return 0;
+    return null;
+  }
+
+  static int _skipSubBlocks(Uint8List bytes, int pos) {
+    while (pos < bytes.length) {
+      final length = bytes[pos++];
+      if (length == 0) return pos;
+      if (pos + length > bytes.length) return bytes.length;
+      pos += length;
+    }
+    return bytes.length;
   }
 
   static bool _listEquals(Uint8List a, Uint8List b) {

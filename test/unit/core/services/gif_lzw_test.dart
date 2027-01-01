@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:crypto/crypto.dart';
 import 'package:gifolomora/core/services/gif/gif_lzw.dart';
 
 /// Reference GIF-LZW decoder (standard browser/giflib convention) used to
@@ -41,7 +42,11 @@ List<int> _decode(Uint8List bytes) {
     final code = read(codeSize);
     if (code == null) break;
     if (code == clear) {
-      table = [for (var i = 0; i < clear; i++) [i], [], []];
+      table = [
+        for (var i = 0; i < clear; i++) [i],
+        [],
+        [],
+      ];
       codeSize = mcs + 1;
       prev = null;
       continue;
@@ -70,6 +75,48 @@ List<int> _decode(Uint8List bytes) {
 
 void main() {
   group('GifLzw', () {
+    test(
+      'matches baseline through collisions and repeated dictionary clears',
+      () {
+        final input = Uint8List(50000);
+        var state = 987654321;
+        for (var i = 0; i < input.length; i++) {
+          state = (state * 1103515245 + 12345) & 0x7fffffff;
+          input[i] = (state >> 7) & 255;
+        }
+        final palette = Uint8List.fromList(List.generate(256, (i) => i));
+        final rgb = Uint8List(input.length * 3);
+        for (var i = 0; i < input.length; i++) {
+          rgb[i * 3] = rgb[i * 3 + 1] = rgb[i * 3 + 2] = input[i];
+        }
+        final chosen = Uint8List(input.length);
+        expect(
+          sha256.convert(GifLzw.encode(input, 8)).toString(),
+          'ca27643e7a2ce78e63f9451c7da3b8291ebd427e89708968ba83611ab369d2ad',
+        );
+        final lossy = GifLzw.encodeLossy(
+          input,
+          rgb,
+          8,
+          transparentIndex: 255,
+          candidatesFor: (r, g, b) => Uint8List.fromList([r, (r + 1) & 255]),
+          paletteR: palette,
+          paletteG: palette,
+          paletteB: palette,
+          budget: 3,
+          chosen: chosen,
+        );
+        expect(
+          sha256.convert(lossy).toString(),
+          '41f49ce6840c4aa41b088877707758beb44767cd7a9a9980ac4c281615f987be',
+        );
+        expect(
+          sha256.convert(chosen).toString(),
+          'b3270f85af3d51b138884c6703b3d74620b72c8603acd00e9a24ff756a92a043',
+        );
+      },
+    );
+
     test('emits clear code first', () {
       final b = GifLzw.encode(Uint8List.fromList([0, 0, 0, 0]), 2);
       // ignore: avoid_print
@@ -113,8 +160,11 @@ void main() {
         input[i] = (s >> 7) & 0xff;
       }
       final encoded = GifLzw.encode(input, 8);
-      expect(encoded.length, greaterThan(255 * 3),
-          reason: 'must span multiple sub-blocks to be a valid regression test');
+      expect(
+        encoded.length,
+        greaterThan(255 * 3),
+        reason: 'must span multiple sub-blocks to be a valid regression test',
+      );
       expect(_decode(encoded), input);
     });
   });
@@ -141,7 +191,8 @@ void main() {
       final ids = <int>[];
       final errs = <int>[];
       for (var i = 0; i < pal.length; i++) {
-        final d = (r - pal[i]) * (r - pal[i]) +
+        final d =
+            (r - pal[i]) * (r - pal[i]) +
             (g - pal[i]) * (g - pal[i]) +
             (b - pal[i]) * (b - pal[i]);
         if (d <= budget) {
@@ -191,17 +242,53 @@ void main() {
         budget: budget,
         chosen: chosen,
       );
-      expect(_decode(encoded), chosen,
-          reason: 'decoder must reproduce exactly what chosen[] claims');
+      expect(
+        _decode(encoded),
+        chosen,
+        reason: 'decoder must reproduce exactly what chosen[] claims',
+      );
       for (var i = 0; i < n; i++) {
         if (indices[i] == transparent) {
-          expect(chosen[i], transparent,
-              reason: 'transparency must never be altered (pixel $i)');
+          expect(
+            chosen[i],
+            transparent,
+            reason: 'transparency must never be altered (pixel $i)',
+          );
         } else {
           final v = rgb[i * 3];
           final d = 3 * (v - pal[chosen[i]]) * (v - pal[chosen[i]]);
-          expect(d, lessThanOrEqualTo(budget),
-              reason: 'pixel $i substituted outside the error budget');
+          expect(
+            d,
+            lessThanOrEqualTo(budget),
+            reason: 'pixel $i substituted outside the error budget',
+          );
+        }
+      }
+    });
+
+    test('lock mask forces exact dictionary choices across phrase resets', () {
+      const budget = 1600;
+      final chosen = Uint8List(n);
+      final locks = Uint8List.fromList(
+        List.generate(n, (i) => i % 3 == 0 ? 1 : 0),
+      );
+      final encoded = GifLzw.encodeLossy(
+        indices,
+        rgb,
+        4,
+        transparentIndex: transparent,
+        candidatesFor: (r, g, b) => candidates(budget, r, g, b),
+        paletteR: pal,
+        paletteG: pal,
+        paletteB: pal,
+        budget: budget,
+        chosen: chosen,
+        lockMask: locks,
+      );
+      expect(_decode(encoded), chosen);
+      for (var i = 0; i < n; i++) {
+        if (locks[i] != 0) {
+          expect(chosen[i], indices[i], reason: 'locked pixel $i');
         }
       }
     });

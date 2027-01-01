@@ -7,26 +7,34 @@ class RecentExport {
     required this.toolName,
     required this.toolRoute,
     required this.timestamp,
+    this.displayName,
+    this.isDocument = false,
   });
 
   final String path;
   final String toolName;
   final String toolRoute;
   final DateTime timestamp;
+  final String? displayName;
+  final bool isDocument;
 
   Map<String, dynamic> toJson() => {
-        'path': path,
-        'toolName': toolName,
-        'toolRoute': toolRoute,
-        'ts': timestamp.millisecondsSinceEpoch,
-      };
+    'path': path,
+    'displayName': displayName,
+    'isDocument': isDocument,
+    'toolName': toolName,
+    'toolRoute': toolRoute,
+    'ts': timestamp.millisecondsSinceEpoch,
+  };
 
   factory RecentExport.fromJson(Map<String, dynamic> j) => RecentExport(
-        path: j['path'] as String,
-        toolName: j['toolName'] as String,
-        toolRoute: j['toolRoute'] as String,
-        timestamp: DateTime.fromMillisecondsSinceEpoch(j['ts'] as int),
-      );
+    path: j['path'] as String,
+    displayName: j['displayName'] as String?,
+    isDocument: j['isDocument'] as bool? ?? false,
+    toolName: j['toolName'] as String,
+    toolRoute: j['toolRoute'] as String,
+    timestamp: DateTime.fromMillisecondsSinceEpoch(j['ts'] as int),
+  );
 }
 
 class RecentsService {
@@ -37,16 +45,16 @@ class RecentsService {
     final p = await SharedPreferences.getInstance();
     final raw = p.getStringList(_key) ?? [];
     return raw
-        .map((s) =>
-            RecentExport.fromJson(jsonDecode(s) as Map<String, dynamic>))
+        .map(
+          (s) => RecentExport.fromJson(jsonDecode(s) as Map<String, dynamic>),
+        )
         .toList();
   }
 
   Future<void> add(RecentExport item) async {
     final p = await SharedPreferences.getInstance();
     final raw = p.getStringList(_key) ?? [];
-    final updated =
-        [jsonEncode(item.toJson()), ...raw].take(_max).toList();
+    final updated = [jsonEncode(item.toJson()), ...raw].take(_max).toList();
     await p.setStringList(_key, updated);
   }
 

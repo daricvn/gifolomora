@@ -12,7 +12,11 @@ import '../controller/video_studio_controller.dart';
 /// WebM, then the caller runs the chosen pipeline. Pops with the chosen
 /// [ExportVideoFormat], or null if the user backs out.
 class ExportFormatScreen extends StatefulWidget {
-  const ExportFormatScreen({super.key, required this.initial, this.originalExt});
+  const ExportFormatScreen({
+    super.key,
+    required this.initial,
+    this.originalExt,
+  });
 
   final ExportVideoFormat initial;
 
@@ -31,22 +35,26 @@ class _ExportFormatScreenState extends State<ExportFormatScreen> {
   late ExportVideoFormat _selected = widget.originalExt != null
       ? ExportVideoFormat.original
       : (widget.initial == ExportVideoFormat.original
-          ? ExportVideoFormat.mp4
-          : widget.initial);
+            ? ExportVideoFormat.mp4
+            : widget.initial);
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     return GradientScaffold(
       appBar: GlassAppBar(
+        height: GlassAppBar.heightOf(context),
         title: l10n.studioExportFormatTitle,
         leading: Padding(
           padding: const EdgeInsets.only(left: 16),
           child: Align(
             alignment: Alignment.centerLeft,
             child: IconButton(
-              icon: const Icon(Icons.arrow_back_ios_new_rounded,
-                  color: AppColors.textHi, size: 20),
+              icon: const Icon(
+                Icons.arrow_back_ios_new_rounded,
+                color: AppColors.textHi,
+                size: 20,
+              ),
               onPressed: () => Navigator.of(context).pop(),
             ),
           ),
@@ -55,7 +63,9 @@ class _ExportFormatScreenState extends State<ExportFormatScreen> {
       body: ListView(
         padding: EdgeInsets.fromLTRB(
           16,
-          16 + MediaQuery.of(context).padding.top + 64,
+          16 +
+              MediaQuery.of(context).padding.top +
+              GlassAppBar.heightOf(context),
           16,
           32,
         ),
@@ -63,7 +73,8 @@ class _ExportFormatScreenState extends State<ExportFormatScreen> {
           if (widget.originalExt != null) ...[
             _FormatCard(
               title: l10n.studioFormatOriginalTitle(
-                  widget.originalExt!.toUpperCase()),
+                widget.originalExt!.toUpperCase(),
+              ),
               subtitle: l10n.studioFormatOriginalSubtitle,
               icon: Icons.file_copy_rounded,
               selected: _selected == ExportVideoFormat.original,
@@ -107,9 +118,10 @@ class _ExportFormatScreenState extends State<ExportFormatScreen> {
                   child: Text(
                     l10n.studioExportButton,
                     style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 15,
-                        fontWeight: FontWeight.w700),
+                      color: Colors.white,
+                      fontSize: 15,
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
                 ),
               ),
@@ -154,25 +166,32 @@ class _FormatCard extends StatelessWidget {
                     : AppColors.glassTint,
                 borderRadius: BorderRadius.circular(12),
               ),
-              child: Icon(icon,
-                  color: selected ? AppColors.accentB : AppColors.textLo,
-                  size: 22),
+              child: Icon(
+                icon,
+                color: selected ? AppColors.accentB : AppColors.textLo,
+                size: 22,
+              ),
             ),
             const SizedBox(width: 14),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(title,
-                      style: TextStyle(
-                          color: selected
-                              ? AppColors.accentB
-                              : AppColors.textHi,
-                          fontSize: 16,
-                          fontWeight: FontWeight.w700)),
-                  Text(subtitle,
-                      style: const TextStyle(
-                          color: AppColors.textLo, fontSize: 12)),
+                  Text(
+                    title,
+                    style: TextStyle(
+                      color: selected ? AppColors.accentB : AppColors.textHi,
+                      fontSize: 16,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  Text(
+                    subtitle,
+                    style: const TextStyle(
+                      color: AppColors.textLo,
+                      fontSize: 12,
+                    ),
+                  ),
                 ],
               ),
             ),

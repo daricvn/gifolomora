@@ -12,6 +12,7 @@ class GlassAppBar extends StatelessWidget implements PreferredSizeWidget {
     this.leading,
     this.centerTitle = false,
     this.windowControlsEnabled = true,
+    this.height = 64,
   });
 
   final String title;
@@ -19,9 +20,16 @@ class GlassAppBar extends StatelessWidget implements PreferredSizeWidget {
   final Widget? leading;
   final bool centerTitle;
   final bool windowControlsEnabled;
+  final double height;
+
+  static double heightOf(BuildContext context) =>
+      (MediaQuery.textScalerOf(context).scale(20) * 1.25 + 32).clamp(
+        64.0,
+        double.infinity,
+      );
 
   @override
-  Size get preferredSize => const Size.fromHeight(64);
+  Size get preferredSize => Size.fromHeight(height);
 
   @override
   Widget build(BuildContext context) {
@@ -89,13 +97,18 @@ class _TitleWidget extends StatelessWidget {
   Widget build(BuildContext context) {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16),
-      child: Text(
-        title,
-        style: const TextStyle(
-          color: AppColors.textHi,
-          fontSize: 20,
-          fontWeight: FontWeight.w700,
-          letterSpacing: -0.3,
+      child: Tooltip(
+        message: title,
+        child: Text(
+          title,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: const TextStyle(
+            color: AppColors.textHi,
+            fontSize: 20,
+            fontWeight: FontWeight.w700,
+            letterSpacing: -0.3,
+          ),
         ),
       ),
     );
@@ -190,8 +203,8 @@ class _WinBtnState extends State<_WinBtn> {
           height: 46,
           color: _hovered
               ? (widget.closeStyle
-                  ? const Color(0xFFE81123)
-                  : Colors.white.withValues(alpha: 0.10))
+                    ? const Color(0xFFE81123)
+                    : Colors.white.withValues(alpha: 0.10))
               : Colors.transparent,
           child: Icon(
             widget.icon,

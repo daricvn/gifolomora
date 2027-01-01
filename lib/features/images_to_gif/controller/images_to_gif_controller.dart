@@ -278,6 +278,8 @@ class ImagesToGifController extends AsyncNotifier<ImagesToGifState> {
       await _ffmpeg.cleanCurrentJob();
       await ref.read(recentsProvider.notifier).add(RecentExport(
             path: saved.path,
+            displayName: saved.displayName,
+            isDocument: saved.isDocument,
             toolName: 'Images → GIF',
             toolRoute: '/images-to-gif',
             timestamp: DateTime.now(),

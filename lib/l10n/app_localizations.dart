@@ -208,6 +208,18 @@ abstract class AppLocalizations {
   /// **'Export GIF'**
   String get commonExportGif;
 
+  /// No description provided for @studioExportFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Export failed. A partial file may remain; retry export.'**
+  String get studioExportFailed;
+
+  /// No description provided for @studioExportInterrupted.
+  ///
+  /// In en, this message translates to:
+  /// **'Export interrupted. Please try again.'**
+  String get studioExportInterrupted;
+
   /// No description provided for @commonExportCancelled.
   ///
   /// In en, this message translates to:
@@ -2793,6 +2805,36 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'The selected encoder is unavailable on this device.'**
   String get upscaleEncoderUnavailable;
+
+  /// No description provided for @settingsUiSizeTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'UI size'**
+  String get settingsUiSizeTitle;
+
+  /// No description provided for @settingsUiSizeDefault.
+  ///
+  /// In en, this message translates to:
+  /// **'Default'**
+  String get settingsUiSizeDefault;
+
+  /// No description provided for @settingsUiSizeLarge.
+  ///
+  /// In en, this message translates to:
+  /// **'Large'**
+  String get settingsUiSizeLarge;
+
+  /// No description provided for @settingsLoadError.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not load settings.'**
+  String get settingsLoadError;
+
+  /// No description provided for @settingsUiSizeError.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not save UI size.'**
+  String get settingsUiSizeError;
 }
 
 class _AppLocalizationsDelegate

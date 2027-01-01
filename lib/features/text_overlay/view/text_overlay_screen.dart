@@ -27,7 +27,8 @@ class TextOverlayScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final state = ref.watch(textOverlayControllerProvider).valueOrNull ??
+    final state =
+        ref.watch(textOverlayControllerProvider).valueOrNull ??
         const TextOverlayState();
     final ctrl = ref.read(textOverlayControllerProvider.notifier);
     final l10n = AppLocalizations.of(context)!;
@@ -38,9 +39,9 @@ class TextOverlayScreen extends ConsumerWidget {
         onExport: () async {
           final ok = await ctrl.exportGif();
           if (!ok && context.mounted) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(content: Text(l10n.commonExportCancelled)),
-            );
+            ScaffoldMessenger.of(
+              context,
+            ).showSnackBar(SnackBar(content: Text(l10n.commonExportCancelled)));
           }
         },
       );
@@ -48,25 +49,32 @@ class TextOverlayScreen extends ConsumerWidget {
 
     return GradientScaffold(
       appBar: GlassAppBar(
+        height: GlassAppBar.heightOf(context),
         title: l10n.textOverlayAppBarTitle,
         leading: Padding(
           padding: const EdgeInsets.only(left: 16),
           child: Align(
             alignment: Alignment.centerLeft,
             child: IconButton(
-              icon: const Icon(Icons.arrow_back_ios_new_rounded,
-                  color: AppColors.textHi, size: 20),
+              icon: const Icon(
+                Icons.arrow_back_ios_new_rounded,
+                color: AppColors.textHi,
+                size: 20,
+              ),
               onPressed: () => Navigator.of(context).maybePop(),
             ),
           ),
         ),
       ),
-      bottomNavigationBar:
-          state.outputGif != null ? _ExportBar(onExport: doExport) : null,
+      bottomNavigationBar: state.outputGif != null
+          ? _ExportBar(onExport: doExport)
+          : null,
       body: ListView(
         padding: EdgeInsets.fromLTRB(
           16,
-          16 + MediaQuery.of(context).padding.top + 64,
+          16 +
+              MediaQuery.of(context).padding.top +
+              GlassAppBar.heightOf(context),
           16,
           100,
         ),
@@ -82,12 +90,19 @@ class TextOverlayScreen extends ConsumerWidget {
             GlassContainer(
               borderRadius: 20,
               padding: const EdgeInsets.symmetric(vertical: 32),
-              child: Column(children: [
-                const CircularProgressIndicator(color: AppColors.accentB),
-                const SizedBox(height: 12),
-                Text(l10n.commonReadingFile,
-                    style: const TextStyle(color: AppColors.textLo, fontSize: 13)),
-              ]),
+              child: Column(
+                children: [
+                  const CircularProgressIndicator(color: AppColors.accentB),
+                  const SizedBox(height: 12),
+                  Text(
+                    l10n.commonReadingFile,
+                    style: const TextStyle(
+                      color: AppColors.textLo,
+                      fontSize: 13,
+                    ),
+                  ),
+                ],
+              ),
             )
           else if (!state.hasInput)
             FileDropZone(
@@ -107,12 +122,15 @@ class TextOverlayScreen extends ConsumerWidget {
             ),
 
           // ── Step 2: Editor ─────────────────────────────────────────────
-          if (state.hasInput && !state.isProbing && state.mediaInfo != null) ...[
+          if (state.hasInput &&
+              !state.isProbing &&
+              state.mediaInfo != null) ...[
             const SizedBox(height: 24),
             _SectionHeader(
-                number: 2,
-                title: l10n.textOverlayStepEditText,
-                subtitle: l10n.textOverlayStepEditTextSubtitle),
+              number: 2,
+              title: l10n.textOverlayStepEditText,
+              subtitle: l10n.textOverlayStepEditTextSubtitle,
+            ),
             const SizedBox(height: 12),
             _PreviewEditor(state: state, ctrl: ctrl),
             const SizedBox(height: 12),
@@ -144,7 +162,9 @@ class TextOverlayScreen extends ConsumerWidget {
             const SizedBox(height: 12),
             if (state.isProcessing)
               _ProgressCard(
-                  progress: state.progress?.fraction, onCancel: ctrl.cancel)
+                progress: state.progress?.fraction,
+                onCancel: ctrl.cancel,
+              )
             else if (state.outputGif != null)
               Column(
                 children: [
@@ -197,8 +217,10 @@ class _PreviewEditor extends ConsumerWidget {
             return SizedBox(
               height: 120,
               child: Center(
-                child: Text(AppLocalizations.of(context)!.textOverlayCannotReadDims,
-                    style: const TextStyle(color: AppColors.textLo, fontSize: 13)),
+                child: Text(
+                  AppLocalizations.of(context)!.textOverlayCannotReadDims,
+                  style: const TextStyle(color: AppColors.textLo, fontSize: 13),
+                ),
               ),
             );
           }
@@ -240,7 +262,8 @@ class _PreviewEditor extends ConsumerWidget {
                         mh: mh,
                         ctrl: ctrl,
                         ref: ref,
-                        fontFamily: FontRegistry.familyFor(item.font, item.style) ??
+                        fontFamily:
+                            FontRegistry.familyFor(item.font, item.style) ??
                             state.fontFamilies[item.style],
                       ),
                   ],
@@ -287,12 +310,14 @@ class _DraggableText extends StatelessWidget {
     // When the real font file is loaded its weight/style are baked in (same file
     // ffmpeg uses) — don't also synthesize bold/italic or it doubles up.
     final hasFam = fontFamily != null;
-    final fw = !hasFam &&
+    final fw =
+        !hasFam &&
             (item.style == TextStyleKind.bold ||
                 item.style == TextStyleKind.boldItalic)
         ? FontWeight.w700
         : FontWeight.w400;
-    final fst = !hasFam &&
+    final fst =
+        !hasFam &&
             (item.style == TextStyleKind.italic ||
                 item.style == TextStyleKind.boldItalic)
         ? FontStyle.italic
@@ -381,7 +406,11 @@ class _FontWarningCard extends StatelessWidget {
       opacity: 0.08,
       child: Row(
         children: [
-          const Icon(Icons.warning_amber_rounded, color: Colors.orange, size: 20),
+          const Icon(
+            Icons.warning_amber_rounded,
+            color: Colors.orange,
+            size: 20,
+          ),
           const SizedBox(width: 10),
           Expanded(
             child: Text(
@@ -396,7 +425,11 @@ class _FontWarningCard extends StatelessWidget {
 }
 
 class _SectionHeader extends StatelessWidget {
-  const _SectionHeader({required this.number, required this.title, this.subtitle});
+  const _SectionHeader({
+    required this.number,
+    required this.title,
+    this.subtitle,
+  });
   final int number;
   final String title;
   final String? subtitle;
@@ -414,11 +447,14 @@ class _SectionHeader extends StatelessWidget {
             shape: BoxShape.circle,
           ),
           child: Center(
-            child: Text('$number',
-                style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 13,
-                    fontWeight: FontWeight.w800)),
+            child: Text(
+              '$number',
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 13,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
           ),
         ),
         const SizedBox(width: 10),
@@ -426,15 +462,19 @@ class _SectionHeader extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(title,
-                  style: const TextStyle(
-                      color: AppColors.textHi,
-                      fontSize: 16,
-                      fontWeight: FontWeight.w700)),
+              Text(
+                title,
+                style: const TextStyle(
+                  color: AppColors.textHi,
+                  fontSize: 16,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
               if (subtitle != null)
-                Text(subtitle!,
-                    style: const TextStyle(
-                        color: AppColors.textLo, fontSize: 12)),
+                Text(
+                  subtitle!,
+                  style: const TextStyle(color: AppColors.textLo, fontSize: 12),
+                ),
             ],
           ),
         ),
@@ -461,30 +501,39 @@ class _FileInfoCard extends StatelessWidget {
       borderRadius: 20,
       child: Row(
         children: [
-          const Icon(Icons.gif_box_rounded,
-              color: AppColors.accentB, size: 36),
+          const Icon(Icons.gif_box_rounded, color: AppColors.accentB, size: 36),
           const SizedBox(width: 12),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(name,
-                    style: const TextStyle(
-                        color: AppColors.textHi,
-                        fontSize: 14,
-                        fontWeight: FontWeight.w600),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis),
+                Text(
+                  name,
+                  style: const TextStyle(
+                    color: AppColors.textHi,
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
                 if (width > 0)
-                  Text('$width×$height px',
-                      style: const TextStyle(
-                          color: AppColors.textLo, fontSize: 12)),
+                  Text(
+                    '$width×$height px',
+                    style: const TextStyle(
+                      color: AppColors.textLo,
+                      fontSize: 12,
+                    ),
+                  ),
               ],
             ),
           ),
           IconButton(
-            icon: const Icon(Icons.close_rounded,
-                color: AppColors.textLo, size: 20),
+            icon: const Icon(
+              Icons.close_rounded,
+              color: AppColors.textLo,
+              size: 20,
+            ),
             onPressed: onClear,
           ),
         ],
@@ -526,8 +575,10 @@ class _ProgressCard extends StatelessWidget {
               ),
               TextButton(
                 onPressed: onCancel,
-                child: Text(l10n.commonCancel,
-                    style: const TextStyle(color: AppColors.accentC)),
+                child: Text(
+                  l10n.commonCancel,
+                  style: const TextStyle(color: AppColors.accentC),
+                ),
               ),
             ],
           ),
@@ -550,17 +601,20 @@ class _GenerateButton extends StatelessWidget {
           gradient: onTap != null ? AppGradients.primaryButton : null,
           color: onTap == null ? AppColors.glassTint : null,
           borderRadius: BorderRadius.circular(16),
-          border:
-              onTap == null ? Border.all(color: AppColors.glassStroke) : null,
+          border: onTap == null
+              ? Border.all(color: AppColors.glassStroke)
+              : null,
         ),
         child: Padding(
           padding: const EdgeInsets.symmetric(vertical: 18),
           child: Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Icon(Icons.auto_awesome_rounded,
-                  color: onTap != null ? Colors.white : AppColors.textLo,
-                  size: 20),
+              Icon(
+                Icons.auto_awesome_rounded,
+                color: onTap != null ? Colors.white : AppColors.textLo,
+                size: 20,
+              ),
               const SizedBox(width: 8),
               Text(
                 AppLocalizations.of(context)!.commonGeneratePreview,
@@ -590,13 +644,17 @@ class _ErrorCard extends StatelessWidget {
       opacity: 0.08,
       child: Row(
         children: [
-          const Icon(Icons.error_outline_rounded,
-              color: Colors.redAccent, size: 20),
+          const Icon(
+            Icons.error_outline_rounded,
+            color: Colors.redAccent,
+            size: 20,
+          ),
           const SizedBox(width: 10),
           Expanded(
-            child: Text(message,
-                style:
-                    const TextStyle(color: Colors.redAccent, fontSize: 13)),
+            child: Text(
+              message,
+              style: const TextStyle(color: Colors.redAccent, fontSize: 13),
+            ),
           ),
         ],
       ),
@@ -612,11 +670,16 @@ class _ExportBar extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       padding: EdgeInsets.fromLTRB(
-          16, 12, 16, 12 + MediaQuery.of(context).padding.bottom),
+        16,
+        12,
+        16,
+        12 + MediaQuery.of(context).padding.bottom,
+      ),
       decoration: const BoxDecoration(
         color: AppColors.bg1,
-        border:
-            Border(top: BorderSide(color: AppColors.glassStroke, width: 0.5)),
+        border: Border(
+          top: BorderSide(color: AppColors.glassStroke, width: 0.5),
+        ),
       ),
       child: SizedBox(
         width: double.infinity,
@@ -627,19 +690,26 @@ class _ExportBar extends StatelessWidget {
           ),
           child: ElevatedButton.icon(
             onPressed: onExport,
-            icon: const Icon(Icons.save_alt_rounded,
-                size: 18, color: Colors.white),
-            label: Text(AppLocalizations.of(context)!.commonExportGif,
-                style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 15,
-                    fontWeight: FontWeight.w700)),
+            icon: const Icon(
+              Icons.save_alt_rounded,
+              size: 18,
+              color: Colors.white,
+            ),
+            label: Text(
+              AppLocalizations.of(context)!.commonExportGif,
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 15,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
             style: ElevatedButton.styleFrom(
               backgroundColor: Colors.transparent,
               shadowColor: Colors.transparent,
               padding: const EdgeInsets.symmetric(vertical: 16),
               shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(14)),
+                borderRadius: BorderRadius.circular(14),
+              ),
             ),
           ),
         ),

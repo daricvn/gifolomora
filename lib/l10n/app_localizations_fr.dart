@@ -63,6 +63,14 @@ class AppLocalizationsFr extends AppLocalizations {
   String get commonExportGif => 'Exporter le GIF';
 
   @override
+  String get studioExportFailed =>
+      'Échec de l’exportation. Un fichier incomplet peut subsister. Réessayez.';
+
+  @override
+  String get studioExportInterrupted =>
+      'Exportation interrompue. Veuillez réessayer.';
+
+  @override
   String get commonExportCancelled => 'Exportation annulée';
 
   @override
@@ -1520,4 +1528,19 @@ class AppLocalizationsFr extends AppLocalizations {
   @override
   String get upscaleEncoderUnavailable =>
       'L’encodeur sélectionné n’est pas disponible sur cet appareil.';
+
+  @override
+  String get settingsUiSizeTitle => 'Taille de l’interface';
+
+  @override
+  String get settingsUiSizeDefault => 'Par défaut';
+
+  @override
+  String get settingsUiSizeLarge => 'Grande';
+
+  @override
+  String get settingsLoadError => 'Impossible de charger les paramètres.';
+
+  @override
+  String get settingsUiSizeError => 'Impossible d’enregistrer la taille.';
 }

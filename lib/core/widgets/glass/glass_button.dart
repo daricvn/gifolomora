@@ -33,20 +33,21 @@ class GlassButton extends StatelessWidget {
           Icon(icon, size: 18, color: AppColors.textHi),
           const SizedBox(width: 8),
         ],
-        Text(
-          label,
-          style: const TextStyle(
-            color: AppColors.textHi,
-            fontWeight: FontWeight.w600,
-            fontSize: 14,
+        Flexible(
+          child: Text(
+            label,
+            style: const TextStyle(
+              color: AppColors.textHi,
+              fontWeight: FontWeight.w600,
+              fontSize: 14,
+            ),
           ),
         ),
       ],
     );
 
     if (isPrimary) {
-      final glowColor =
-          isDestructive ? Colors.redAccent : AppColors.accentA;
+      final glowColor = isDestructive ? Colors.redAccent : AppColors.accentA;
       return SizedBox(
         width: width,
         child: Container(
@@ -75,7 +76,10 @@ class GlassButton extends StatelessWidget {
               borderRadius: BorderRadius.circular(borderRadius),
               splashColor: Colors.white.withValues(alpha: 0.15),
               child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 24,
+                  vertical: 14,
+                ),
                 child: content,
               ),
             ),

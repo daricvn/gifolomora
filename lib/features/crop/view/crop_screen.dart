@@ -30,9 +30,9 @@ class CropScreen extends ConsumerWidget {
         onExport: () async {
           final ok = await ctrl.exportGif();
           if (!ok && context.mounted) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(content: Text(l10n.commonExportCancelled)),
-            );
+            ScaffoldMessenger.of(
+              context,
+            ).showSnackBar(SnackBar(content: Text(l10n.commonExportCancelled)));
           }
         },
       );
@@ -40,25 +40,32 @@ class CropScreen extends ConsumerWidget {
 
     return GradientScaffold(
       appBar: GlassAppBar(
+        height: GlassAppBar.heightOf(context),
         title: l10n.cropAppBarTitle,
         leading: Padding(
           padding: const EdgeInsets.only(left: 16),
           child: Align(
             alignment: Alignment.centerLeft,
             child: IconButton(
-              icon: const Icon(Icons.arrow_back_ios_new_rounded,
-                  color: AppColors.textHi, size: 20),
+              icon: const Icon(
+                Icons.arrow_back_ios_new_rounded,
+                color: AppColors.textHi,
+                size: 20,
+              ),
               onPressed: () => Navigator.of(context).maybePop(),
             ),
           ),
         ),
       ),
-      bottomNavigationBar:
-          state.outputGif != null ? _ExportBar(onExport: doExport) : null,
+      bottomNavigationBar: state.outputGif != null
+          ? _ExportBar(onExport: doExport)
+          : null,
       body: ListView(
         padding: EdgeInsets.fromLTRB(
           16,
-          16 + MediaQuery.of(context).padding.top + 64,
+          16 +
+              MediaQuery.of(context).padding.top +
+              GlassAppBar.heightOf(context),
           16,
           100,
         ),
@@ -70,13 +77,19 @@ class CropScreen extends ConsumerWidget {
             GlassContainer(
               borderRadius: 20,
               padding: const EdgeInsets.symmetric(vertical: 32),
-              child: Column(children: [
-                const CircularProgressIndicator(color: AppColors.accentB),
-                const SizedBox(height: 12),
-                Text(l10n.commonReadingFile,
-                    style:
-                        const TextStyle(color: AppColors.textLo, fontSize: 13)),
-              ]),
+              child: Column(
+                children: [
+                  const CircularProgressIndicator(color: AppColors.accentB),
+                  const SizedBox(height: 12),
+                  Text(
+                    l10n.commonReadingFile,
+                    style: const TextStyle(
+                      color: AppColors.textLo,
+                      fontSize: 13,
+                    ),
+                  ),
+                ],
+              ),
             )
           else if (!state.hasInput)
             FileDropZone(
@@ -131,15 +144,24 @@ class CropScreen extends ConsumerWidget {
                   Text(
                     l10n.cropSizeLabel(state.cropW, state.cropH),
                     style: const TextStyle(
-                        color: AppColors.textLo, fontSize: 12),
+                      color: AppColors.textLo,
+                      fontSize: 12,
+                    ),
                   ),
                   TextButton.icon(
                     onPressed: ctrl.resetCrop,
-                    icon: const Icon(Icons.crop_free_rounded,
-                        size: 16, color: AppColors.textLo),
-                    label: Text(l10n.commonReset,
-                        style: const TextStyle(
-                            color: AppColors.textLo, fontSize: 13)),
+                    icon: const Icon(
+                      Icons.crop_free_rounded,
+                      size: 16,
+                      color: AppColors.textLo,
+                    ),
+                    label: Text(
+                      l10n.commonReset,
+                      style: const TextStyle(
+                        color: AppColors.textLo,
+                        fontSize: 13,
+                      ),
+                    ),
                   ),
                 ],
               ),
@@ -150,13 +172,20 @@ class CropScreen extends ConsumerWidget {
                 opacity: 0.06,
                 child: Row(
                   children: [
-                    const Icon(Icons.warning_amber_rounded,
-                        color: Colors.orange, size: 20),
+                    const Icon(
+                      Icons.warning_amber_rounded,
+                      color: Colors.orange,
+                      size: 20,
+                    ),
                     const SizedBox(width: 10),
                     Expanded(
-                      child: Text(l10n.cropCouldNotReadDims,
-                          style: const TextStyle(
-                              color: Colors.orange, fontSize: 13)),
+                      child: Text(
+                        l10n.cropCouldNotReadDims,
+                        style: const TextStyle(
+                          color: Colors.orange,
+                          fontSize: 13,
+                        ),
+                      ),
                     ),
                   ],
                 ),
@@ -168,7 +197,9 @@ class CropScreen extends ConsumerWidget {
             const SizedBox(height: 12),
             if (state.isProcessing)
               _ProgressCard(
-                  progress: state.progress?.fraction, onCancel: ctrl.cancel)
+                progress: state.progress?.fraction,
+                onCancel: ctrl.cancel,
+              )
             else if (state.outputGif != null)
               Column(
                 children: [
@@ -204,8 +235,11 @@ class CropScreen extends ConsumerWidget {
 // ── Sub-widgets ───────────────────────────────────────────────────────────────
 
 class _SectionHeader extends StatelessWidget {
-  const _SectionHeader(
-      {required this.number, required this.title, this.subtitle});
+  const _SectionHeader({
+    required this.number,
+    required this.title,
+    this.subtitle,
+  });
   final int number;
   final String title;
   final String? subtitle;
@@ -223,11 +257,14 @@ class _SectionHeader extends StatelessWidget {
             shape: BoxShape.circle,
           ),
           child: Center(
-            child: Text('$number',
-                style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 13,
-                    fontWeight: FontWeight.w800)),
+            child: Text(
+              '$number',
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 13,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
           ),
         ),
         const SizedBox(width: 10),
@@ -235,15 +272,19 @@ class _SectionHeader extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(title,
-                  style: const TextStyle(
-                      color: AppColors.textHi,
-                      fontSize: 16,
-                      fontWeight: FontWeight.w700)),
+              Text(
+                title,
+                style: const TextStyle(
+                  color: AppColors.textHi,
+                  fontSize: 16,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
               if (subtitle != null)
-                Text(subtitle!,
-                    style: const TextStyle(
-                        color: AppColors.textLo, fontSize: 12)),
+                Text(
+                  subtitle!,
+                  style: const TextStyle(color: AppColors.textLo, fontSize: 12),
+                ),
             ],
           ),
         ),
@@ -270,30 +311,39 @@ class _FileInfoCard extends StatelessWidget {
       borderRadius: 20,
       child: Row(
         children: [
-          const Icon(Icons.gif_box_rounded,
-              color: AppColors.accentB, size: 36),
+          const Icon(Icons.gif_box_rounded, color: AppColors.accentB, size: 36),
           const SizedBox(width: 12),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(name,
-                    style: const TextStyle(
-                        color: AppColors.textHi,
-                        fontSize: 14,
-                        fontWeight: FontWeight.w600),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis),
+                Text(
+                  name,
+                  style: const TextStyle(
+                    color: AppColors.textHi,
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
                 if (width > 0)
-                  Text('$width×$height px',
-                      style: const TextStyle(
-                          color: AppColors.textLo, fontSize: 12)),
+                  Text(
+                    '$width×$height px',
+                    style: const TextStyle(
+                      color: AppColors.textLo,
+                      fontSize: 12,
+                    ),
+                  ),
               ],
             ),
           ),
           IconButton(
-            icon: const Icon(Icons.close_rounded,
-                color: AppColors.textLo, size: 20),
+            icon: const Icon(
+              Icons.close_rounded,
+              color: AppColors.textLo,
+              size: 20,
+            ),
             onPressed: onClear,
           ),
         ],
@@ -331,13 +381,14 @@ class _ProgressCard extends StatelessWidget {
                 progress != null
                     ? l10n.commonProcessingPercent((progress! * 100).round())
                     : l10n.commonProcessing,
-                style: const TextStyle(
-                    color: AppColors.textLo, fontSize: 13),
+                style: const TextStyle(color: AppColors.textLo, fontSize: 13),
               ),
               TextButton(
                 onPressed: onCancel,
-                child: Text(l10n.commonCancel,
-                    style: const TextStyle(color: AppColors.accentC)),
+                child: Text(
+                  l10n.commonCancel,
+                  style: const TextStyle(color: AppColors.accentC),
+                ),
               ),
             ],
           ),
@@ -360,17 +411,20 @@ class _GenerateButton extends StatelessWidget {
           gradient: onTap != null ? AppGradients.primaryButton : null,
           color: onTap == null ? AppColors.glassTint : null,
           borderRadius: BorderRadius.circular(16),
-          border:
-              onTap == null ? Border.all(color: AppColors.glassStroke) : null,
+          border: onTap == null
+              ? Border.all(color: AppColors.glassStroke)
+              : null,
         ),
         child: Padding(
           padding: const EdgeInsets.symmetric(vertical: 18),
           child: Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Icon(Icons.auto_awesome_rounded,
-                  color: onTap != null ? Colors.white : AppColors.textLo,
-                  size: 20),
+              Icon(
+                Icons.auto_awesome_rounded,
+                color: onTap != null ? Colors.white : AppColors.textLo,
+                size: 20,
+              ),
               const SizedBox(width: 8),
               Text(
                 AppLocalizations.of(context)!.commonGeneratePreview,
@@ -400,13 +454,17 @@ class _ErrorCard extends StatelessWidget {
       opacity: 0.08,
       child: Row(
         children: [
-          const Icon(Icons.error_outline_rounded,
-              color: Colors.redAccent, size: 20),
+          const Icon(
+            Icons.error_outline_rounded,
+            color: Colors.redAccent,
+            size: 20,
+          ),
           const SizedBox(width: 10),
           Expanded(
-            child: Text(message,
-                style: const TextStyle(
-                    color: Colors.redAccent, fontSize: 13)),
+            child: Text(
+              message,
+              style: const TextStyle(color: Colors.redAccent, fontSize: 13),
+            ),
           ),
         ],
       ),
@@ -422,11 +480,16 @@ class _ExportBar extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       padding: EdgeInsets.fromLTRB(
-          16, 12, 16, 12 + MediaQuery.of(context).padding.bottom),
+        16,
+        12,
+        16,
+        12 + MediaQuery.of(context).padding.bottom,
+      ),
       decoration: const BoxDecoration(
         color: AppColors.bg1,
-        border:
-            Border(top: BorderSide(color: AppColors.glassStroke, width: 0.5)),
+        border: Border(
+          top: BorderSide(color: AppColors.glassStroke, width: 0.5),
+        ),
       ),
       child: SizedBox(
         width: double.infinity,
@@ -437,19 +500,26 @@ class _ExportBar extends StatelessWidget {
           ),
           child: ElevatedButton.icon(
             onPressed: onExport,
-            icon: const Icon(Icons.save_alt_rounded,
-                size: 18, color: Colors.white),
-            label: Text(AppLocalizations.of(context)!.commonExportGif,
-                style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 15,
-                    fontWeight: FontWeight.w700)),
+            icon: const Icon(
+              Icons.save_alt_rounded,
+              size: 18,
+              color: Colors.white,
+            ),
+            label: Text(
+              AppLocalizations.of(context)!.commonExportGif,
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 15,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
             style: ElevatedButton.styleFrom(
               backgroundColor: Colors.transparent,
               shadowColor: Colors.transparent,
               padding: const EdgeInsets.symmetric(vertical: 16),
               shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(14)),
+                borderRadius: BorderRadius.circular(14),
+              ),
             ),
           ),
         ),

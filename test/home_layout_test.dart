@@ -11,12 +11,19 @@ void main() {
     WidgetTester tester,
     Size size, {
     Locale locale = const Locale('en'),
+    double textScale = 1,
   }) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = size;
     await tester.pumpWidget(
       ProviderScope(
         child: MaterialApp(
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(
+              context,
+            ).copyWith(textScaler: TextScaler.linear(textScale)),
+            child: child!,
+          ),
           localizationsDelegates: AppLocalizations.localizationsDelegates,
           supportedLocales: AppLocalizations.supportedLocales,
           locale: locale,
@@ -26,6 +33,33 @@ void main() {
     );
     await tester.pump(const Duration(milliseconds: 350));
   }
+
+  testWidgets('home fits larger text on phone and desktop', (tester) async {
+    for (final size in [const Size(390, 844), const Size(800, 560)]) {
+      await setViewport(
+        tester,
+        size,
+        locale: const Locale('de'),
+        textScale: 1.5,
+      );
+      expect(tester.takeException(), isNull, reason: 'viewport $size');
+      await tester.pumpWidget(const SizedBox.shrink());
+    }
+  });
+
+  testWidgets('home supports very large text', (tester) async {
+    for (final locale in [const Locale('de'), const Locale('ja')]) {
+      for (final size in [
+        const Size(390, 844),
+        const Size(844, 390),
+        const Size(800, 560),
+      ]) {
+        await setViewport(tester, size, locale: locale, textScale: 2.4);
+        expect(tester.takeException(), isNull, reason: 'viewport $size');
+        await tester.pumpWidget(const SizedBox.shrink());
+      }
+    }
+  });
 
   tearDown(() {
     final view = TestWidgetsFlutterBinding.ensureInitialized()

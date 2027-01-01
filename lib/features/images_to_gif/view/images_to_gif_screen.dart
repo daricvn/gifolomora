@@ -26,17 +26,17 @@ const _kFontColorValues = [
 ];
 
 String _positionLabel(AppLocalizations l10n, String value) => switch (value) {
-      'top' => l10n.imagesPositionTop,
-      'center' => l10n.imagesPositionCenter,
-      _ => l10n.imagesPositionBottom,
-    };
+  'top' => l10n.imagesPositionTop,
+  'center' => l10n.imagesPositionCenter,
+  _ => l10n.imagesPositionBottom,
+};
 
 String _fontColorLabel(AppLocalizations l10n, String value) => switch (value) {
-      'white' => l10n.imagesColorWhite,
-      'yellow' => l10n.imagesColorYellow,
-      'black' => l10n.imagesColorBlack,
-      _ => l10n.imagesColorRed,
-    };
+  'white' => l10n.imagesColorWhite,
+  'yellow' => l10n.imagesColorYellow,
+  'black' => l10n.imagesColorBlack,
+  _ => l10n.imagesColorRed,
+};
 
 class ImagesToGifScreen extends ConsumerStatefulWidget {
   const ImagesToGifScreen({super.key});
@@ -80,9 +80,9 @@ class _ImagesToGifScreenState extends ConsumerState<ImagesToGifScreen> {
             .read(imagesToGifControllerProvider.notifier)
             .exportGif();
         if (!ok && mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text(l10n.commonExportCancelled)),
-          );
+          ScaffoldMessenger.of(
+            context,
+          ).showSnackBar(SnackBar(content: Text(l10n.commonExportCancelled)));
         }
       },
     );
@@ -90,21 +90,26 @@ class _ImagesToGifScreenState extends ConsumerState<ImagesToGifScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final state = ref.watch(imagesToGifControllerProvider).valueOrNull ??
+    final state =
+        ref.watch(imagesToGifControllerProvider).valueOrNull ??
         const ImagesToGifState();
     final ctrl = ref.read(imagesToGifControllerProvider.notifier);
     final l10n = AppLocalizations.of(context)!;
 
     return GradientScaffold(
       appBar: GlassAppBar(
+        height: GlassAppBar.heightOf(context),
         title: l10n.imagesToGifAppBarTitle,
         leading: Padding(
           padding: const EdgeInsets.only(left: 16),
           child: Align(
             alignment: Alignment.centerLeft,
             child: IconButton(
-              icon: const Icon(Icons.arrow_back_ios_new_rounded,
-                  color: AppColors.textHi, size: 20),
+              icon: const Icon(
+                Icons.arrow_back_ios_new_rounded,
+                color: AppColors.textHi,
+                size: 20,
+              ),
               onPressed: () => Navigator.of(context).maybePop(),
             ),
           ),
@@ -116,7 +121,9 @@ class _ImagesToGifScreenState extends ConsumerState<ImagesToGifScreen> {
       body: ListView(
         padding: EdgeInsets.fromLTRB(
           16,
-          16 + MediaQuery.of(context).padding.top + 64,
+          16 +
+              MediaQuery.of(context).padding.top +
+              GlassAppBar.heightOf(context),
           16,
           100,
         ),
@@ -182,23 +189,22 @@ class _ImagesToGifScreenState extends ConsumerState<ImagesToGifScreen> {
             // ── Step 3: Caption ────────────────────────────────────────
             const SizedBox(height: 24),
             _SectionHeader(
-                number: 3,
-                title: l10n.imagesStepCaption,
-                subtitle: l10n.imagesStepCaptionSubtitle),
+              number: 3,
+              title: l10n.imagesStepCaption,
+              subtitle: l10n.imagesStepCaptionSubtitle,
+            ),
             const SizedBox(height: 12),
             _CaptionSection(state: state, ctrl: ctrl),
 
             // ── Step 4: Optimise GIF ───────────────────────────────────
             const SizedBox(height: 24),
             _SectionHeader(
-                number: 4,
-                title: l10n.imagesStepOptimizeGif,
-                subtitle: l10n.imagesStepOptimizeGifSubtitle),
-            const SizedBox(height: 12),
-            _OptimizeSection(
-              state: state,
-              ctrl: ctrl,
+              number: 4,
+              title: l10n.imagesStepOptimizeGif,
+              subtitle: l10n.imagesStepOptimizeGifSubtitle,
             ),
+            const SizedBox(height: 12),
+            _OptimizeSection(state: state, ctrl: ctrl),
 
             // ── Step 5: Preview / Generate ─────────────────────────────
             const SizedBox(height: 24),
@@ -242,7 +248,11 @@ class _ImagesToGifScreenState extends ConsumerState<ImagesToGifScreen> {
 // ── Sub-widgets ───────────────────────────────────────────────────────────────
 
 class _SectionHeader extends StatelessWidget {
-  const _SectionHeader({required this.number, required this.title, this.subtitle});
+  const _SectionHeader({
+    required this.number,
+    required this.title,
+    this.subtitle,
+  });
   final int number;
   final String title;
   final String? subtitle;
@@ -398,7 +408,11 @@ class _ErrorCard extends StatelessWidget {
       opacity: 0.08,
       child: Row(
         children: [
-          const Icon(Icons.error_outline_rounded, color: Colors.redAccent, size: 20),
+          const Icon(
+            Icons.error_outline_rounded,
+            color: Colors.redAccent,
+            size: 20,
+          ),
           const SizedBox(width: 10),
           Expanded(
             child: Text(
@@ -427,7 +441,9 @@ class _ExportBar extends StatelessWidget {
       ),
       decoration: const BoxDecoration(
         color: AppColors.bg1,
-        border: Border(top: BorderSide(color: AppColors.glassStroke, width: 0.5)),
+        border: Border(
+          top: BorderSide(color: AppColors.glassStroke, width: 0.5),
+        ),
       ),
       child: SizedBox(
         width: double.infinity,
@@ -438,7 +454,11 @@ class _ExportBar extends StatelessWidget {
           ),
           child: ElevatedButton.icon(
             onPressed: onExport,
-            icon: const Icon(Icons.save_alt_rounded, size: 18, color: Colors.white),
+            icon: const Icon(
+              Icons.save_alt_rounded,
+              size: 18,
+              color: Colors.white,
+            ),
             label: Text(
               AppLocalizations.of(context)!.commonExportGif,
               style: const TextStyle(
@@ -501,8 +521,11 @@ class _CaptionSectionState extends State<_CaptionSection> {
           if (s.overlayFontFile == null) ...[
             Row(
               children: [
-                const Icon(Icons.warning_amber_rounded,
-                    color: Colors.orange, size: 15),
+                const Icon(
+                  Icons.warning_amber_rounded,
+                  color: Colors.orange,
+                  size: 15,
+                ),
                 const SizedBox(width: 6),
                 Expanded(
                   child: Text(
@@ -521,13 +544,14 @@ class _CaptionSectionState extends State<_CaptionSection> {
             maxLines: 1,
             decoration: InputDecoration(
               hintText: l10n.imagesCaptionHint,
-              hintStyle:
-                  const TextStyle(color: AppColors.textLo, fontSize: 14),
+              hintStyle: const TextStyle(color: AppColors.textLo, fontSize: 14),
               filled: true,
               fillColor: AppColors.glassTint,
               isDense: true,
-              contentPadding:
-                  const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: 12,
+                vertical: 10,
+              ),
               border: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(10),
                 borderSide: const BorderSide(color: AppColors.glassStroke),
@@ -544,8 +568,10 @@ class _CaptionSectionState extends State<_CaptionSection> {
           ),
           if (s.overlayText.isNotEmpty) ...[
             const SizedBox(height: 14),
-            Text(l10n.imagesPositionLabel,
-                style: const TextStyle(color: AppColors.textLo, fontSize: 12)),
+            Text(
+              l10n.imagesPositionLabel,
+              style: const TextStyle(color: AppColors.textLo, fontSize: 12),
+            ),
             const SizedBox(height: 8),
             Wrap(
               spacing: 8,
@@ -569,8 +595,10 @@ class _CaptionSectionState extends State<_CaptionSection> {
               onChanged: (v) => ctrl.setOverlayFontSize(v.round()),
             ),
             const SizedBox(height: 12),
-            Text(l10n.imagesColorLabel,
-                style: const TextStyle(color: AppColors.textLo, fontSize: 12)),
+            Text(
+              l10n.imagesColorLabel,
+              style: const TextStyle(color: AppColors.textLo, fontSize: 12),
+            ),
             const SizedBox(height: 8),
             Wrap(
               spacing: 8,
@@ -594,10 +622,7 @@ class _CaptionSectionState extends State<_CaptionSection> {
 // ── Optimize section ──────────────────────────────────────────────────────────
 
 class _OptimizeSection extends StatelessWidget {
-  const _OptimizeSection({
-    required this.state,
-    required this.ctrl,
-  });
+  const _OptimizeSection({required this.state, required this.ctrl});
   final ImagesToGifState state;
   final ImagesToGifController ctrl;
 
@@ -616,8 +641,10 @@ class _OptimizeSection extends StatelessWidget {
                 activeThumbColor: AppColors.accentB,
               ),
               const SizedBox(width: 8),
-              Text(l10n.imagesOptimizeToggleLabel,
-                  style: const TextStyle(color: AppColors.textHi, fontSize: 14)),
+              Text(
+                l10n.imagesOptimizeToggleLabel,
+                style: const TextStyle(color: AppColors.textHi, fontSize: 14),
+              ),
             ],
           ),
           if (state.doOptimize) ...[
@@ -653,8 +680,11 @@ class _OptimizeSection extends StatelessWidget {
 // ── Chip widgets ──────────────────────────────────────────────────────────────
 
 class _Chip extends StatelessWidget {
-  const _Chip(
-      {required this.label, required this.selected, required this.onTap});
+  const _Chip({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
   final String label;
   final bool selected;
   final VoidCallback onTap;
@@ -726,7 +756,9 @@ class _ColorChip extends StatelessWidget {
                 color: color,
                 shape: BoxShape.circle,
                 border: Border.all(
-                    color: Colors.white.withValues(alpha: 0.3), width: 1),
+                  color: Colors.white.withValues(alpha: 0.3),
+                  width: 1,
+                ),
               ),
             ),
             const SizedBox(width: 5),

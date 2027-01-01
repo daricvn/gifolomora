@@ -466,6 +466,8 @@ class WebmConverterController extends AsyncNotifier<WebmConverterState> {
       _ffmpeg.cleanJobAt(item.output!.parent.path);
       await ref.read(recentsProvider.notifier).add(RecentExport(
             path: saved.path,
+            displayName: saved.displayName,
+            isDocument: saved.isDocument,
             toolName: 'To WebM',
             toolRoute: '/to-webm',
             timestamp: DateTime.now(),

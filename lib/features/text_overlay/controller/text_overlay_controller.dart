@@ -251,6 +251,8 @@ class TextOverlayController extends AsyncNotifier<TextOverlayState> {
       await _ffmpeg.cleanCurrentJob();
       await ref.read(recentsProvider.notifier).add(RecentExport(
             path: saved.path,
+            displayName: saved.displayName,
+            isDocument: saved.isDocument,
             toolName: 'Text Overlay',
             toolRoute: '/text-overlay',
             timestamp: DateTime.now(),

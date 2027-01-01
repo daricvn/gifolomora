@@ -63,6 +63,13 @@ class AppLocalizationsVi extends AppLocalizations {
   String get commonExportGif => 'Xuất GIF';
 
   @override
+  String get studioExportFailed =>
+      'Xuất thất bại. Tệp chưa hoàn chỉnh có thể còn lại; hãy thử lại.';
+
+  @override
+  String get studioExportInterrupted => 'Xuất bị gián đoạn. Vui lòng thử lại.';
+
+  @override
   String get commonExportCancelled => 'Đã hủy xuất';
 
   @override
@@ -1498,4 +1505,19 @@ class AppLocalizationsVi extends AppLocalizations {
   @override
   String get upscaleEncoderUnavailable =>
       'Bộ mã hóa đã chọn không có trên thiết bị này.';
+
+  @override
+  String get settingsUiSizeTitle => 'Cỡ giao diện';
+
+  @override
+  String get settingsUiSizeDefault => 'Mặc định';
+
+  @override
+  String get settingsUiSizeLarge => 'Lớn';
+
+  @override
+  String get settingsLoadError => 'Không thể tải cài đặt.';
+
+  @override
+  String get settingsUiSizeError => 'Không thể lưu cỡ giao diện.';
 }

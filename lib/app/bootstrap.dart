@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:window_manager/window_manager.dart';
 import '../core/services/files/temp_file_service.dart';
+import '../core/services/providers.dart';
 import '../core/utils/logger.dart';
 import 'app.dart';
 
@@ -31,9 +32,14 @@ Future<void> bootstrap() async {
 
   await TempFileService().sweepStale();
 
+  final container = ProviderContainer();
+  try {
+    await container.read(appSettingsProvider.future);
+  } catch (error, stack) {
+    Log.e('Bootstrap', 'Failed to load app settings', error, stack);
+  }
+
   runApp(
-    const ProviderScope(
-      child: GifolomoraApp(),
-    ),
+    UncontrolledProviderScope(container: container, child: GifolomoraApp()),
   );
 }

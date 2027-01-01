@@ -15,6 +15,22 @@ void main() {
       );
 
   group('RecentExport', () {
+    test('preserves document metadata and reads older records', () {
+      final old = makeExport('/old.gif');
+      final legacy = old.toJson()..remove('displayName')..remove('isDocument');
+      expect(RecentExport.fromJson(legacy).isDocument, isFalse);
+      final item = RecentExport(
+        path: 'content://provider/document/1',
+        displayName: 'saved.gif',
+        isDocument: true,
+        toolName: 'Studio',
+        toolRoute: '/video-studio',
+        timestamp: DateTime(2024),
+      );
+      final restored = RecentExport.fromJson(item.toJson());
+      expect(restored.displayName, 'saved.gif');
+      expect(restored.isDocument, isTrue);
+    });
     test('JSON round-trip preserves all fields', () {
       final ts = DateTime(2024, 6, 15, 12, 0, 0);
       final item = RecentExport(

@@ -85,10 +85,12 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     final l10n = AppLocalizations.of(context)!;
     final width = MediaQuery.sizeOf(context).width;
     final height = MediaQuery.sizeOf(context).height;
-    final isWide = width >= 700;
-    final isDesktop = width >= 1100;
+    final textScale = MediaQuery.textScalerOf(context).scale(14) / 14;
+    final isWide = width >= 700 && textScale <= 1.3;
+    final isDesktop = width >= 1100 && isWide;
     final isShortLandscape = isWide && height < 500;
-    final topPad = MediaQuery.of(context).padding.top + 64 + 12;
+    final topPad =
+        MediaQuery.of(context).padding.top + GlassAppBar.heightOf(context) + 12;
 
     final maxContentWidth = isWide ? 1520.0 : 960.0;
     final gutter = isDesktop ? 32.0 : 16.0;
@@ -98,7 +100,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     final refineRows = (refineEntries.length / refineColumns).ceil();
     final gridSpacing = isShortLandscape ? 8.0 : 16.0;
     final gaps = (refineRows - 1) * gridSpacing;
-    final cardExtent = isShortLandscape
+    final cardExtent = textScale > 1.01
+        ? 120.0 + (textScale - 1) * 100
+        : isShortLandscape
         ? ((height - topPad - 72 - gaps) / refineRows).clamp(48.0, 94.0)
         : 120.0;
     final gridHeight = cardExtent * refineRows + gaps;
@@ -124,6 +128,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       },
       child: GradientScaffold(
         appBar: GlassAppBar(
+          height: GlassAppBar.heightOf(context),
           title: 'Gifolomora',
           leading: const _BrandLockup(),
           actions: [
@@ -224,7 +229,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                 key: const ValueKey('home-create-section'),
                                 entries: createEntries,
                                 columns: 1,
-                                cardExtent: 176,
+                                cardExtent:
+                                    176 + (textScale - 1).clamp(0.0, 5.0) * 180,
                                 title: l10n.homeSectionCreateTitle,
                                 overline: l10n.homeSectionCreateOverline,
                                 featured: true,
@@ -234,8 +240,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                               _ToolSection(
                                 key: const ValueKey('home-refine-section'),
                                 entries: refineEntries,
-                                columns: 2,
-                                cardExtent: 176,
+                                columns: textScale > 1.3 ? 1 : 2,
+                                cardExtent:
+                                    176 + (textScale - 1).clamp(0.0, 5.0) * 180,
                                 title: l10n.homeSectionRefineTitle,
                                 overline: l10n.homeSectionRefineOverline,
                                 featured: false,
@@ -350,16 +357,22 @@ class _BrandLockup extends StatelessWidget {
             height: 30,
             filterQuality: FilterQuality.high,
           ),
-          const SizedBox(width: 11),
-          const Text(
-            'Gifolomora',
-            style: TextStyle(
-              color: AppColors.textHi,
-              fontSize: 19,
-              fontWeight: FontWeight.w700,
-              letterSpacing: -0.3,
+          if (MediaQuery.textScalerOf(context).scale(19) <= 28) ...[
+            const SizedBox(width: 11),
+            const Flexible(
+              child: Text(
+                'Gifolomora',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: AppColors.textHi,
+                  fontSize: 19,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: -0.3,
+                ),
+              ),
             ),
-          ),
+          ],
         ],
       ),
     );
@@ -392,38 +405,50 @@ class _ToolSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    Widget card(int index) => Entrance(
+      delay: Duration(milliseconds: 180 + 35 * index),
+      child: featured
+          ? FeaturedToolCard(
+              entry: entries[index],
+              wide: wideCards,
+              onTap: () => onToolTap(entries[index]),
+            )
+          : ToolCard(
+              entry: entries[index],
+              wide: wideCards,
+              onTap: () => onToolTap(entries[index]),
+            ),
+    );
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         SectionHeader(overline: overline, title: title),
         const SizedBox(height: 14),
-        GridView.builder(
-          shrinkWrap: true,
-          primary: false,
-          physics: const NeverScrollableScrollPhysics(),
-          padding: EdgeInsets.zero,
-          itemCount: entries.length,
-          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-            crossAxisCount: columns,
-            mainAxisSpacing: gridSpacing,
-            crossAxisSpacing: gridSpacing,
-            mainAxisExtent: cardExtent,
+        if (MediaQuery.textScalerOf(context).scale(14) > 18.2)
+          Column(
+            children: [
+              for (var i = 0; i < entries.length; i++) ...[
+                if (i > 0) SizedBox(height: gridSpacing),
+                card(i),
+              ],
+            ],
+          )
+        else
+          GridView.builder(
+            shrinkWrap: true,
+            primary: false,
+            physics: const NeverScrollableScrollPhysics(),
+            padding: EdgeInsets.zero,
+            itemCount: entries.length,
+            gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: columns,
+              mainAxisSpacing: gridSpacing,
+              crossAxisSpacing: gridSpacing,
+              mainAxisExtent: cardExtent,
+            ),
+            itemBuilder: (context, i) => card(i),
           ),
-          itemBuilder: (context, i) => Entrance(
-            delay: Duration(milliseconds: 180 + 35 * i),
-            child: featured
-                ? FeaturedToolCard(
-                    entry: entries[i],
-                    wide: wideCards,
-                    onTap: () => onToolTap(entries[i]),
-                  )
-                : ToolCard(
-                    entry: entries[i],
-                    wide: wideCards,
-                    onTap: () => onToolTap(entries[i]),
-                  ),
-          ),
-        ),
       ],
     );
   }

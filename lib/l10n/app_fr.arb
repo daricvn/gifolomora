@@ -24,6 +24,8 @@
   "commonRegenerate": "Régénérer",
   "commonGeneratePreview": "Générer l'aperçu",
   "commonExportGif": "Exporter le GIF",
+  "studioExportFailed": "Échec de l’exportation. Un fichier incomplet peut subsister. Réessayez.",
+  "studioExportInterrupted": "Exportation interrompue. Veuillez réessayer.",
   "commonExportCancelled": "Exportation annulée",
   "commonSelectGif": "Sélectionner un GIF",
   "commonTapToSelectGif": "Appuyez pour sélectionner un GIF",
@@ -430,7 +432,13 @@
   "studioRotateLeft": "Tourner de 90° à gauche",
   "studioRotateRight": "Tourner de 90° à droite",
   "studioRotateQuarterTurns": "{degrees}°",
-  "@studioRotateQuarterTurns": {"placeholders": {"degrees": {"type": "int"}}},
+  "@studioRotateQuarterTurns": {
+    "placeholders": {
+      "degrees": {
+        "type": "int"
+      }
+    }
+  },
   "studioToolOptimize": "Optimiser",
   "studioToolProps": "Propriétés",
   "studioCropDragHint": "Faites glisser les poignées sur l'aperçu pour recadrer",
@@ -610,7 +618,6 @@
   "pngChooseOutputFolder": "Optimiser · choisir dossier de sortie",
   "pngSpeedHint": "Le mode complet peut être plus lent et réduire davantage.",
   "pngNotWritten": "non écrit",
-
   "toolUpscaleImage": "Agrandir une image",
   "toolUpscaleImageDesc": "Agrandir ou améliorer la netteté hors ligne",
   "upscaleIntro": "JPEG, PNG, WebP ou BMP. Images fixes uniquement. Chaque résultat est enregistré séparément.",
@@ -673,7 +680,22 @@
   "upscaleApply": "Appliquer",
   "upscaleActualOutput": "Sortie vérifiée",
   "upscaleOutputDetails": "{width} × {height} px · {format} · {bytes} octets",
-  "@upscaleOutputDetails": {"placeholders": {"width": {"type": "int"}, "height": {"type": "int"}, "format": {"type": "String"}, "bytes": {"type": "int"}}},
+  "@upscaleOutputDetails": {
+    "placeholders": {
+      "width": {
+        "type": "int"
+      },
+      "height": {
+        "type": "int"
+      },
+      "format": {
+        "type": "String"
+      },
+      "bytes": {
+        "type": "int"
+      }
+    }
+  },
   "upscalePreviewWarning": "Vérifiez les avertissements avant l’enregistrement.",
   "upscalePreviewStale": "Paramètres modifiés. Actualisez l’aperçu.",
   "upscalePreviewRefreshing": "Mise à jour de l’aperçu…",
@@ -685,5 +707,10 @@
   "upscalePreview100": "100 %",
   "upscalePreviewOriginalToggle": "Afficher l’original",
   "upscalePreviewResultToggle": "Afficher le résultat",
-  "upscaleEncoderUnavailable": "L’encodeur sélectionné n’est pas disponible sur cet appareil."
+  "upscaleEncoderUnavailable": "L’encodeur sélectionné n’est pas disponible sur cet appareil.",
+  "settingsUiSizeTitle": "Taille de l’interface",
+  "settingsUiSizeDefault": "Par défaut",
+  "settingsUiSizeLarge": "Grande",
+  "settingsLoadError": "Impossible de charger les paramètres.",
+  "settingsUiSizeError": "Impossible d’enregistrer la taille."
 }

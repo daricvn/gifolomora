@@ -31,9 +31,9 @@ class ResizeScreen extends ConsumerWidget {
         onExport: () async {
           final ok = await ctrl.exportGif();
           if (!ok && context.mounted) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(content: Text(l10n.commonExportCancelled)),
-            );
+            ScaffoldMessenger.of(
+              context,
+            ).showSnackBar(SnackBar(content: Text(l10n.commonExportCancelled)));
           }
         },
       );
@@ -41,25 +41,32 @@ class ResizeScreen extends ConsumerWidget {
 
     return GradientScaffold(
       appBar: GlassAppBar(
+        height: GlassAppBar.heightOf(context),
         title: l10n.resizeAppBarTitle,
         leading: Padding(
           padding: const EdgeInsets.only(left: 16),
           child: Align(
             alignment: Alignment.centerLeft,
             child: IconButton(
-              icon: const Icon(Icons.arrow_back_ios_new_rounded,
-                  color: AppColors.textHi, size: 20),
+              icon: const Icon(
+                Icons.arrow_back_ios_new_rounded,
+                color: AppColors.textHi,
+                size: 20,
+              ),
               onPressed: () => Navigator.of(context).maybePop(),
             ),
           ),
         ),
       ),
-      bottomNavigationBar:
-          state.outputGif != null ? _ExportBar(onExport: doExport) : null,
+      bottomNavigationBar: state.outputGif != null
+          ? _ExportBar(onExport: doExport)
+          : null,
       body: ListView(
         padding: EdgeInsets.fromLTRB(
           16,
-          16 + MediaQuery.of(context).padding.top + 64,
+          16 +
+              MediaQuery.of(context).padding.top +
+              GlassAppBar.heightOf(context),
           16,
           100,
         ),
@@ -71,12 +78,19 @@ class ResizeScreen extends ConsumerWidget {
             GlassContainer(
               borderRadius: 20,
               padding: const EdgeInsets.symmetric(vertical: 32),
-              child: Column(children: [
-                const CircularProgressIndicator(color: AppColors.accentB),
-                const SizedBox(height: 12),
-                Text(l10n.commonReadingFile,
-                    style: const TextStyle(color: AppColors.textLo, fontSize: 13)),
-              ]),
+              child: Column(
+                children: [
+                  const CircularProgressIndicator(color: AppColors.accentB),
+                  const SizedBox(height: 12),
+                  Text(
+                    l10n.commonReadingFile,
+                    style: const TextStyle(
+                      color: AppColors.textLo,
+                      fontSize: 13,
+                    ),
+                  ),
+                ],
+              ),
             )
           else if (!state.hasInput)
             FileDropZone(
@@ -105,9 +119,13 @@ class ResizeScreen extends ConsumerWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(l10n.resizePresetsLabel,
-                      style:
-                          const TextStyle(color: AppColors.textLo, fontSize: 13)),
+                  Text(
+                    l10n.resizePresetsLabel,
+                    style: const TextStyle(
+                      color: AppColors.textLo,
+                      fontSize: 13,
+                    ),
+                  ),
                   const SizedBox(height: 10),
                   Wrap(
                     spacing: 8,
@@ -123,33 +141,42 @@ class ResizeScreen extends ConsumerWidget {
                   ),
                   const SizedBox(height: 16),
                   Divider(
-                      color: AppColors.glassStroke.withValues(alpha: 0.5),
-                      height: 1),
+                    color: AppColors.glassStroke.withValues(alpha: 0.5),
+                    height: 1,
+                  ),
                   const SizedBox(height: 16),
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Text(l10n.resizeTargetWidth,
-                          style: const TextStyle(
-                              color: AppColors.textHi, fontSize: 14)),
+                      Text(
+                        l10n.resizeTargetWidth,
+                        style: const TextStyle(
+                          color: AppColors.textHi,
+                          fontSize: 14,
+                        ),
+                      ),
                       Container(
                         padding: const EdgeInsets.symmetric(
-                            horizontal: 10, vertical: 3),
+                          horizontal: 10,
+                          vertical: 3,
+                        ),
                         decoration: BoxDecoration(
                           color: AppColors.accentA.withValues(alpha: 0.2),
                           borderRadius: BorderRadius.circular(8),
                           border: Border.all(
-                              color: AppColors.accentA.withValues(alpha: 0.4),
-                              width: 1),
+                            color: AppColors.accentA.withValues(alpha: 0.4),
+                            width: 1,
+                          ),
                         ),
                         child: Text(
                           state.width != null
                               ? '${state.width}px'
                               : l10n.commonOriginal,
                           style: const TextStyle(
-                              color: AppColors.accentB,
-                              fontSize: 13,
-                              fontWeight: FontWeight.w600),
+                            color: AppColors.accentB,
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                          ),
                         ),
                       ),
                     ],
@@ -159,11 +186,11 @@ class ResizeScreen extends ConsumerWidget {
                       activeTrackColor: AppColors.accentA,
                       inactiveTrackColor: AppColors.glassStroke,
                       thumbColor: AppColors.accentB,
-                      overlayColor:
-                          AppColors.accentA.withValues(alpha: 0.15),
+                      overlayColor: AppColors.accentA.withValues(alpha: 0.15),
                       trackHeight: 3,
-                      thumbShape:
-                          const RoundSliderThumbShape(enabledThumbRadius: 8),
+                      thumbShape: const RoundSliderThumbShape(
+                        enabledThumbRadius: 8,
+                      ),
                     ),
                     child: Slider(
                       value: (state.width ?? 64).toDouble().clamp(64, 1920),
@@ -178,10 +205,17 @@ class ResizeScreen extends ConsumerWidget {
                       state.originalHeight > 0) ...[
                     const SizedBox(height: 8),
                     Text(
-                      l10n.resizeOutputLabel(state.width!,
-                          (state.width! * state.originalHeight / state.originalWidth).round()),
+                      l10n.resizeOutputLabel(
+                        state.width!,
+                        (state.width! *
+                                state.originalHeight /
+                                state.originalWidth)
+                            .round(),
+                      ),
                       style: const TextStyle(
-                          color: AppColors.textLo, fontSize: 12),
+                        color: AppColors.textLo,
+                        fontSize: 12,
+                      ),
                     ),
                   ],
                 ],
@@ -194,7 +228,9 @@ class ResizeScreen extends ConsumerWidget {
             const SizedBox(height: 12),
             if (state.isProcessing)
               _ProgressCard(
-                  progress: state.progress?.fraction, onCancel: ctrl.cancel)
+                progress: state.progress?.fraction,
+                onCancel: ctrl.cancel,
+              )
             else if (state.outputGif != null)
               Column(
                 children: [
@@ -245,11 +281,14 @@ class _SectionHeader extends StatelessWidget {
             shape: BoxShape.circle,
           ),
           child: Center(
-            child: Text('$number',
-                style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 13,
-                    fontWeight: FontWeight.w800)),
+            child: Text(
+              '$number',
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 13,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
           ),
         ),
         const SizedBox(width: 10),
@@ -257,11 +296,14 @@ class _SectionHeader extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(title,
-                  style: const TextStyle(
-                      color: AppColors.textHi,
-                      fontSize: 16,
-                      fontWeight: FontWeight.w700)),
+              Text(
+                title,
+                style: const TextStyle(
+                  color: AppColors.textHi,
+                  fontSize: 16,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
             ],
           ),
         ),
@@ -288,30 +330,39 @@ class _FileInfoCard extends StatelessWidget {
       borderRadius: 20,
       child: Row(
         children: [
-          const Icon(Icons.gif_box_rounded,
-              color: AppColors.accentB, size: 36),
+          const Icon(Icons.gif_box_rounded, color: AppColors.accentB, size: 36),
           const SizedBox(width: 12),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(name,
-                    style: const TextStyle(
-                        color: AppColors.textHi,
-                        fontSize: 14,
-                        fontWeight: FontWeight.w600),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis),
+                Text(
+                  name,
+                  style: const TextStyle(
+                    color: AppColors.textHi,
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
                 if (width > 0)
-                  Text('$width×$height px',
-                      style: const TextStyle(
-                          color: AppColors.textLo, fontSize: 12)),
+                  Text(
+                    '$width×$height px',
+                    style: const TextStyle(
+                      color: AppColors.textLo,
+                      fontSize: 12,
+                    ),
+                  ),
               ],
             ),
           ),
           IconButton(
-            icon: const Icon(Icons.close_rounded,
-                color: AppColors.textLo, size: 20),
+            icon: const Icon(
+              Icons.close_rounded,
+              color: AppColors.textLo,
+              size: 20,
+            ),
             onPressed: onClear,
           ),
         ],
@@ -321,8 +372,11 @@ class _FileInfoCard extends StatelessWidget {
 }
 
 class _PresetChip extends StatelessWidget {
-  const _PresetChip(
-      {required this.label, required this.selected, required this.onTap});
+  const _PresetChip({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
   final String label;
   final bool selected;
   final VoidCallback onTap;
@@ -390,8 +444,10 @@ class _ProgressCard extends StatelessWidget {
               ),
               TextButton(
                 onPressed: onCancel,
-                child: Text(l10n.commonCancel,
-                    style: const TextStyle(color: AppColors.accentC)),
+                child: Text(
+                  l10n.commonCancel,
+                  style: const TextStyle(color: AppColors.accentC),
+                ),
               ),
             ],
           ),
@@ -414,17 +470,20 @@ class _GenerateButton extends StatelessWidget {
           gradient: onTap != null ? AppGradients.primaryButton : null,
           color: onTap == null ? AppColors.glassTint : null,
           borderRadius: BorderRadius.circular(16),
-          border:
-              onTap == null ? Border.all(color: AppColors.glassStroke) : null,
+          border: onTap == null
+              ? Border.all(color: AppColors.glassStroke)
+              : null,
         ),
         child: Padding(
           padding: const EdgeInsets.symmetric(vertical: 18),
           child: Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Icon(Icons.auto_awesome_rounded,
-                  color: onTap != null ? Colors.white : AppColors.textLo,
-                  size: 20),
+              Icon(
+                Icons.auto_awesome_rounded,
+                color: onTap != null ? Colors.white : AppColors.textLo,
+                size: 20,
+              ),
               const SizedBox(width: 8),
               Text(
                 AppLocalizations.of(context)!.commonGeneratePreview,
@@ -454,13 +513,17 @@ class _ErrorCard extends StatelessWidget {
       opacity: 0.08,
       child: Row(
         children: [
-          const Icon(Icons.error_outline_rounded,
-              color: Colors.redAccent, size: 20),
+          const Icon(
+            Icons.error_outline_rounded,
+            color: Colors.redAccent,
+            size: 20,
+          ),
           const SizedBox(width: 10),
           Expanded(
-            child: Text(message,
-                style: const TextStyle(
-                    color: Colors.redAccent, fontSize: 13)),
+            child: Text(
+              message,
+              style: const TextStyle(color: Colors.redAccent, fontSize: 13),
+            ),
           ),
         ],
       ),
@@ -476,11 +539,16 @@ class _ExportBar extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       padding: EdgeInsets.fromLTRB(
-          16, 12, 16, 12 + MediaQuery.of(context).padding.bottom),
+        16,
+        12,
+        16,
+        12 + MediaQuery.of(context).padding.bottom,
+      ),
       decoration: const BoxDecoration(
         color: AppColors.bg1,
-        border:
-            Border(top: BorderSide(color: AppColors.glassStroke, width: 0.5)),
+        border: Border(
+          top: BorderSide(color: AppColors.glassStroke, width: 0.5),
+        ),
       ),
       child: SizedBox(
         width: double.infinity,
@@ -491,19 +559,26 @@ class _ExportBar extends StatelessWidget {
           ),
           child: ElevatedButton.icon(
             onPressed: onExport,
-            icon: const Icon(Icons.save_alt_rounded,
-                size: 18, color: Colors.white),
-            label: Text(AppLocalizations.of(context)!.commonExportGif,
-                style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 15,
-                    fontWeight: FontWeight.w700)),
+            icon: const Icon(
+              Icons.save_alt_rounded,
+              size: 18,
+              color: Colors.white,
+            ),
+            label: Text(
+              AppLocalizations.of(context)!.commonExportGif,
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 15,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
             style: ElevatedButton.styleFrom(
               backgroundColor: Colors.transparent,
               shadowColor: Colors.transparent,
               padding: const EdgeInsets.symmetric(vertical: 16),
               shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(14)),
+                borderRadius: BorderRadius.circular(14),
+              ),
             ),
           ),
         ),

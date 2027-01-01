@@ -132,6 +132,8 @@ class CropController extends AsyncNotifier<CropState> {
       await _ffmpeg.cleanCurrentJob();
       await ref.read(recentsProvider.notifier).add(RecentExport(
             path: saved.path,
+            displayName: saved.displayName,
+            isDocument: saved.isDocument,
             toolName: 'Crop GIF',
             toolRoute: '/crop',
             timestamp: DateTime.now(),

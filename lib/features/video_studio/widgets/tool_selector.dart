@@ -23,45 +23,65 @@ class ToolSelector extends StatelessWidget {
     // (tool, icon, label)
     final tools = [
       (StudioTool.crop, Icons.crop_rounded, l10n.toolCropLabel),
-      (StudioTool.rotate, Icons.rotate_90_degrees_ccw_rounded, l10n.studioToolRotate),
-      (StudioTool.resize, Icons.photo_size_select_large_rounded, l10n.toolResizeLabel),
+      (
+        StudioTool.rotate,
+        Icons.rotate_90_degrees_ccw_rounded,
+        l10n.studioToolRotate,
+      ),
+      (
+        StudioTool.resize,
+        Icons.photo_size_select_large_rounded,
+        l10n.toolResizeLabel,
+      ),
       (StudioTool.speed, Icons.speed_rounded, l10n.commonSpeed),
       (StudioTool.trim, Icons.straighten_rounded, l10n.studioToolTrim),
       if (!isGif) (StudioTool.cut, Icons.cut_rounded, l10n.studioToolCut),
       (StudioTool.text, Icons.title_rounded, l10n.studioToolText),
-      if (isGif) (StudioTool.optimize, Icons.tune_rounded, l10n.studioToolOptimize),
-      (StudioTool.properties, Icons.settings_suggest_rounded, l10n.studioToolProps),
+      if (isGif)
+        (StudioTool.optimize, Icons.tune_rounded, l10n.studioToolOptimize),
+      (
+        StudioTool.properties,
+        Icons.settings_suggest_rounded,
+        l10n.studioToolProps,
+      ),
       if (!isGif) (StudioTool.gif, Icons.gif_box_rounded, 'GIF'),
       if (isGif) (StudioTool.webm, Icons.movie_creation_rounded, 'WebM'),
     ];
-    final tileWidth = math.max(
-      54.0,
-      (MediaQuery.of(context).size.width - 44) / (tools.length + 1),
-    );
-    return Wrap(
-      spacing: 6,
-      runSpacing: 6,
-      children: [
-        for (final t in tools)
-          SizedBox(
-            width: tileWidth,
-            child: (t.$1 == StudioTool.gif || t.$1 == StudioTool.webm)
-                ? _AccentToolButton(
-                    icon: t.$2,
-                    label: t.$3,
-                    selected: active == t.$1,
-                    edited: state.isToolEdited(t.$1),
-                    onTap: () => onSelect(active == t.$1 ? null : t.$1),
-                  )
-                : _ToolButton(
-                    icon: t.$2,
-                    label: t.$3,
-                    selected: active == t.$1,
-                    edited: state.isToolEdited(t.$1),
-                    onTap: () => onSelect(active == t.$1 ? null : t.$1),
-                  ),
-          ),
-      ],
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final textScale = MediaQuery.textScalerOf(context).scale(11) / 11;
+        final tileWidth = math
+            .max(
+              54.0 * textScale,
+              (constraints.maxWidth - 6 * (tools.length - 1)) / tools.length,
+            )
+            .clamp(0.0, constraints.maxWidth);
+        return Wrap(
+          spacing: 6,
+          runSpacing: 6,
+          children: [
+            for (final t in tools)
+              SizedBox(
+                width: tileWidth,
+                child: (t.$1 == StudioTool.gif || t.$1 == StudioTool.webm)
+                    ? _AccentToolButton(
+                        icon: t.$2,
+                        label: t.$3,
+                        selected: active == t.$1,
+                        edited: state.isToolEdited(t.$1),
+                        onTap: () => onSelect(active == t.$1 ? null : t.$1),
+                      )
+                    : _ToolButton(
+                        icon: t.$2,
+                        label: t.$3,
+                        selected: active == t.$1,
+                        edited: state.isToolEdited(t.$1),
+                        onTap: () => onSelect(active == t.$1 ? null : t.$1),
+                      ),
+              ),
+          ],
+        );
+      },
     );
   }
 }

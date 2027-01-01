@@ -46,78 +46,94 @@ class ControlDock extends StatelessWidget {
     // Glassy overlay (GlassAppBar-style blur): the dock floats over the
     // preview pane, so an oversized video's bottom edge stays visible,
     // blurred, behind it.
-    return ClipRect(
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
-        child: Container(
-          decoration: BoxDecoration(
-            color: AppColors.bg1.withValues(alpha: 0.55),
-            border: const Border(
-              top: BorderSide(color: AppColors.glassStroke, width: 0.5),
+    return ConstrainedBox(
+      constraints: BoxConstraints(
+        maxHeight: MediaQuery.sizeOf(context).height * 0.65,
+      ),
+      child: ClipRect(
+        child: BackdropFilter(
+          filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
+          child: Container(
+            decoration: BoxDecoration(
+              color: AppColors.bg1.withValues(alpha: 0.55),
+              border: const Border(
+                top: BorderSide(color: AppColors.glassStroke, width: 0.5),
+              ),
             ),
-          ),
-          child: Stack(
-            alignment: Alignment.center,
-            children: [
-              ExcludeFocus(
-                excluding: processing,
-                child: ExcludeSemantics(
+            child: Stack(
+              alignment: Alignment.center,
+              children: [
+                ExcludeFocus(
                   excluding: processing,
-                  child: Padding(
-                    padding: EdgeInsets.fromLTRB(16, 12, 16, 12 + bottomInset),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        ToolSelector(
-                          state: state,
-                          onSelect: ctrl.setActiveTool,
+                  child: ExcludeSemantics(
+                    excluding: processing,
+                    child: SingleChildScrollView(
+                      child: Padding(
+                        padding: EdgeInsets.fromLTRB(
+                          16,
+                          12,
+                          16,
+                          12 + bottomInset,
                         ),
-                        if (!processing) ...[
-                          const SizedBox(height: 12),
-                          AnimatedSize(
-                            duration: const Duration(milliseconds: 180),
-                            curve: Curves.easeOut,
-                            alignment: Alignment.topCenter,
-                            child: _ToolPanel(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            ToolSelector(
                               state: state,
-                              ctrl: ctrl,
-                              previewZoom: previewZoom,
-                              positionMs: positionMs,
-                              onSeekPreview: onSeekPreview,
-                              toast: toast,
+                              onSelect: ctrl.setActiveTool,
                             ),
-                          ),
-                          if (state.error != null) ...[
-                            const SizedBox(height: 10),
-                            ErrorCard(
-                              message: state.error!,
-                              onRetry: ctrl.canRetryExport
-                                  ? ctrl.retryExport
-                                  : null,
-                            ),
+                            if (!processing) ...[
+                              const SizedBox(height: 12),
+                              AnimatedSize(
+                                duration: const Duration(milliseconds: 180),
+                                curve: Curves.easeOut,
+                                alignment: Alignment.topCenter,
+                                child: _ToolPanel(
+                                  state: state,
+                                  ctrl: ctrl,
+                                  previewZoom: previewZoom,
+                                  positionMs: positionMs,
+                                  onSeekPreview: onSeekPreview,
+                                  toast: toast,
+                                ),
+                              ),
+                              if (state.error != null) ...[
+                                const SizedBox(height: 10),
+                                ErrorCard(
+                                  message: state.error!,
+                                  onRetry: ctrl.canRetryExport
+                                      ? ctrl.retryExport
+                                      : null,
+                                ),
+                              ],
+                            ],
+                            const SizedBox(height: 12),
+                            ActionBar(state: state, ctrl: ctrl, toast: toast),
                           ],
-                        ],
-                        const SizedBox(height: 12),
-                        ActionBar(state: state, ctrl: ctrl, toast: toast),
-                      ],
+                        ),
+                      ),
                     ),
                   ),
                 ),
-              ),
-              if (processing) ...[
-                const Positioned.fill(child: ColoredBox(color: Colors.black87)),
-                Padding(
-                  padding: EdgeInsets.fromLTRB(16, 8, 16, 8 + bottomInset),
-                  child: ProcessingOverlay(
-                    label: state.isGif
-                        ? l10n.studioRenderingGif
-                        : l10n.studioEncoding,
-                    progress: state.progress?.fraction,
-                    onCancel: ctrl.cancel,
+                if (processing) ...[
+                  const Positioned.fill(
+                    child: ColoredBox(color: Colors.black87),
                   ),
-                ),
+                  SingleChildScrollView(
+                    child: Padding(
+                      padding: EdgeInsets.fromLTRB(16, 8, 16, 8 + bottomInset),
+                      child: ProcessingOverlay(
+                        label: state.isGif
+                            ? l10n.studioRenderingGif
+                            : l10n.studioEncoding,
+                        progress: state.progress?.fraction,
+                        onCancel: ctrl.savingOutput ? null : ctrl.cancel,
+                      ),
+                    ),
+                  ),
+                ],
               ],
-            ],
+            ),
           ),
         ),
       ),
@@ -217,7 +233,10 @@ class _ToolPanel extends StatelessWidget {
                 ),
                 label: Text(
                   l10n.commonReset,
-                  style: const TextStyle(color: AppColors.accentB, fontSize: 12),
+                  style: const TextStyle(
+                    color: AppColors.accentB,
+                    fontSize: 12,
+                  ),
                 ),
               ),
           ],
@@ -359,8 +378,10 @@ class _RotatePanel extends StatelessWidget {
             icon: const Icon(Icons.rotate_left_rounded),
           ),
         ),
-        Text(l10n.studioRotateQuarterTurns(degrees),
-            style: const TextStyle(color: AppColors.textHi, fontSize: 13)),
+        Text(
+          l10n.studioRotateQuarterTurns(degrees),
+          style: const TextStyle(color: AppColors.textHi, fontSize: 13),
+        ),
         Tooltip(
           message: l10n.studioRotateRight,
           child: IconButton.filledTonal(
@@ -369,7 +390,9 @@ class _RotatePanel extends StatelessWidget {
           ),
         ),
         TextButton.icon(
-          onPressed: state.rotationQuarterTurns == 0 ? null : ctrl.resetRotation,
+          onPressed: state.rotationQuarterTurns == 0
+              ? null
+              : ctrl.resetRotation,
           icon: const Icon(Icons.refresh_rounded, size: 16),
           label: Text(l10n.commonReset),
         ),

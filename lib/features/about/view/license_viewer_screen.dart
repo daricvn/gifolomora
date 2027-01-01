@@ -9,17 +9,23 @@ import '../../../core/widgets/glass/glass_app_bar.dart';
 /// Pushed directly via Navigator (not a named go_router route) -- it's a
 /// simple detail screen, not something that needs to be deep-linkable.
 class LicenseViewerScreen extends StatelessWidget {
-  const LicenseViewerScreen({super.key, required this.title, required this.assetPath});
+  const LicenseViewerScreen({
+    super.key,
+    required this.title,
+    required this.assetPath,
+  });
 
   final String title;
   final String assetPath;
 
   @override
   Widget build(BuildContext context) {
-    final topPad = MediaQuery.of(context).padding.top + 64 + 24;
+    final topPad =
+        MediaQuery.of(context).padding.top + GlassAppBar.heightOf(context) + 24;
 
     return GradientScaffold(
       appBar: GlassAppBar(
+        height: GlassAppBar.heightOf(context),
         title: title,
         leading: Padding(
           padding: const EdgeInsets.only(left: 16),
@@ -27,7 +33,10 @@ class LicenseViewerScreen extends StatelessWidget {
             alignment: Alignment.centerLeft,
             child: IconButton(
               iconSize: 20,
-              icon: const Icon(Icons.arrow_back_ios_new_rounded, color: AppColors.textHi),
+              icon: const Icon(
+                Icons.arrow_back_ios_new_rounded,
+                color: AppColors.textHi,
+              ),
               onPressed: () => Navigator.of(context).maybePop(),
             ),
           ),
