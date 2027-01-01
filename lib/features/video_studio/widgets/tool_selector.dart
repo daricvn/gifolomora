@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_gradients.dart';
+import '../../../core/theme/ui_text_scaler.dart';
 import '../../../l10n/app_localizations.dart';
 import '../controller/video_studio_controller.dart';
 import 'studio_buttons.dart';
@@ -49,7 +50,7 @@ class ToolSelector extends StatelessWidget {
     ];
     return LayoutBuilder(
       builder: (context, constraints) {
-        final textScale = MediaQuery.textScalerOf(context).scale(11) / 11;
+        final textScale = LargeUiTextScaler.layoutOf(context).scale(11) / 11;
         final tileWidth = math
             .max(
               54.0 * textScale,

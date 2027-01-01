@@ -69,10 +69,9 @@ class _AppHero extends StatelessWidget {
               ),
             ],
           ),
-          child: const Icon(
-            Icons.gif_box_rounded,
-            color: Colors.white,
-            size: 44,
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(20),
+            child: Image.asset('assets/app.png', fit: BoxFit.cover),
           ),
         ),
         const SizedBox(height: 16),

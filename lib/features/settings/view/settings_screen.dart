@@ -8,6 +8,7 @@ import 'package:package_info_plus/package_info_plus.dart';
 
 import '../../../core/services/providers.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/ui_text_scaler.dart';
 import '../../../core/utils/logger.dart';
 import '../../../core/widgets/common/gradient_scaffold.dart';
 import '../../../core/widgets/glass/glass_app_bar.dart';
@@ -397,7 +398,7 @@ class _SettingsTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final narrow =
         MediaQuery.sizeOf(context).width < 560 ||
-        MediaQuery.textScalerOf(context).scale(14) > 21;
+        LargeUiTextScaler.layoutOf(context).scale(14) > 21;
     final row = Padding(
       padding: const EdgeInsets.symmetric(vertical: 14),
       child: Row(
@@ -516,7 +517,7 @@ class _LanguageDropdown extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      width: 190,
+      width: 238,
       padding: const EdgeInsets.symmetric(horizontal: 12),
       decoration: BoxDecoration(
         color: AppColors.glassTint,

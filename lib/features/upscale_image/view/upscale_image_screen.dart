@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/services/providers.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/app_gradients.dart';
 import '../../../core/widgets/common/gradient_scaffold.dart';
 import '../../../core/widgets/glass/glass_app_bar.dart';
 import '../../../core/widgets/glass/glass_button.dart';
@@ -17,11 +18,18 @@ import '../model/upscale_models.dart';
 import 'upscale_preview.dart';
 import 'upscale_results.dart';
 
-class UpscaleImageScreen extends ConsumerWidget {
+class UpscaleImageScreen extends ConsumerStatefulWidget {
   const UpscaleImageScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<UpscaleImageScreen> createState() => _UpscaleImageScreenState();
+}
+
+class _UpscaleImageScreenState extends ConsumerState<UpscaleImageScreen> {
+  bool _isDragHovering = false;
+
+  @override
+  Widget build(BuildContext context) {
     final l = AppLocalizations.of(context)!;
     final state = ref.watch(upscaleImageControllerProvider);
     final ctrl = ref.read(upscaleImageControllerProvider.notifier);
@@ -32,6 +40,11 @@ class UpscaleImageScreen extends ConsumerWidget {
         encoders?[state.options.outputFormat] == false ||
         (encoderAvailability.hasError &&
             state.options.outputFormat != UpscaleOutputFormat.original);
+    ref.listen(upscaleImageControllerProvider, (_, next) {
+      if (_isDragHovering && (next.busy || next.preview != null)) {
+        setState(() => _isDragHovering = false);
+      }
+    });
     ref.listen(upscaleImageControllerProvider.select((s) => s.report), (
       _,
       report,
@@ -50,218 +63,316 @@ class UpscaleImageScreen extends ConsumerWidget {
       },
       child: DropTarget(
         enable: !state.busy && state.preview == null,
-        onDragDone: (details) =>
-            ctrl.drop(details.files.map((file) => file.path).toList()),
-        child: GradientScaffold(
-          appBar: GlassAppBar(
-            height: GlassAppBar.heightOf(context),
-            title: l.toolUpscaleImage,
-            centerTitle: true,
-            leading: Padding(
-              padding: const EdgeInsets.only(left: 8),
-              child: state.preview == null
-                  ? const BackButton()
-                  : IconButton(
-                      tooltip: l.upscaleDiscard,
-                      onPressed: state.busy ? null : ctrl.discardPreview,
-                      icon: const Icon(Icons.arrow_back),
-                    ),
-            ),
-          ),
-          body: state.preview != null
-              ? _PreviewReview(
-                  state,
-                  state.preview!,
-                  ctrl,
-                  encoders,
-                  encoderAvailability.hasError,
-                )
-              : ListView(
-                  padding: EdgeInsets.fromLTRB(
-                    16,
-                    16 +
-                        GlassAppBar.heightOf(context) +
-                        MediaQuery.paddingOf(context).top,
-                    16,
-                    32,
-                  ),
-                  children: [
-                    Text(l.upscaleIntro, style: _hint),
-                    const SizedBox(height: 14),
-                    IntrinsicHeight(
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        spacing: 12,
-                        children: [
-                          for (final source in ImageSource.values)
-                            Expanded(
-                              child: PngSourceCard(
-                                source: source,
-                                target: state.target(source),
-                                selected: state.source == source,
-                                onSelect: state.busy
-                                    ? null
-                                    : () => ctrl.selectSource(source),
-                                onChange: state.busy
-                                    ? null
-                                    : source == ImageSource.files
-                                    ? ctrl.pickFiles
-                                    : ctrl.pickFolder,
-                              ),
-                            ),
-                        ],
-                      ),
-                    ),
-                    if (selection != null) ...[
-                      Row(
-                        children: [
-                          Expanded(
-                            child: Text(
-                              l.pngFileSelection(selection.items.length),
-                              style: _heading,
-                            ),
-                          ),
-                          IconButton(
-                            onPressed: state.busy ? null : ctrl.clear,
-                            tooltip: l.commonClear,
-                            icon: const Icon(Icons.close),
-                          ),
-                        ],
-                      ),
-                      if (selection.source == ImageSource.folder)
-                        SwitchListTile.adaptive(
-                          contentPadding: EdgeInsets.zero,
-                          title: Text(l.pngIncludeSubfolders),
-                          value: selection.recursive,
-                          onChanged: state.busy ? null : ctrl.setRecursive,
+        onDragEntered: (_) => setState(() => _isDragHovering = true),
+        onDragExited: (_) => setState(() => _isDragHovering = false),
+        onDragDone: (details) async {
+          setState(() => _isDragHovering = false);
+          if (!state.busy && state.preview == null) {
+            final unsupported = ctrl.drop(
+              details.files.map((file) => file.path).toList(),
+            );
+            if (unsupported && context.mounted) {
+              await GlassConfirmDialog.showMessage(
+                context,
+                title: l.pngDroppedFilesTitle,
+                message: l.upscaleDroppedFilesMessage,
+                closeLabel: l.commonClose,
+              );
+            }
+          }
+        },
+        child: Stack(
+          children: [
+            GradientScaffold(
+              appBar: GlassAppBar(
+                height: GlassAppBar.heightOf(context),
+                title: l.toolUpscaleImage,
+                centerTitle: true,
+                leading: Padding(
+                  padding: const EdgeInsets.only(left: 8),
+                  child: state.preview == null
+                      ? const BackButton()
+                      : IconButton(
+                          tooltip: l.upscaleDiscard,
+                          onPressed: state.busy ? null : ctrl.discardPreview,
+                          icon: const Icon(Icons.arrow_back),
                         ),
-                      if (selection.items.isEmpty)
-                        Text(
-                          l.upscaleEmpty,
-                          style: const TextStyle(color: Colors.orangeAccent),
-                        ),
-                      if (!selection.saveAs) ...[
-                        for (final item in selection.items.take(5))
-                          Text(
-                            item.relativePath,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: _hint,
-                          ),
-                        if (selection.items.length > 5)
-                          Text(
-                            l.pngMoreFiles(selection.items.length - 5),
-                            style: _hint,
-                          ),
-                      ],
-                    ],
-                    const SizedBox(height: 16),
-                    _Options(
+                ),
+              ),
+              body: state.preview != null
+                  ? _PreviewReview(
                       state,
+                      state.preview!,
                       ctrl,
-                      ref.watch(upscaleModelsEnabledProvider),
                       encoders,
                       encoderAvailability.hasError,
-                    ),
-                    const SizedBox(height: 16),
-                    if (state.error case final error?)
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 10),
-                        child: Text(
-                          problemText(l, error),
-                          style: const TextStyle(color: Colors.orangeAccent),
-                        ),
+                    )
+                  : ListView(
+                      padding: EdgeInsets.fromLTRB(
+                        16,
+                        16 +
+                            GlassAppBar.heightOf(context) +
+                            MediaQuery.paddingOf(context).top,
+                        16,
+                        32,
                       ),
-                    if (state.busy && state.current == null) ...[
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 10),
-                        child: LinearProgressIndicator(
-                          minHeight: 5,
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                      ),
-                    ],
-                    if (state.current case final item?) ...[
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 10),
-                        child: LinearProgressIndicator(
-                          value: state.completed / selection!.items.length,
-                          minHeight: 5,
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                      ),
-                      Text(
-                        l.pngProgressFile(
-                          state.completed,
-                          item.relativePath,
-                          selection.items.length,
-                        ),
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      TextButton.icon(
-                        onPressed: state.cancelling ? null : ctrl.cancel,
-                        icon: const Icon(Icons.stop_circle_outlined),
-                        label: Text(
-                          state.cancelling ? l.pngCancelling : l.commonCancel,
-                        ),
-                      ),
-                    ] else
-                      Wrap(
-                        alignment: WrapAlignment.center,
-                        spacing: 12,
-                        runSpacing: 12,
-                        children: [
-                          GlassButton(
-                            isPrimary:
-                                state.canRun && !selectedEncoderUnavailable,
-                            label: state.enhance
-                                ? l.upscaleEnhance
-                                : l.upscaleAction,
-                            icon: state.enhance
-                                ? Icons.tune
-                                : Icons.zoom_out_map,
-                            onPressed:
-                                !state.canRun || selectedEncoderUnavailable
-                                ? null
-                                : () => ctrl.run(
-                                    confirmFallback: (output) async {
-                                      if (!context.mounted ||
-                                          ModalRoute.of(context)?.isCurrent !=
-                                              true) {
-                                        return false;
-                                      }
-                                      return await GlassConfirmDialog.show(
-                                            context,
-                                            title:
-                                                '${l.upscaleSaveAs} · ${output.extension!.toUpperCase()}',
-                                            message: fallbackText(
-                                              l,
-                                              output.fallback!,
-                                            ),
-                                            confirmLabel: l.upscaleSaveAs,
-                                          ) ??
-                                          false;
-                                    },
+                      children: [
+                        Text(l.upscaleIntro, style: _hint),
+                        const SizedBox(height: 14),
+                        IntrinsicHeight(
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            spacing: 12,
+                            children: [
+                              for (final source in ImageSource.values)
+                                Expanded(
+                                  child: PngSourceCard(
+                                    source: source,
+                                    target: state.target(source),
+                                    selected: state.source == source,
+                                    onSelect: state.busy
+                                        ? null
+                                        : () => ctrl.selectSource(source),
+                                    onChange: state.busy
+                                        ? null
+                                        : source == ImageSource.files
+                                        ? ctrl.pickFiles
+                                        : ctrl.pickFolder,
                                   ),
+                                ),
+                            ],
                           ),
-                          GlassButton(
-                            onPressed:
-                                !state.canPreview || selectedEncoderUnavailable
-                                ? null
-                                : () => _choosePreviewItem(
-                                    context,
-                                    state,
-                                    ctrl,
-                                    l,
-                                  ),
-                            icon: Icons.compare,
-                            label: l.upscalePreview,
+                        ),
+                        if (selection != null) ...[
+                          Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  l.pngFileSelection(selection.items.length),
+                                  style: _heading,
+                                ),
+                              ),
+                              IconButton(
+                                onPressed: state.busy ? null : ctrl.clear,
+                                tooltip: l.commonClear,
+                                icon: const Icon(Icons.close),
+                              ),
+                            ],
+                          ),
+                          if (selection.source == ImageSource.folder)
+                            SwitchListTile.adaptive(
+                              contentPadding: EdgeInsets.zero,
+                              title: Text(l.pngIncludeSubfolders),
+                              value: selection.recursive,
+                              onChanged: state.busy ? null : ctrl.setRecursive,
+                            ),
+                          if (selection.items.isEmpty)
+                            Text(
+                              l.upscaleEmpty,
+                              style: const TextStyle(
+                                color: Colors.orangeAccent,
+                              ),
+                            ),
+                          if (!selection.saveAs) ...[
+                            for (final item in selection.items.take(5))
+                              Text(
+                                item.relativePath,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: _hint,
+                              ),
+                            if (selection.items.length > 5)
+                              Text(
+                                l.pngMoreFiles(selection.items.length - 5),
+                                style: _hint,
+                              ),
+                          ],
+                        ],
+                        const SizedBox(height: 16),
+                        _Options(
+                          state,
+                          ctrl,
+                          ref.watch(upscaleModelsEnabledProvider),
+                          encoders,
+                          encoderAvailability.hasError,
+                        ),
+                        const SizedBox(height: 16),
+                        if (state.error case final error?)
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 10),
+                            child: Text(
+                              problemText(l, error),
+                              style: const TextStyle(
+                                color: Colors.orangeAccent,
+                              ),
+                            ),
+                          ),
+                        if (state.busy && state.current == null) ...[
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 10),
+                            child: LinearProgressIndicator(
+                              minHeight: 5,
+                              borderRadius: BorderRadius.circular(8),
+                            ),
                           ),
                         ],
+                        if (state.current case final item?) ...[
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 10),
+                            child: LinearProgressIndicator(
+                              value: state.completed / selection!.items.length,
+                              minHeight: 5,
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                          ),
+                          Text(
+                            l.pngProgressFile(
+                              state.completed,
+                              item.relativePath,
+                              selection.items.length,
+                            ),
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          TextButton.icon(
+                            onPressed: state.cancelling ? null : ctrl.cancel,
+                            icon: const Icon(Icons.stop_circle_outlined),
+                            label: Text(
+                              state.cancelling
+                                  ? l.pngCancelling
+                                  : l.commonCancel,
+                            ),
+                          ),
+                        ] else
+                          LayoutBuilder(
+                            builder: (context, constraints) => IntrinsicHeight(
+                              child: Row(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  if (selection?.items.length != 1) ...[
+                                    Expanded(
+                                      child: _UpscaleActionButton(
+                                        key: const ValueKey('upscale-action'),
+                                        primary: true,
+                                        label: state.enhance
+                                            ? l.upscaleEnhance
+                                            : l.upscaleAction,
+                                        icon: state.enhance
+                                            ? Icons.tune
+                                            : Icons.zoom_out_map,
+                                        onPressed:
+                                            !state.canRun ||
+                                                selectedEncoderUnavailable
+                                            ? null
+                                            : () => ctrl.run(
+                                                confirmFallback: (output) async {
+                                                  if (!context.mounted ||
+                                                      ModalRoute.of(
+                                                            context,
+                                                          )?.isCurrent !=
+                                                          true) {
+                                                    return false;
+                                                  }
+                                                  return await GlassConfirmDialog.show(
+                                                        context,
+                                                        title:
+                                                            '${l.upscaleSaveAs} · ${output.extension!.toUpperCase()}',
+                                                        message: fallbackText(
+                                                          l,
+                                                          output.fallback!,
+                                                        ),
+                                                        confirmLabel:
+                                                            l.upscaleSaveAs,
+                                                      ) ??
+                                                      false;
+                                                },
+                                              ),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 12),
+                                  ],
+                                  Flexible(
+                                    flex: selection?.items.length == 1 ? 1 : 0,
+                                    fit: selection?.items.length == 1
+                                        ? FlexFit.tight
+                                        : FlexFit.loose,
+                                    child: ConstrainedBox(
+                                      constraints: BoxConstraints(
+                                        maxWidth: selection?.items.length == 1
+                                            ? constraints.maxWidth
+                                            : constraints.maxWidth * 0.55,
+                                      ),
+                                      child: IntrinsicWidth(
+                                        child: _UpscaleActionButton(
+                                          key: const ValueKey(
+                                            'upscale-preview-action',
+                                          ),
+                                          onPressed:
+                                              !state.canPreview ||
+                                                  selectedEncoderUnavailable
+                                              ? null
+                                              : () => _choosePreviewItem(
+                                                  context,
+                                                  state,
+                                                  ctrl,
+                                                  l,
+                                                ),
+                                          icon: Icons.compare,
+                                          label: l.upscalePreview,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+            ),
+            if (_isDragHovering && !state.busy && state.preview == null)
+              Positioned.fill(
+                child: IgnorePointer(
+                  child: Container(
+                    color: AppColors.bg0.withValues(alpha: 0.6),
+                    padding: const EdgeInsets.all(16),
+                    child: Center(
+                      child: Container(
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(16),
+                          color: AppColors.accentB.withValues(alpha: 0.08),
+                          border: Border.all(
+                            color: AppColors.accentB.withValues(alpha: 0.6),
+                            width: 2,
+                          ),
+                        ),
+                        padding: const EdgeInsets.all(32),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Icon(
+                              Icons.add_photo_alternate_outlined,
+                              color: AppColors.accentB,
+                              size: 42,
+                            ),
+                            const SizedBox(height: 12),
+                            Text(
+                              l.upscaleDropFilesHint,
+                              textAlign: TextAlign.center,
+                              style: const TextStyle(
+                                color: AppColors.textHi,
+                                fontSize: 16,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
-                  ],
+                    ),
+                  ),
                 ),
+              ),
+          ],
         ),
       ),
     );
@@ -273,6 +384,74 @@ const _heading = TextStyle(
   fontWeight: FontWeight.w700,
 );
 const _hint = TextStyle(color: AppColors.textLo, fontSize: 13, height: 1.45);
+
+class _UpscaleActionButton extends StatelessWidget {
+  const _UpscaleActionButton({
+    super.key,
+    required this.label,
+    this.icon,
+    required this.onPressed,
+    this.primary = false,
+  });
+
+  final String label;
+  final IconData? icon;
+  final VoidCallback? onPressed;
+  final bool primary;
+
+  @override
+  Widget build(BuildContext context) {
+    final enabled = onPressed != null;
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onPressed,
+        borderRadius: BorderRadius.circular(16),
+        child: Ink(
+          decoration: BoxDecoration(
+            gradient: primary && enabled ? AppGradients.primaryButton : null,
+            color: primary && enabled ? null : AppColors.glassTint,
+            borderRadius: BorderRadius.circular(16),
+            border: primary && enabled
+                ? null
+                : Border.all(
+                    color: AppColors.glassStroke,
+                    strokeAlign: BorderSide.strokeAlignOutside,
+                  ),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 18),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                if (icon != null) ...[
+                  Icon(
+                    icon,
+                    color: enabled ? Colors.white : AppColors.textLo,
+                    size: 20,
+                  ),
+                  const SizedBox(width: 8),
+                ],
+                Flexible(
+                  child: Text(
+                    label,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      color: enabled ? Colors.white : AppColors.textLo,
+                      fontSize: 15,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
 
 class _Options extends StatelessWidget {
   const _Options(
@@ -873,68 +1052,93 @@ class _PreviewReview extends StatelessWidget {
           probeError: probeError,
         ),
         const SizedBox(height: 16),
-        Wrap(
-          alignment: WrapAlignment.end,
-          spacing: 12,
-          runSpacing: 12,
-          children: [
-            if (preview.stale && !preview.refreshing)
-              GlassButton(
-                onPressed: state.busy ? null : ctrl.refreshPreview,
-                label: l.commonRetry,
-                icon: Icons.refresh,
-              ),
-            GlassButton(
-              onPressed: state.busy ? null : ctrl.discardPreview,
-              label: l.upscaleDiscard,
+        if (preview.stale && !preview.refreshing) ...[
+          Align(
+            alignment: Alignment.centerRight,
+            child: GlassButton(
+              onPressed: state.busy ? null : ctrl.refreshPreview,
+              label: l.commonRetry,
+              icon: Icons.refresh,
             ),
-            if (state.selection?.saveAs == true)
-              GlassButton(
-                isPrimary: !state.busy && !preview.stale,
-                onPressed:
-                    state.busy ||
-                        preview.stale ||
-                        encoders?[preview.draft.outputFormat] == false ||
-                        (probeError &&
-                            preview.draft.outputFormat !=
-                                UpscaleOutputFormat.original)
-                    ? null
-                    : () => ctrl.savePreview(
-                        confirmFallback: (candidate) async {
-                          if (!context.mounted ||
-                              ModalRoute.of(context)?.isCurrent != true ||
-                              candidate.fallback == null) {
-                            return false;
-                          }
-                          return await GlassConfirmDialog.show(
-                                context,
-                                title:
-                                    '${l.upscaleSaveAs} · ${candidate.extension.toUpperCase()}',
-                                message: fallbackText(l, candidate.fallback!),
-                                confirmLabel: l.upscaleSaveAs,
-                              ) ??
-                              false;
-                        },
-                      ),
-                icon: Icons.save_alt,
-                label: l.upscaleSavePreview,
-              )
-            else
-              GlassButton(
-                isPrimary: !state.busy && !preview.stale,
-                onPressed:
-                    state.busy ||
-                        preview.stale ||
-                        encoders?[preview.draft.outputFormat] == false ||
-                        (probeError &&
-                            preview.draft.outputFormat !=
-                                UpscaleOutputFormat.original)
-                    ? null
-                    : ctrl.applyPreviewToBatch,
-                icon: Icons.check,
-                label: l.upscaleApply,
-              ),
-          ],
+          ),
+          const SizedBox(height: 12),
+        ],
+        LayoutBuilder(
+          builder: (context, constraints) => IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxWidth: constraints.maxWidth * 0.55,
+                  ),
+                  child: IntrinsicWidth(
+                    child: _UpscaleActionButton(
+                      key: const ValueKey('upscale-preview-discard'),
+                      onPressed: state.busy ? null : ctrl.discardPreview,
+                      label: l.upscaleDiscard,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: state.selection?.saveAs == true
+                      ? _UpscaleActionButton(
+                          key: const ValueKey('upscale-preview-save'),
+                          primary: true,
+                          onPressed:
+                              state.busy ||
+                                  preview.stale ||
+                                  encoders?[preview.draft.outputFormat] ==
+                                      false ||
+                                  (probeError &&
+                                      preview.draft.outputFormat !=
+                                          UpscaleOutputFormat.original)
+                              ? null
+                              : () => ctrl.savePreview(
+                                  confirmFallback: (candidate) async {
+                                    if (!context.mounted ||
+                                        ModalRoute.of(context)?.isCurrent !=
+                                            true ||
+                                        candidate.fallback == null) {
+                                      return false;
+                                    }
+                                    return await GlassConfirmDialog.show(
+                                          context,
+                                          title:
+                                              '${l.upscaleSaveAs} · ${candidate.extension.toUpperCase()}',
+                                          message: fallbackText(
+                                            l,
+                                            candidate.fallback!,
+                                          ),
+                                          confirmLabel: l.upscaleSaveAs,
+                                        ) ??
+                                        false;
+                                  },
+                                ),
+                          icon: Icons.save_alt,
+                          label: l.upscaleSavePreview,
+                        )
+                      : _UpscaleActionButton(
+                          key: const ValueKey('upscale-preview-apply'),
+                          primary: true,
+                          onPressed:
+                              state.busy ||
+                                  preview.stale ||
+                                  encoders?[preview.draft.outputFormat] ==
+                                      false ||
+                                  (probeError &&
+                                      preview.draft.outputFormat !=
+                                          UpscaleOutputFormat.original)
+                              ? null
+                              : ctrl.applyPreviewToBatch,
+                          icon: Icons.check,
+                          label: l.upscaleApply,
+                        ),
+                ),
+              ],
+            ),
+          ),
         ),
       ],
     );

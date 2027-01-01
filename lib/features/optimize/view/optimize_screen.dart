@@ -9,6 +9,7 @@ import '../../../core/widgets/glass/glass_app_bar.dart';
 import '../../../core/widgets/glass/glass_container.dart';
 import '../../_shared/widgets/export_bottom_sheet.dart';
 import '../../_shared/widgets/file_drop_zone.dart';
+import '../../_shared/widgets/gif_optimize_presets.dart';
 import '../../_shared/widgets/local_palettes_toggle.dart';
 import '../../_shared/widgets/media_preview.dart';
 import '../../_shared/widgets/option_slider.dart';
@@ -119,6 +120,14 @@ class OptimizeScreen extends ConsumerWidget {
               borderRadius: 20,
               child: Column(
                 children: [
+                  GifOptimizePresets(
+                    colors: state.colors,
+                    lossy: state.lossy,
+                    frameDrop: state.frameDrop,
+                    localPalettes: state.localPalettes,
+                    onSelected: ctrl.applyPreset,
+                  ),
+                  const Divider(color: AppColors.glassStroke, height: 24),
                   OptionSlider(
                     label: l10n.optimizeColorsLabel,
                     value: state.colors.toDouble(),

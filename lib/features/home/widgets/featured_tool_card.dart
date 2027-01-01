@@ -13,11 +13,13 @@ class FeaturedToolCard extends StatefulWidget {
     required this.entry,
     required this.onTap,
     this.wide = false,
+    this.baseCardExtent,
   });
 
   final ToolEntry entry;
   final VoidCallback onTap;
   final bool wide;
+  final double? baseCardExtent;
 
   @override
   State<FeaturedToolCard> createState() => _FeaturedToolCardState();
@@ -30,7 +32,12 @@ class _FeaturedToolCardState extends State<FeaturedToolCard> {
   Widget build(BuildContext context) {
     final entry = widget.entry;
     if (widget.wide) {
-      return WideToolCard(entry: entry, onTap: widget.onTap, featured: true);
+      return WideToolCard(
+        entry: entry,
+        onTap: widget.onTap,
+        featured: true,
+        baseCardExtent: widget.baseCardExtent,
+      );
     }
     return GlassCard(
       onTap: widget.onTap,

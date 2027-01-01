@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/ui_text_scaler.dart';
 import '../../../core/widgets/glass/glass_card.dart';
 import '../data/tool_catalog.dart';
 
@@ -11,16 +12,23 @@ class ToolCard extends StatelessWidget {
     required this.entry,
     required this.onTap,
     this.wide = false,
+    this.baseCardExtent,
   });
 
   final ToolEntry entry;
   final VoidCallback onTap;
   final bool wide;
+  final double? baseCardExtent;
 
   @override
   Widget build(BuildContext context) {
     if (wide) {
-      return WideToolCard(entry: entry, onTap: onTap, featured: false);
+      return WideToolCard(
+        entry: entry,
+        onTap: onTap,
+        featured: false,
+        baseCardExtent: baseCardExtent,
+      );
     }
     return GlassCard(
       onTap: onTap,
@@ -38,10 +46,12 @@ class ToolCard extends StatelessWidget {
               Flexible(
                 child: Text(
                   entry.label(context),
-                  maxLines: MediaQuery.textScalerOf(context).scale(14.5) > 18.85
+                  maxLines:
+                      LargeUiTextScaler.layoutOf(context).scale(14.5) > 18.85
                       ? null
                       : 1,
-                  overflow: MediaQuery.textScalerOf(context).scale(14.5) > 18.85
+                  overflow:
+                      LargeUiTextScaler.layoutOf(context).scale(14.5) > 18.85
                       ? TextOverflow.visible
                       : TextOverflow.ellipsis,
                   style: const TextStyle(
@@ -83,11 +93,13 @@ class WideToolCard extends StatefulWidget {
     required this.entry,
     required this.onTap,
     required this.featured,
+    this.baseCardExtent,
   });
 
   final ToolEntry entry;
   final VoidCallback onTap;
   final bool featured;
+  final double? baseCardExtent;
 
   @override
   State<WideToolCard> createState() => _WideToolCardState();
@@ -107,11 +119,11 @@ class _WideToolCardState extends State<WideToolCard> {
       child: LayoutBuilder(
         builder: (context, constraints) {
           final viewportWidth = MediaQuery.sizeOf(context).width;
-          final roomy = viewportWidth >= 1000 && constraints.maxHeight >= 88;
-          final showDescription =
-              viewportWidth >= 900 && constraints.maxHeight >= 92;
-          final compact = constraints.maxHeight < 66;
-          final iconSize = switch (constraints.maxHeight) {
+          final layoutHeight = widget.baseCardExtent ?? constraints.maxHeight;
+          final roomy = viewportWidth >= 1000 && layoutHeight >= 88;
+          final showDescription = viewportWidth >= 900 && layoutHeight >= 92;
+          final compact = layoutHeight < 66;
+          final iconSize = switch (layoutHeight) {
             < 66 => 32.0,
             < 96 => 42.0,
             _ => 48.0,
@@ -120,7 +132,7 @@ class _WideToolCardState extends State<WideToolCard> {
             onTap: widget.onTap,
             padding: EdgeInsets.symmetric(
               horizontal: constraints.maxWidth < 260 ? 12 : 16,
-              vertical: switch (constraints.maxHeight) {
+              vertical: switch (layoutHeight) {
                 < 66 => 5,
                 < 96 => 10,
                 _ => 14,
@@ -149,12 +161,16 @@ class _WideToolCardState extends State<WideToolCard> {
                             child: Text(
                               entry.label(context),
                               maxLines:
-                                  MediaQuery.textScalerOf(context).scale(15) >
+                                  LargeUiTextScaler.layoutOf(
+                                        context,
+                                      ).scale(15) >
                                       19.5
                                   ? null
                                   : (showDescription || compact ? 1 : 2),
                               overflow:
-                                  MediaQuery.textScalerOf(context).scale(15) >
+                                  LargeUiTextScaler.layoutOf(
+                                        context,
+                                      ).scale(15) >
                                       19.5
                                   ? TextOverflow.visible
                                   : TextOverflow.ellipsis,

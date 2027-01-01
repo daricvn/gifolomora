@@ -15,6 +15,8 @@ import '../../../core/services/recents/recents_service.dart';
 import '../../../core/utils/font_registry.dart';
 import '../../../core/utils/font_resolver.dart';
 import '../../../core/utils/result.dart';
+import '../../_shared/widgets/gif_optimize_presets.dart';
+
 import '../../text_overlay/model/text_item.dart';
 
 /// Which artifact the studio is currently editing.
@@ -1015,6 +1017,19 @@ class VideoStudioController extends AsyncNotifier<VideoStudioState> {
   void setDoOptimize(bool v) {
     final s = state.valueOrNull ?? const VideoStudioState();
     state = AsyncData(s.copyWith(doOptimize: v, error: null));
+  }
+
+  void applyOptimizePreset(GifOptimizePreset preset) {
+    final s = state.valueOrNull ?? const VideoStudioState();
+    state = AsyncData(
+      s.copyWith(
+        optimizeColors: preset.colors,
+        optimizeLossy: preset.lossy,
+        optimizeFrameDrop: preset.frameDrop,
+        optimizeLocalPalettes: preset.localPalettes,
+        error: null,
+      ),
+    );
   }
 
   void setOptimizeColors(int v) {

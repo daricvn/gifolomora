@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:gifolomora/core/theme/ui_text_scaler.dart';
 import 'package:gifolomora/features/home/view/home_screen.dart';
 import 'package:gifolomora/l10n/app_localizations.dart';
 import 'package:gifolomora/features/home/widgets/featured_tool_card.dart';
@@ -12,6 +13,7 @@ void main() {
     Size size, {
     Locale locale = const Locale('en'),
     double textScale = 1,
+    bool large = false,
   }) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = size;
@@ -19,9 +21,11 @@ void main() {
       ProviderScope(
         child: MaterialApp(
           builder: (context, child) => MediaQuery(
-            data: MediaQuery.of(
-              context,
-            ).copyWith(textScaler: TextScaler.linear(textScale)),
+            data: MediaQuery.of(context).copyWith(
+              textScaler: large
+                  ? LargeUiTextScaler(TextScaler.linear(textScale))
+                  : TextScaler.linear(textScale),
+            ),
             child: child!,
           ),
           localizationsDelegates: AppLocalizations.localizationsDelegates,
@@ -35,15 +39,41 @@ void main() {
   }
 
   testWidgets('home fits larger text on phone and desktop', (tester) async {
-    for (final size in [const Size(390, 844), const Size(800, 560)]) {
-      await setViewport(
-        tester,
-        size,
-        locale: const Locale('de'),
-        textScale: 1.5,
-      );
-      expect(tester.takeException(), isNull, reason: 'viewport $size');
-      await tester.pumpWidget(const SizedBox.shrink());
+    for (final size in [
+      const Size(390, 844),
+      const Size(844, 390),
+      const Size(1280, 720),
+    ]) {
+      for (final large in [false, true]) {
+        await setViewport(
+          tester,
+          size,
+          locale: const Locale('de'),
+          large: large,
+        );
+        final create = tester.getRect(
+          find.byKey(const ValueKey('home-create-section')),
+        );
+        final refine = tester.getRect(
+          find.byKey(const ValueKey('home-refine-section')),
+        );
+        expect(refine.left > create.right, size.width >= 700);
+        final grids = tester.widgetList<GridView>(find.byType(GridView));
+        expect(
+          grids.map(
+            (grid) =>
+                (grid.gridDelegate as SliverGridDelegateWithFixedCrossAxisCount)
+                    .crossAxisCount,
+          ),
+          [1, 2],
+        );
+        expect(
+          tester.takeException(),
+          isNull,
+          reason: 'viewport $size, Large $large',
+        );
+        await tester.pumpWidget(const SizedBox.shrink());
+      }
     }
   });
 

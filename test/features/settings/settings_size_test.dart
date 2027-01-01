@@ -32,8 +32,13 @@ void main() {
       tester.getTopLeft(find.text('UI size')).dx,
     );
     expect(
-      tester.getRect(find.byType(DropdownButton<String?>)).left,
-      tester.getRect(find.byType(DropdownButton<UiSize>)).left,
+      tester.getRect(find.byType(DropdownButton<String?>)).right,
+      tester.getRect(find.byType(DropdownButton<UiSize>)).right,
+    );
+    expect(
+      tester.getRect(find.byType(DropdownButton<String?>)).width -
+          tester.getRect(find.byType(DropdownButton<UiSize>)).width,
+      48,
     );
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());

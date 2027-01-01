@@ -350,6 +350,18 @@ class AppLocalizationsZh extends AppLocalizations {
   String get optimizeStepCompression => '压缩';
 
   @override
+  String get optimizePresets => '预设';
+
+  @override
+  String get optimizePresetQuality => '高质量';
+
+  @override
+  String get optimizePresetBalanced => '平衡';
+
+  @override
+  String get optimizePresetSmall => '小文件';
+
+  @override
   String get optimizeColorsLabel => '颜色';
 
   @override
@@ -1063,6 +1075,13 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get pngChooseFolder => '选择文件夹';
+
+  @override
+  String get upscaleDroppedFilesMessage =>
+      '部分文件已跳过，因为仅支持 JPEG、PNG、WebP 和 BMP 图像。';
+
+  @override
+  String get upscaleDropFilesHint => '将图像拖放到此处';
 
   @override
   String get pngDropFilesHint => '将 PNG 图片拖放到此处';

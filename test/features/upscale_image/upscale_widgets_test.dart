@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:desktop_drop/desktop_drop.dart';
+import 'package:cross_file/cross_file.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gifolomora/core/services/providers.dart';
+import 'package:gifolomora/features/upscale_image/controller/upscale_image_controller.dart';
 import 'package:gifolomora/features/upscale_image/model/upscale_models.dart';
 import 'package:gifolomora/features/upscale_image/view/upscale_image_screen.dart';
 import 'package:gifolomora/features/upscale_image/view/upscale_preview.dart';
@@ -9,6 +12,65 @@ import 'package:gifolomora/features/upscale_image/view/upscale_results.dart';
 import 'package:gifolomora/l10n/app_localizations.dart';
 
 void main() {
+  testWidgets('preview actions allocate remaining width to save and apply', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    for (final (width, scale, batch) in [
+      (800.0, 1.0, false),
+      (800.0, 1.0, true),
+      (320.0, 1.5, false),
+      (320.0, 1.5, true),
+    ]) {
+      tester.view.physicalSize = Size(width, 760);
+      await tester.pumpWidget(
+        ProviderScope(
+          key: ValueKey(batch),
+          overrides: [
+            upscaleImageControllerProvider.overrideWith(
+              () => _PreviewController(batch),
+            ),
+            upscaleModelsEnabledProvider.overrideWithValue(false),
+            upscaleEncoderAvailabilityProvider.overrideWith(
+              (_) async => {UpscaleOutputFormat.png: true},
+            ),
+          ],
+          child: MaterialApp(
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(
+                context,
+              ).copyWith(textScaler: TextScaler.linear(scale)),
+              child: child!,
+            ),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: const UpscaleImageScreen(),
+          ),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 350));
+      final discard = find.byKey(const ValueKey('upscale-preview-discard'));
+      final primary = find.byKey(
+        ValueKey(batch ? 'upscale-preview-apply' : 'upscale-preview-save'),
+      );
+      await tester.scrollUntilVisible(primary, 200);
+      await tester.pump();
+      final discardRect = tester.getRect(discard);
+      final primaryRect = tester.getRect(primary);
+      if (width == 800) {
+        expect(primaryRect.width, greaterThan(discardRect.width));
+      }
+      expect(
+        primaryRect.width + discardRect.width + 12,
+        closeTo(width - 32, 0.01),
+      );
+      expect(primaryRect.height, discardRect.height);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+    }
+  });
   Future<void> show(
     WidgetTester tester, {
     bool models = true,
@@ -49,6 +111,128 @@ void main() {
     await tester.pump(const Duration(milliseconds: 400));
     await tester.pump(const Duration(milliseconds: 400));
   }
+
+  testWidgets('drop overlay follows drag entry, exit and drop', (tester) async {
+    await show(tester, models: false);
+    final event = DropEventDetails(
+      localPosition: Offset.zero,
+      globalPosition: Offset.zero,
+    );
+    DropTarget target() => tester.widget<DropTarget>(find.byType(DropTarget));
+    expect(find.text('Drop images here'), findsNothing);
+    target().onDragEntered!(event);
+    await tester.pump();
+    expect(find.text('Drop images here'), findsOneWidget);
+    expect(
+      tester
+          .widget<IgnorePointer>(
+            find
+                .ancestor(
+                  of: find.text('Drop images here'),
+                  matching: find.byType(IgnorePointer),
+                )
+                .first,
+          )
+          .ignoring,
+      isTrue,
+    );
+    target().onDragExited!(event);
+    await tester.pump();
+    expect(find.text('Drop images here'), findsNothing);
+    target().onDragEntered!(event);
+    await tester.pump();
+    target().onDragDone!(
+      const DropDoneDetails(
+        files: [],
+        localPosition: Offset.zero,
+        globalPosition: Offset.zero,
+      ),
+    );
+    await tester.pump();
+    expect(find.text('Drop images here'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('action widths follow selected file count', (tester) async {
+    await show(tester, models: false);
+    tester.view.physicalSize = const Size(800, 760);
+    await tester.pump();
+    void drop(List<String> paths) {
+      tester.widget<DropTarget>(find.byType(DropTarget)).onDragDone!(
+        DropDoneDetails(
+          files: paths.map(XFile.new).toList(),
+          localPosition: Offset.zero,
+          globalPosition: Offset.zero,
+        ),
+      );
+    }
+
+    final upscale = find.byKey(const ValueKey('upscale-action'));
+    final preview = find.byKey(const ValueKey('upscale-preview-action'));
+    drop(['first.png']);
+    await tester.pump();
+    expect(upscale, findsNothing);
+    await tester.scrollUntilVisible(preview, 150);
+    await tester.pump();
+    expect(tester.getSize(preview).width, 768);
+    expect(tester.getSize(preview).height, 57);
+
+    drop(['first.png', 'second.jpg']);
+    await tester.pump();
+    await tester.scrollUntilVisible(preview, 150);
+    await tester.pump();
+    final first = tester.getRect(upscale);
+    final second = tester.getRect(preview);
+    expect(first.width + second.width + 12, closeTo(768, 0.01));
+    expect(first.height, second.height);
+    expect(first.height, 57);
+    expect(first.width, greaterThan(second.width));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('unsupported drops show a dialog and retain supported files', (
+    tester,
+  ) async {
+    await show(tester, models: false);
+    DropTarget target() => tester.widget<DropTarget>(find.byType(DropTarget));
+    void drop(List<String> paths) {
+      target().onDragDone!(
+        DropDoneDetails(
+          files: paths.map(XFile.new).toList(),
+          localPosition: Offset.zero,
+          globalPosition: Offset.zero,
+        ),
+      );
+    }
+
+    drop(['first.jpg', 'first.jpg']);
+    await tester.pump(const Duration(milliseconds: 350));
+    expect(find.text('Unsupported files'), findsNothing);
+    expect(find.text('Selected files: 1'), findsOneWidget);
+
+    drop(['photo.webp', 'document.txt']);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+    expect(find.text('Unsupported files'), findsOneWidget);
+    expect(
+      find.text(
+        'Some files were skipped because only JPEG, PNG, WebP, and BMP images are supported.',
+      ),
+      findsOneWidget,
+    );
+    expect(find.text('Selected files: 1'), findsOneWidget);
+    await tester.tap(find.text('Close'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+    expect(find.text('Unsupported files'), findsNothing);
+
+    drop(['document.txt']);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+    expect(find.text('Unsupported files'), findsOneWidget);
+    expect(find.text('Selected files: 1'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets(
     'narrow layout clamps previews and ignores hidden invalid bounds',
@@ -197,4 +381,59 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+}
+
+class _PreviewController extends UpscaleImageController {
+  _PreviewController(this.batch);
+  final bool batch;
+
+  @override
+  UpscaleState build() {
+    final item = ImageItem(
+      id: '1',
+      handle: 'missing.png',
+      segments: ['missing.png'],
+    );
+    final files = ImageSelection.files([
+      item,
+      if (batch)
+        ImageItem(id: '2', handle: 'other.png', segments: ['other.png']),
+    ]);
+    const options = UpscaleOptions();
+    const size = ImageSize(200, 100);
+    final plan = resolveUpscale(size, options.size);
+    final prepared = PreparedUpscaleImage(
+      ownerPath: 'missing',
+      sourcePath: 'missing.png',
+      plan: plan,
+      sourceSize: size,
+      targetSize: plan.target,
+      extension: 'png',
+      hasAlpha: false,
+      reducedDepth: false,
+      preparationKey: 'test',
+      method: UpscaleMethod.bicubic,
+      model: UpscaleModel.photoM,
+    );
+    const revision = PreviewRevision(1);
+    final candidate = VerifiedUpscaleCandidate(
+      path: 'missing.png',
+      revision: revision,
+      dimensions: plan.target,
+      effectiveSettings: options,
+      extension: 'png',
+      outputBytes: 100,
+    );
+    return UpscaleState(
+      files: files,
+      preview: UpscalePreviewState(
+        item: item,
+        itemIndex: 0,
+        prepared: prepared,
+        draft: options,
+        revision: revision,
+        candidate: candidate,
+      ),
+    );
+  }
 }

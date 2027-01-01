@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_colors.dart';
 import '../../../core/widgets/glass/glass_confirm_dialog.dart';
+import '../../_shared/widgets/gif_optimize_presets.dart';
 import '../../_shared/widgets/local_palettes_toggle.dart';
 import '../../_shared/widgets/option_slider.dart';
 import '../../../l10n/app_localizations.dart';
@@ -183,6 +184,14 @@ class OptimizePanel extends StatelessWidget {
         ),
         if (state.doOptimize) ...[
           const SizedBox(height: 10),
+          GifOptimizePresets(
+            colors: state.optimizeColors,
+            lossy: state.optimizeLossy,
+            frameDrop: state.optimizeFrameDrop,
+            localPalettes: state.optimizeLocalPalettes,
+            onSelected: ctrl.applyOptimizePreset,
+          ),
+          const SizedBox(height: 14),
           OptionSlider(
             label: l10n.optimizeColorsLabel,
             value: state.optimizeColors.toDouble(),
@@ -359,9 +368,7 @@ class PropertiesPanel extends StatelessWidget {
         ),
         const SizedBox(height: 4),
         Text(
-          state.isGif
-              ? l10n.studioFpsLowerHint
-              : l10n.studioFpsHigherHint,
+          state.isGif ? l10n.studioFpsLowerHint : l10n.studioFpsHigherHint,
           style: const TextStyle(color: AppColors.textLo, fontSize: 11),
         ),
         const SizedBox(height: 14),

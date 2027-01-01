@@ -1,8 +1,10 @@
 import 'dart:io';
+import 'dart:math' as math;
 import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:window_manager/window_manager.dart';
 import '../../theme/app_colors.dart';
+import '../../theme/ui_text_scaler.dart';
 
 class GlassAppBar extends StatelessWidget implements PreferredSizeWidget {
   const GlassAppBar({
@@ -22,11 +24,13 @@ class GlassAppBar extends StatelessWidget implements PreferredSizeWidget {
   final bool windowControlsEnabled;
   final double height;
 
-  static double heightOf(BuildContext context) =>
-      (MediaQuery.textScalerOf(context).scale(20) * 1.25 + 32).clamp(
-        64.0,
-        double.infinity,
-      );
+  static double heightOf(BuildContext context) {
+    final layoutHeight =
+        LargeUiTextScaler.layoutOf(context).scale(20) * 1.25 + 32;
+    final spaceForTitle =
+        MediaQuery.textScalerOf(context).scale(20) * 1.25 + 12;
+    return math.max(64.0, math.max(layoutHeight, spaceForTitle));
+  }
 
   @override
   Size get preferredSize => Size.fromHeight(height);

@@ -359,6 +359,18 @@ class AppLocalizationsEn extends AppLocalizations {
   String get optimizeStepCompression => 'Compression';
 
   @override
+  String get optimizePresets => 'Presets';
+
+  @override
+  String get optimizePresetQuality => 'High quality';
+
+  @override
+  String get optimizePresetBalanced => 'Balanced';
+
+  @override
+  String get optimizePresetSmall => 'Small file';
+
+  @override
   String get optimizeColorsLabel => 'Colors';
 
   @override
@@ -1091,6 +1103,13 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get pngChooseFolder => 'Select Folder';
+
+  @override
+  String get upscaleDroppedFilesMessage =>
+      'Some files were skipped because only JPEG, PNG, WebP, and BMP images are supported.';
+
+  @override
+  String get upscaleDropFilesHint => 'Drop images here';
 
   @override
   String get pngDropFilesHint => 'Drop PNG images here';

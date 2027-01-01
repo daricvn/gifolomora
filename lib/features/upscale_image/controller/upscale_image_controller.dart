@@ -621,21 +621,23 @@ class UpscaleImageController extends AutoDisposeNotifier<UpscaleState> {
     }
   }
 
-  void drop(List<String> paths) {
-    if (state.busy || paths.isEmpty) return;
+  bool drop(List<String> paths) {
+    if (state.busy || paths.isEmpty) return false;
     unawaited(_invalidatePreview());
     try {
-      final selection = ref
-          .read(imageFileServiceProvider)
-          .fromDroppedPaths(paths);
+      final files = ref.read(imageFileServiceProvider);
+      final selection = files.fromDroppedPaths(paths);
+      final unsupported = paths.any(
+        (path) => files.fromDroppedPaths([path]).items.isEmpty,
+      );
       state = state._next(
         selection: selection.items.isEmpty ? null : selection,
-        error: selection.items.length < paths.toSet().length
-            ? UpscaleProblem.unsupported
-            : null,
+        error: unsupported ? UpscaleProblem.unsupported : null,
       );
+      return unsupported;
     } catch (error) {
       state = state._next(error: _problem(error));
+      return false;
     }
   }
 

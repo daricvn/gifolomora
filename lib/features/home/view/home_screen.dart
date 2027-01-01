@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/ui_text_scaler.dart';
 import '../../../core/widgets/glass/glass_app_bar.dart';
 import '../../../core/widgets/common/entrance.dart';
 import '../../../core/widgets/common/gradient_scaffold.dart';
@@ -86,7 +87,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     final width = MediaQuery.sizeOf(context).width;
     final height = MediaQuery.sizeOf(context).height;
     final textScale = MediaQuery.textScalerOf(context).scale(14) / 14;
-    final isWide = width >= 700 && textScale <= 1.3;
+    final layoutScale = LargeUiTextScaler.layoutOf(context).scale(14) / 14;
+    final isWide = width >= 700 && layoutScale <= 1.3;
     final isDesktop = width >= 1100 && isWide;
     final isShortLandscape = isWide && height < 500;
     final topPad =
@@ -100,14 +102,21 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     final refineRows = (refineEntries.length / refineColumns).ceil();
     final gridSpacing = isShortLandscape ? 8.0 : 16.0;
     final gaps = (refineRows - 1) * gridSpacing;
-    final cardExtent = textScale > 1.01
-        ? 120.0 + (textScale - 1) * 100
+    final baseCardExtent = layoutScale > 1.01
+        ? 120.0 + (layoutScale - 1) * 100
         : isShortLandscape
         ? ((height - topPad - 72 - gaps) / refineRows).clamp(48.0, 94.0)
         : 120.0;
+    final extraHeight = (textScale - layoutScale) * 100;
+    final cardExtent = baseCardExtent + extraHeight;
     final gridHeight = cardExtent * refineRows + gaps;
     final createCardExtent =
         (gridHeight - (createEntries.length - 1) * gridSpacing) /
+        createEntries.length;
+    final baseCreateCardExtent =
+        (baseCardExtent * refineRows +
+            gaps -
+            (createEntries.length - 1) * gridSpacing) /
         createEntries.length;
     final recentsSliver = SliverToBoxAdapter(
       child: Entrance(
@@ -173,6 +182,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                   entries: createEntries,
                                   columns: 1,
                                   cardExtent: createCardExtent,
+                                  baseCardExtent: baseCreateCardExtent,
                                   gridSpacing: gridSpacing,
                                   title: l10n.homeSectionCreateTitle,
                                   overline: l10n.homeSectionCreateOverline,
@@ -190,6 +200,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                   entries: refineEntries,
                                   columns: refineColumns,
                                   cardExtent: cardExtent,
+                                  baseCardExtent: baseCardExtent,
                                   gridSpacing: gridSpacing,
                                   title: l10n.homeSectionRefineTitle,
                                   overline: l10n.homeSectionRefineOverline,
@@ -240,7 +251,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                               _ToolSection(
                                 key: const ValueKey('home-refine-section'),
                                 entries: refineEntries,
-                                columns: textScale > 1.3 ? 1 : 2,
+                                columns: layoutScale > 1.3 ? 1 : 2,
                                 cardExtent:
                                     176 + (textScale - 1).clamp(0.0, 5.0) * 180,
                                 title: l10n.homeSectionRefineTitle,
@@ -357,18 +368,28 @@ class _BrandLockup extends StatelessWidget {
             height: 30,
             filterQuality: FilterQuality.high,
           ),
-          if (MediaQuery.textScalerOf(context).scale(19) <= 28) ...[
+          if (LargeUiTextScaler.layoutOf(context).scale(19) <= 28) ...[
             const SizedBox(width: 11),
-            const Flexible(
-              child: Text(
-                'Gifolomora',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  color: AppColors.textHi,
-                  fontSize: 19,
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: -0.3,
+            Flexible(
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxWidth:
+                      (MediaQuery.sizeOf(context).width -
+                              (Platform.isWindows || Platform.isLinux
+                                  ? 270
+                                  : 132))
+                          .clamp(0.0, double.infinity),
+                ),
+                child: const Text(
+                  'Gifolomora',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: AppColors.textHi,
+                    fontSize: 19,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: -0.3,
+                  ),
                 ),
               ),
             ),
@@ -385,6 +406,7 @@ class _ToolSection extends StatelessWidget {
     required this.entries,
     required this.columns,
     required this.cardExtent,
+    this.baseCardExtent,
     required this.title,
     required this.overline,
     required this.featured,
@@ -396,6 +418,7 @@ class _ToolSection extends StatelessWidget {
   final List<ToolEntry> entries;
   final int columns;
   final double cardExtent;
+  final double? baseCardExtent;
   final String title;
   final String overline;
   final bool featured;
@@ -411,11 +434,13 @@ class _ToolSection extends StatelessWidget {
           ? FeaturedToolCard(
               entry: entries[index],
               wide: wideCards,
+              baseCardExtent: baseCardExtent,
               onTap: () => onToolTap(entries[index]),
             )
           : ToolCard(
               entry: entries[index],
               wide: wideCards,
+              baseCardExtent: baseCardExtent,
               onTap: () => onToolTap(entries[index]),
             ),
     );
@@ -425,7 +450,7 @@ class _ToolSection extends StatelessWidget {
       children: [
         SectionHeader(overline: overline, title: title),
         const SizedBox(height: 14),
-        if (MediaQuery.textScalerOf(context).scale(14) > 18.2)
+        if (LargeUiTextScaler.layoutOf(context).scale(14) > 18.2)
           Column(
             children: [
               for (var i = 0; i < entries.length; i++) ...[

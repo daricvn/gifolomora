@@ -10,6 +10,7 @@ import '../core/services/ffmpeg/gm_worker.dart';
 import '../core/services/files/temp_file_service.dart';
 import '../core/services/providers.dart';
 import '../core/theme/app_theme.dart';
+import '../core/theme/ui_text_scaler.dart';
 import '../core/widgets/glass/glass_confirm_dialog.dart';
 import '../features/screen_record/controller/record_controller.dart';
 import '../l10n/app_localizations.dart';
@@ -199,7 +200,7 @@ class _GifolomoraAppState extends ConsumerState<GifolomoraApp>
         return MediaQuery(
           data: media.copyWith(
             textScaler: settings?.uiSize == UiSize.large
-                ? _LargeTextScaler(media.textScaler)
+                ? LargeUiTextScaler(media.textScaler)
                 : media.textScaler,
           ),
           child: child!,
@@ -210,22 +211,4 @@ class _GifolomoraAppState extends ConsumerState<GifolomoraApp>
       supportedLocales: AppLocalizations.supportedLocales,
     );
   }
-}
-
-class _LargeTextScaler extends TextScaler {
-  const _LargeTextScaler(this.system);
-  final TextScaler system;
-
-  @override
-  double scale(double fontSize) => system.scale(fontSize) * 1.5;
-
-  @override
-  double get textScaleFactor => scale(14) / 14;
-
-  @override
-  bool operator ==(Object other) =>
-      other is _LargeTextScaler && other.system == system;
-
-  @override
-  int get hashCode => system.hashCode;
 }

@@ -742,6 +742,30 @@ abstract class AppLocalizations {
   /// **'Compression'**
   String get optimizeStepCompression;
 
+  /// No description provided for @optimizePresets.
+  ///
+  /// In en, this message translates to:
+  /// **'Presets'**
+  String get optimizePresets;
+
+  /// No description provided for @optimizePresetQuality.
+  ///
+  /// In en, this message translates to:
+  /// **'High quality'**
+  String get optimizePresetQuality;
+
+  /// No description provided for @optimizePresetBalanced.
+  ///
+  /// In en, this message translates to:
+  /// **'Balanced'**
+  String get optimizePresetBalanced;
+
+  /// No description provided for @optimizePresetSmall.
+  ///
+  /// In en, this message translates to:
+  /// **'Small file'**
+  String get optimizePresetSmall;
+
   /// No description provided for @optimizeColorsLabel.
   ///
   /// In en, this message translates to:
@@ -2085,6 +2109,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Select Folder'**
   String get pngChooseFolder;
+
+  /// No description provided for @upscaleDroppedFilesMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'Some files were skipped because only JPEG, PNG, WebP, and BMP images are supported.'**
+  String get upscaleDroppedFilesMessage;
+
+  /// No description provided for @upscaleDropFilesHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Drop images here'**
+  String get upscaleDropFilesHint;
 
   /// No description provided for @pngDropFilesHint.
   ///

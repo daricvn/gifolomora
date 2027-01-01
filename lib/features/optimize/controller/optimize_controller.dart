@@ -7,6 +7,8 @@ import '../../../core/services/ffmpeg/ffmpeg_service.dart';
 import '../../../core/services/providers.dart';
 import '../../../core/services/recents/recents_service.dart';
 
+import '../../_shared/widgets/gif_optimize_presets.dart';
+
 class OptimizeState {
   const OptimizeState({
     this.inputFile,
@@ -53,13 +55,17 @@ class OptimizeState {
   }) {
     return OptimizeState(
       inputFile: identical(inputFile, _s) ? this.inputFile : inputFile as File?,
-      mediaInfo: identical(mediaInfo, _s) ? this.mediaInfo : mediaInfo as MediaInfo?,
+      mediaInfo: identical(mediaInfo, _s)
+          ? this.mediaInfo
+          : mediaInfo as MediaInfo?,
       colors: colors ?? this.colors,
       lossy: lossy ?? this.lossy,
       frameDrop: frameDrop ?? this.frameDrop,
       localPalettes: localPalettes ?? this.localPalettes,
       outputGif: identical(outputGif, _s) ? this.outputGif : outputGif as File?,
-      progress: identical(progress, _s) ? this.progress : progress as FfmpegProgress?,
+      progress: identical(progress, _s)
+          ? this.progress
+          : progress as FfmpegProgress?,
       isProcessing: isProcessing ?? this.isProcessing,
       isProbing: isProbing ?? this.isProbing,
       error: identical(error, _s) ? this.error : error as String?,
@@ -82,6 +88,20 @@ class OptimizeController extends AsyncNotifier<OptimizeState> {
     state = AsyncData(OptimizeState(inputFile: file, mediaInfo: info));
   }
 
+  void applyPreset(GifOptimizePreset preset) {
+    final s = state.valueOrNull ?? const OptimizeState();
+    state = AsyncData(
+      s.copyWith(
+        colors: preset.colors,
+        lossy: preset.lossy,
+        frameDrop: preset.frameDrop,
+        localPalettes: preset.localPalettes,
+        outputGif: null,
+        error: null,
+      ),
+    );
+  }
+
   void setColors(int colors) {
     final s = state.valueOrNull ?? const OptimizeState();
     state = AsyncData(s.copyWith(colors: colors, outputGif: null, error: null));
@@ -94,22 +114,30 @@ class OptimizeController extends AsyncNotifier<OptimizeState> {
 
   void setFrameDrop(int frameDrop) {
     final s = state.valueOrNull ?? const OptimizeState();
-    state =
-        AsyncData(s.copyWith(frameDrop: frameDrop, outputGif: null, error: null));
+    state = AsyncData(
+      s.copyWith(frameDrop: frameDrop, outputGif: null, error: null),
+    );
   }
 
   void setLocalPalettes(bool localPalettes) {
     final s = state.valueOrNull ?? const OptimizeState();
     state = AsyncData(
-        s.copyWith(localPalettes: localPalettes, outputGif: null, error: null));
+      s.copyWith(localPalettes: localPalettes, outputGif: null, error: null),
+    );
   }
 
   Future<void> generate() async {
     final s = state.valueOrNull;
     if (s == null || s.inputFile == null || s.isProcessing) return;
 
-    state = AsyncData(s.copyWith(
-        isProcessing: true, progress: null, error: null, outputGif: null));
+    state = AsyncData(
+      s.copyWith(
+        isProcessing: true,
+        progress: null,
+        error: null,
+        outputGif: null,
+      ),
+    );
 
     final result = await _ffmpeg.optimizeGif(
       input: s.inputFile!,
@@ -122,9 +150,11 @@ class OptimizeController extends AsyncNotifier<OptimizeState> {
     final cur = state.valueOrNull ?? const OptimizeState();
     result.fold(
       ok: (file) => state = AsyncData(
-          cur.copyWith(outputGif: file, isProcessing: false, progress: null)),
+        cur.copyWith(outputGif: file, isProcessing: false, progress: null),
+      ),
       err: (err) => state = AsyncData(
-          cur.copyWith(isProcessing: false, progress: null, error: err.message)),
+        cur.copyWith(isProcessing: false, progress: null, error: err.message),
+      ),
     );
   }
 
@@ -134,14 +164,18 @@ class OptimizeController extends AsyncNotifier<OptimizeState> {
     final saved = await _export.saveGif(s!.outputGif!);
     if (saved != null) {
       await _ffmpeg.cleanCurrentJob();
-      await ref.read(recentsProvider.notifier).add(RecentExport(
-            path: saved.path,
-            displayName: saved.displayName,
-            isDocument: saved.isDocument,
-            toolName: 'Optimize GIF',
-            toolRoute: '/optimize',
-            timestamp: DateTime.now(),
-          ));
+      await ref
+          .read(recentsProvider.notifier)
+          .add(
+            RecentExport(
+              path: saved.path,
+              displayName: saved.displayName,
+              isDocument: saved.isDocument,
+              toolName: 'Optimize GIF',
+              toolRoute: '/optimize',
+              timestamp: DateTime.now(),
+            ),
+          );
     }
     return saved != null;
   }
@@ -161,5 +195,5 @@ class OptimizeController extends AsyncNotifier<OptimizeState> {
 
 final optimizeControllerProvider =
     AsyncNotifierProvider<OptimizeController, OptimizeState>(
-  OptimizeController.new,
-);
+      OptimizeController.new,
+    );

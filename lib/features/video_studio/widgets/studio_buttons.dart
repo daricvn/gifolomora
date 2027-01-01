@@ -132,7 +132,7 @@ class StudioPrimaryButton extends StatelessWidget {
         child: Padding(
           padding: EdgeInsets.symmetric(
             vertical: 15,
-            horizontal: label == null ? 18 : 16,
+            horizontal: label == null ? 28 : 24,
           ),
           child: label == null
               ? Icon(icon, color: Colors.white, size: 22)
@@ -168,11 +168,13 @@ class StudioSecondaryButton extends StatelessWidget {
     required this.label,
     required this.onTap,
     this.enabled = true,
+    this.horizontalPadding = 14,
   });
   final IconData icon;
   final String label;
   final VoidCallback onTap;
   final bool enabled;
+  final double horizontalPadding;
 
   @override
   Widget build(BuildContext context) {
@@ -181,7 +183,10 @@ class StudioSecondaryButton extends StatelessWidget {
       child: GestureDetector(
         onTap: enabled ? onTap : null,
         child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 15),
+          padding: EdgeInsets.symmetric(
+            horizontal: horizontalPadding,
+            vertical: 15,
+          ),
           decoration: BoxDecoration(
             color: AppColors.glassTint,
             borderRadius: BorderRadius.circular(14),

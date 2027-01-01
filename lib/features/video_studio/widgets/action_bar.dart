@@ -67,6 +67,7 @@ class ActionBar extends StatelessWidget {
           ),
           StudioSecondaryButton(
             icon: Icons.auto_fix_high_rounded,
+            horizontalPadding: 54,
             label: l10n.studioApplyButton,
             enabled: state.hasPendingApply,
             onTap: () async {
@@ -99,6 +100,7 @@ class ActionBar extends StatelessWidget {
       children: [
         StudioSecondaryButton(
           icon: Icons.auto_fix_high_rounded,
+          horizontalPadding: 54,
           label: l10n.studioApplyButton,
           enabled: state.hasPendingApply,
           onTap: () async {

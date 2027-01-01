@@ -360,6 +360,18 @@ class AppLocalizationsVi extends AppLocalizations {
   String get optimizeStepCompression => 'Nén';
 
   @override
+  String get optimizePresets => 'Cài đặt sẵn';
+
+  @override
+  String get optimizePresetQuality => 'Chất lượng cao';
+
+  @override
+  String get optimizePresetBalanced => 'Cân bằng';
+
+  @override
+  String get optimizePresetSmall => 'Tệp nhỏ';
+
+  @override
   String get optimizeColorsLabel => 'Màu sắc';
 
   @override
@@ -1094,6 +1106,13 @@ class AppLocalizationsVi extends AppLocalizations {
 
   @override
   String get pngChooseFolder => 'Chọn thư mục';
+
+  @override
+  String get upscaleDroppedFilesMessage =>
+      'Một số tệp đã bị bỏ qua vì chỉ hỗ trợ ảnh JPEG, PNG, WebP và BMP.';
+
+  @override
+  String get upscaleDropFilesHint => 'Thả ảnh vào đây';
 
   @override
   String get pngDropFilesHint => 'Thả ảnh PNG vào đây';

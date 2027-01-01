@@ -27,6 +27,7 @@ class RecentsStrip extends ConsumerStatefulWidget {
 
 class _RecentsStripState extends ConsumerState<RecentsStrip> {
   final ScrollController _scrollController = ScrollController();
+  static const double _scrollbarSpace = 16;
 
   @override
   void dispose() {
@@ -39,6 +40,19 @@ class _RecentsStripState extends ConsumerState<RecentsStrip> {
     final recents = ref.watch(recentsProvider).valueOrNull ?? [];
     if (recents.isEmpty) return const SizedBox.shrink();
     final l10n = AppLocalizations.of(context)!;
+    final now = DateTime.now();
+    final cards = [
+      for (final item in recents)
+        _RecentCard(
+          item: item,
+          timeAgo: _timeAgo(l10n, now.difference(item.timestamp)),
+        ),
+    ];
+    var cardHeight = 90.0;
+    for (final card in cards) {
+      final height = card.requiredHeight(context);
+      if (height > cardHeight) cardHeight = height;
+    }
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -64,7 +78,7 @@ class _RecentsStripState extends ConsumerState<RecentsStrip> {
           ),
         ),
         SizedBox(
-          height: 106,
+          height: cardHeight + _scrollbarSpace,
           child: Scrollbar(
             controller: _scrollController,
             thumbVisibility: true,
@@ -75,13 +89,13 @@ class _RecentsStripState extends ConsumerState<RecentsStrip> {
                 widget.horizontalPadding,
                 0,
                 widget.horizontalPadding,
-                16,
+                _scrollbarSpace,
               ),
               scrollDirection: Axis.horizontal,
               itemCount: recents.length,
               itemBuilder: (context, i) => Padding(
                 padding: const EdgeInsets.only(right: 10),
-                child: _RecentCard(item: recents[i]),
+                child: cards[i],
               ),
             ),
           ),
@@ -89,11 +103,79 @@ class _RecentsStripState extends ConsumerState<RecentsStrip> {
       ],
     );
   }
+
+  String _timeAgo(AppLocalizations l10n, Duration diff) {
+    if (diff.inSeconds < 60) return l10n.homeTimeJustNow;
+    if (diff.inMinutes < 60) return l10n.homeTimeMinutesAgo(diff.inMinutes);
+    if (diff.inHours < 24) return l10n.homeTimeHoursAgo(diff.inHours);
+    return l10n.homeTimeDaysAgo(diff.inDays);
+  }
 }
 
 class _RecentCard extends ConsumerStatefulWidget {
-  const _RecentCard({required this.item});
+  const _RecentCard({required this.item, required this.timeAgo});
   final RecentExport item;
+  final String timeAgo;
+
+  static const double _width = 210;
+  static const double _thumbnailGap = 10;
+  static const double _labelGap = 4;
+  static const double _borderInsets = 2;
+  static const _padding = EdgeInsets.fromLTRB(10, 10, 28, 10);
+  static const _toolStyle = TextStyle(
+    color: AppColors.accentB,
+    fontSize: 11,
+    fontWeight: FontWeight.w600,
+  );
+  static const _nameStyle = TextStyle(
+    color: AppColors.textHi,
+    fontSize: 12,
+    fontWeight: FontWeight.w600,
+  );
+  static const _timeStyle = TextStyle(color: AppColors.textLo, fontSize: 11);
+
+  String get fileName =>
+      item.displayName ?? item.path.split(Platform.pathSeparator).last;
+
+  double requiredHeight(BuildContext context) {
+    final defaults = DefaultTextStyle.of(context);
+    final boldText = MediaQuery.boldTextOf(context);
+    final painter = TextPainter(
+      textDirection: Directionality.of(context),
+      textScaler: MediaQuery.textScalerOf(context),
+      locale: Localizations.localeOf(context),
+      textHeightBehavior: defaults.textHeightBehavior,
+    );
+    double measure(String value, TextStyle style, {int? maxLines}) {
+      var effectiveStyle = defaults.style.merge(style);
+      if (boldText) {
+        effectiveStyle = effectiveStyle.merge(
+          const TextStyle(fontWeight: FontWeight.bold),
+        );
+      }
+      painter
+        ..text = TextSpan(text: value, style: effectiveStyle)
+        ..maxLines = maxLines
+        ..ellipsis = maxLines == null ? null : '…'
+        ..layout(
+          maxWidth:
+              _width -
+              _padding.horizontal -
+              _borderInsets -
+              _Thumb.size -
+              _thumbnailGap,
+        );
+      return painter.height;
+    }
+
+    final textHeight =
+        measure(item.toolName, _toolStyle, maxLines: 1) +
+        _labelGap +
+        measure(fileName, _nameStyle, maxLines: 2) +
+        measure(timeAgo, _timeStyle);
+    painter.dispose();
+    return textHeight.ceilToDouble() + _padding.vertical + _borderInsets;
+  }
 
   @override
   ConsumerState<_RecentCard> createState() => _RecentCardState();
@@ -101,19 +183,6 @@ class _RecentCard extends ConsumerStatefulWidget {
 
 class _RecentCardState extends ConsumerState<_RecentCard> {
   bool _hovered = false;
-
-  String get _fileName =>
-      widget.item.displayName ??
-      widget.item.path.split(Platform.pathSeparator).last;
-
-  String _timeAgo(BuildContext context, DateTime ts) {
-    final l10n = AppLocalizations.of(context)!;
-    final diff = DateTime.now().difference(ts);
-    if (diff.inSeconds < 60) return l10n.homeTimeJustNow;
-    if (diff.inMinutes < 60) return l10n.homeTimeMinutesAgo(diff.inMinutes);
-    if (diff.inHours < 24) return l10n.homeTimeHoursAgo(diff.inHours);
-    return l10n.homeTimeDaysAgo(diff.inDays);
-  }
 
   Future<void> _confirmRemove() async {
     final l10n = AppLocalizations.of(context)!;
@@ -132,7 +201,7 @@ class _RecentCardState extends ConsumerState<_RecentCard> {
   @override
   Widget build(BuildContext context) {
     return SizedBox(
-      width: 210,
+      width: _RecentCard._width,
       child: MouseRegion(
         cursor: SystemMouseCursors.click,
         onEnter: (_) => setState(() => _hovered = true),
@@ -147,7 +216,7 @@ class _RecentCardState extends ConsumerState<_RecentCard> {
                 borderColor: _hovered
                     ? AppColors.accentB.withValues(alpha: 0.5)
                     : null,
-                padding: const EdgeInsets.fromLTRB(10, 10, 28, 10),
+                padding: _RecentCard._padding,
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -155,40 +224,26 @@ class _RecentCardState extends ConsumerState<_RecentCard> {
                       path: widget.item.isDocument ? "" : widget.item.path,
                       animate: _hovered,
                     ),
-                    const SizedBox(width: 10),
+                    const SizedBox(width: _RecentCard._thumbnailGap),
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
                             widget.item.toolName,
-                            style: const TextStyle(
-                              color: AppColors.accentB,
-                              fontSize: 11,
-                              fontWeight: FontWeight.w600,
-                            ),
+                            style: _RecentCard._toolStyle,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                           ),
-                          const SizedBox(height: 4),
+                          const SizedBox(height: _RecentCard._labelGap),
                           Text(
-                            _fileName,
-                            style: const TextStyle(
-                              color: AppColors.textHi,
-                              fontSize: 12,
-                              fontWeight: FontWeight.w600,
-                            ),
+                            widget.fileName,
+                            style: _RecentCard._nameStyle,
                             maxLines: 2,
                             overflow: TextOverflow.ellipsis,
                           ),
                           const Spacer(),
-                          Text(
-                            _timeAgo(context, widget.item.timestamp),
-                            style: const TextStyle(
-                              color: AppColors.textLo,
-                              fontSize: 11,
-                            ),
-                          ),
+                          Text(widget.timeAgo, style: _RecentCard._timeStyle),
                         ],
                       ),
                     ),
@@ -225,6 +280,7 @@ class _Thumb extends StatefulWidget {
   const _Thumb({required this.path, required this.animate});
   final String path;
   final bool animate;
+  static const double size = 66;
 
   @override
   State<_Thumb> createState() => _ThumbState();
@@ -291,8 +347,8 @@ class _ThumbState extends State<_Thumb> {
     return ClipRRect(
       borderRadius: BorderRadius.circular(8),
       child: Container(
-        width: 66,
-        height: 66,
+        width: _Thumb.size,
+        height: _Thumb.size,
         color: Colors.white.withValues(alpha: 0.05),
         child: child,
       ),
